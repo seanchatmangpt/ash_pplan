@@ -7,16 +7,30 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt.Mint do
   @key {__MODULE__, :secret}
   @fields [:settlement_rail, :settled_amount_usd, :acceptance_receipt_hex, :crcb_receipt_hex]
 
-  @doc "Returns the MAC (binary) over the canonical form of the 4 accepted attributes."
-  @spec seal(map()) :: binary()
-  def seal(attrs) when is_map(attrs) do
-    :crypto.mac(:hmac, :sha256, secret(), canonical(attrs))
+  @doc false
+  # Sealing is reachable only from `AshPPlan.VSM.AlgedonicInterrupt.admit/2`, which
+  # verifies the turnstile gate verdict first. The caller is checked on the stacktrace.
+  @spec seal_for_admit(map()) :: {:ok, binary()} | {:error, :unauthorized_caller}
+  def seal_for_admit(attrs) when is_map(attrs) do
+    {:current_stacktrace, frames} = Process.info(self(), :current_stacktrace)
+
+    caller =
+      frames
+      |> Enum.map(&elem(&1, 0))
+      |> Enum.drop_while(&(&1 in [Process, __MODULE__]))
+      |> List.first()
+
+    if caller == AshPPlan.VSM.AlgedonicInterrupt,
+      do: {:ok, mac(attrs)},
+      else: {:error, :unauthorized_caller}
   end
+
+  defp mac(attrs), do: :crypto.mac(:hmac, :sha256, secret(), canonical(attrs))
 
   @doc "Constant-time check that `mac` seals `attrs`."
   @spec valid?(map(), term()) :: boolean()
   def valid?(attrs, mac) when is_map(attrs) and is_binary(mac) do
-    expected = seal(attrs)
+    expected = mac(attrs)
     byte_size(mac) == byte_size(expected) and :crypto.hash_equals(expected, mac)
   end
 

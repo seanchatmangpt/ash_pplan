@@ -112,7 +112,7 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
       crcb_receipt_hex: hex()
     }
 
-    assert {:error, _} = Ash.create(AlgedonicInterrupt, nl, action: :admit, context: ctx(nl))
+    assert {:error, _} = AlgedonicInterrupt.admit(nl, {:open, :test})
   end
 
   defp system! do
@@ -177,18 +177,16 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
       crcb_receipt_hex: hex()
     }
 
-    {:ok, i} = Ash.create(AlgedonicInterrupt, good, action: :admit, context: ctx(good))
+    {:ok, i} = AlgedonicInterrupt.admit(good, {:open, :test})
 
     assert i.state == :t0_settled
 
     bad = %{good | settlement_rail: "bogus"}
-    assert {:error, _} = Ash.create(AlgedonicInterrupt, bad, action: :admit, context: ctx(bad))
+    assert {:error, _} = AlgedonicInterrupt.admit(bad, {:open, :test})
 
     {:ok, i} = Ash.update(i, %{}, action: :acknowledge, actor: %{role: :s5})
     assert i.state == :acknowledged
   end
-
-  defp ctx(params), do: %{shared: %{t0_mac: AlgedonicInterrupt.Mint.seal(params)}}
 
   defp interrupt_ids do
     AlgedonicInterrupt |> Ash.read!(actor: %{role: :s5}) |> Enum.map(& &1.id) |> Enum.sort()

@@ -10,6 +10,8 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt do
     authorizers: [Ash.Policy.Authorizer],
     extensions: [AshStateMachine]
 
+  alias AshPPlan.VSM.AlgedonicInterrupt.Mint
+
   defmodule ValidMac do
     @moduledoc false
     use Ash.Policy.SimpleCheck
@@ -105,6 +107,26 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt do
     attribute :acceptance_receipt_hex, :string, allow_nil?: false, public?: true
     attribute :crcb_receipt_hex, :string, allow_nil?: false, public?: true
   end
+
+  @doc """
+  Single admit entry point. Requires the turnstile gate verdict (`{:open, _}` from
+  `Tai.Settlement.TwoPortGate.evaluate/5`); any other verdict is refused before sealing.
+  """
+  @spec admit(map(), term()) :: {:ok, struct()} | {:error, term()}
+  def admit(attrs, {:open, _} = _gate_verdict) when is_map(attrs) do
+    case Mint.seal_for_admit(attrs) do
+      {:ok, mac} ->
+        result =
+          Ash.create(__MODULE__, attrs, action: :admit, context: %{shared: %{t0_mac: mac}})
+
+        result
+
+      {:error, _} = err ->
+        err
+    end
+  end
+
+  def admit(_attrs, _verdict), do: {:error, :gate_not_open}
 
   def authority_ceiling, do: :construct
 end

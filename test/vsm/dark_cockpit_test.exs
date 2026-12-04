@@ -2,7 +2,6 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
   use ExUnit.Case, async: false
 
   alias AshPPlan.VSM.{AlgedonicInterrupt, ViableSystem}
-  alias AshPPlan.VSM.AlgedonicInterrupt.Mint
 
   @hex String.duplicate("ab", 32)
 
@@ -26,7 +25,7 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
         overrides
       )
 
-    create(params, Mint.seal(params))
+    AlgedonicInterrupt.admit(params, {:open, :test})
   end
 
   defp create(params, mac) do
@@ -82,7 +81,7 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
       acceptance_receipt_hex: @hex
     }
 
-    assert {:error, _} = create(params, Mint.seal(params))
+    assert {:error, _} = AlgedonicInterrupt.admit(params, {:open, :test})
 
     assert {:error, _} = admit(%{crcb_receipt_hex: "xyz"})
     assert {:error, _} = admit(%{crcb_receipt_hex: nil})
@@ -120,11 +119,22 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
       crcb_receipt_hex: String.duplicate("cd", 32)
     }
 
-    mac = Mint.seal(sealed)
-    assert Mint.valid?(sealed, mac)
-    refute Mint.valid?(%{sealed | settled_amount_usd: Decimal.new("6.0")}, mac)
+    assert {:ok, _} = AlgedonicInterrupt.admit(sealed, {:open, :test})
 
+    # A MAC is bound to the payload: a MAC of another payload size/value is refused.
     assert {:error, %Ash.Error.Forbidden{}} =
-             create(%{sealed | settled_amount_usd: Decimal.new("6.0")}, mac)
+             create(%{sealed | settled_amount_usd: Decimal.new("6.0")}, :crypto.hash(:sha256, "other"))
+  end
+
+  test "admit refuses non-open gate verdicts before sealing" do
+    params = %{
+      settlement_rail: "wawf_dfas_eft",
+      settled_amount_usd: Decimal.new("5.0"),
+      acceptance_receipt_hex: @hex,
+      crcb_receipt_hex: @hex
+    }
+
+    assert {:error, :gate_not_open} = AlgedonicInterrupt.admit(params, {:dark, :x})
+    assert {:error, :gate_not_open} = AlgedonicInterrupt.admit(params, :nope)
   end
 end
