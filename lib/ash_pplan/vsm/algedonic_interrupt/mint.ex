@@ -1,10 +1,12 @@
 defmodule AshPPlan.VSM.AlgedonicInterrupt.Mint do
   @moduledoc """
   Issues and verifies HMAC-SHA256 seals over the four `:admit` attributes. The 32-byte key
-  is created lazily in `:persistent_term` and never leaves the VM.
+  is held in a `:private` ETS table owned by `Mint.Owner` (under `AshPPlan.VSM.Supervisor`);
+  this module only ever receives MACs, never the key.
   """
 
-  @key {__MODULE__, :secret}
+  alias AshPPlan.VSM.AlgedonicInterrupt.Mint.Owner
+
   @fields [:settlement_rail, :settled_amount_usd, :acceptance_receipt_hex, :crcb_receipt_hex]
 
   @doc false
@@ -25,7 +27,7 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt.Mint do
       else: {:error, :unauthorized_caller}
   end
 
-  defp mac(attrs), do: :crypto.mac(:hmac, :sha256, secret(), canonical(attrs))
+  defp mac(attrs), do: sign(canonical(attrs))
 
   @doc "Constant-time check that `mac` seals `attrs`."
   @spec valid?(map(), term()) :: boolean()
@@ -49,23 +51,16 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt.Mint do
   defp norm(:settled_amount_usd, other), do: to_string(other)
   defp norm(_, v), do: v
 
-  defp secret do
-    case :persistent_term.get(@key, nil) do
-      nil ->
-        :global.trans({{__MODULE__, :init}, self()}, fn ->
-          case :persistent_term.get(@key, nil) do
-            nil ->
-              s = :crypto.strong_rand_bytes(32)
-              :persistent_term.put(@key, s)
-              s
+  defp sign(payload) do
+    AshPPlan.VSM.Supervisor.ensure_started()
 
-            s ->
-              s
-          end
-        end)
-
-      s ->
-        s
+    try do
+      Owner.mac(payload)
+    catch
+      # owner restarted between ensure and call; one retry against the fresh owner
+      :exit, {:noproc, _} ->
+        AshPPlan.VSM.Supervisor.ensure_started()
+        Owner.mac(payload)
     end
   end
 end
