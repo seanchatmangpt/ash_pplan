@@ -1,0 +1,7 @@
+# Coordinator: merge into the manifest that registers vsm-pack.
+[law]
+gates = [
+  "priv/ggen/vsm-pack/gates/*.rq",
+]
+# Shapes: shapes/vsm.shacl.ttl is enforced by ./bin/conform (SHACL), not [law].shapes
+# ([law].shapes is refused at sync time, sync.rs:1003).

@@ -1,0 +1,12 @@
+[pack]
+name = "vsm-pack"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+description = "AshPPlan.VSM projection: Ash resources and Ash.Reactor HomeostaticCycle from vsm.ttl + genesis.ttl."
+
+# SPEC-ONLY templates, not part of the pack's rendered surface (see their headers).
+[templates]
+exclude = ["templates/vsm_reactor.ex.tera", "templates/vsm_resource.ex.tera"]
+
+[capabilities]
+provides = ["urn:ggen:pack:vsm-pack"]

@@ -1,0 +1,31 @@
+---
+to: lib/ash_pplan/vsm/generated/resources.ex
+force: true
+sparql:
+  attrs: |
+    PREFIX vsm: <https://ash-pplan.dev/vsm#>
+    SELECT ?module ?table ?ceiling ?attr_name ?attr_type ?ord
+    WHERE {
+      ?spec a vsm:ResourceSpec ; vsm:module ?module ; vsm:table ?table ; vsm:ceiling ?ceiling .
+      ?a vsm:ofSpec ?spec ; vsm:attrName ?attr_name ; vsm:attrType ?attr_type ; vsm:ord ?ord .
+    }
+    ORDER BY ?module ?ord
+---
+# Projection of vsm.ttl. Do not edit; change the ontology or template.
+# One module per distinct `module`; rows arrive ordered by module then ord.
+{% set_global cur = "" %}{% for row in attrs %}{% if row.module != cur %}{% if cur != "" %}
+  end
+end
+
+{% endif %}defmodule {{ row.module }}.Generated do
+  @moduledoc "Generated attribute/table manifest for {{ row.module }} (table {{ row.table }})."
+  def table, do: "{{ row.table }}"
+  @doc "Authority ceiling (SELECT < CONSTRUCT < DO), per L0-contracts.toml."
+  def authority_ceiling, do: :{{ row.ceiling }}
+  def attributes do
+    [
+{% set_global cur = row.module %}{% endif %}      {:{{ row.attr_name }}, {{ row.attr_type }}},
+{% endfor %}{% if cur != "" %}    ]
+  end
+end
+{% endif %}

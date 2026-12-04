@@ -1,0 +1,26 @@
+---
+to: lib/ash_pplan/vsm/generated/homeostatic_cycle_plan.ex
+force: true
+sparql:
+  steps: |
+    PREFIX vsm: <https://ash-pplan.dev/vsm#>
+    SELECT ?module ?ord
+    WHERE {
+      ?spec a vsm:ResourceSpec ; vsm:module ?module .
+      ?a vsm:ofSpec ?spec ; vsm:ord ?ord .
+      FILTER (?ord = 1)
+    }
+    ORDER BY ?module
+---
+# Projection of vsm.ttl. Reactor-only (no Ash.Signals). Ash.Reactor step manifest for the
+# HomeostaticCycle; Lane A's hand-written AshPPlan.VSM.HomeostaticCycle consumes it.
+defmodule AshPPlan.VSM.Generated.HomeostaticCyclePlan do
+  @moduledoc "Generated Ash.Reactor step manifest for the VSM homeostatic cycle."
+  @resources [
+{% for row in steps %}    {{ row.module }},
+{% endfor %}  ]
+  def resources, do: @resources
+
+  # Cycle order: observe variety -> bargain -> audit -> algedonic escalation.
+  def phases, do: [:observe_variety, :resource_bargain, :sporadic_audit, :algedonic_escalate]
+end

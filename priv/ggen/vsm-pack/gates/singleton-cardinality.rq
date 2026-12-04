@@ -1,0 +1,9 @@
+# MESSAGE: genesis singleton class must have exactly one instance
+PREFIX gen: <https://ash-pplan.dev/genesis#>
+SELECT ?cls (COUNT(?i) AS ?n)
+WHERE {
+  ?cls gen:instanceCount 1 .
+  OPTIONAL { ?i a ?cls }
+}
+GROUP BY ?cls
+HAVING (COUNT(?i) != 1)
