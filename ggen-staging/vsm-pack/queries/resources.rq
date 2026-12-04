@@ -1,0 +1,8 @@
+# Reference copy of the SPARQL embedded in templates/vsm_resources.ex.tera frontmatter.
+PREFIX vsm: <https://ash-pplan.dev/vsm#>
+SELECT ?module ?table ?ceiling ?attr_name ?attr_type ?ord
+WHERE {
+  ?spec a vsm:ResourceSpec ; vsm:module ?module ; vsm:table ?table ; vsm:ceiling ?ceiling .
+  ?a vsm:ofSpec ?spec ; vsm:attrName ?attr_name ; vsm:attrType ?attr_type ; vsm:ord ?ord .
+}
+ORDER BY ?module ?ord
