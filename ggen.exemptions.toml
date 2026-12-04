@@ -9,3 +9,4 @@
 # test/courts/pack_inventory_court_test.exs (packs_section/0).
 
 tokyo-depeg-burn-in-pack = "vendor-synced burn-in pack (priv/ggen/vendor/sync.sh + verify_lock.sh); consumed as vendor, not a manufacture surface"
+vsm-pack = "sha-pinned overlay pack registered in bin/conform OVERLAY_PACKS; consumed by conform, not a ggen sync surface"
