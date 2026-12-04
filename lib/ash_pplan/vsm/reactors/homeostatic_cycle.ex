@@ -83,15 +83,23 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
 
     @impl true
     def run(%{system_id: id}, _ctx, _opts) do
-      ResourceBargain
-      |> Ash.create(%{
-        viable_system_id: id,
-        odrl_policy_uri: "urn:ash_pplan:policy:s3-default",
-        compute_ceiling: 100,
-        token_budget: 10_000,
-        expires_at_monotonic: System.monotonic_time(:millisecond) + 60_000,
-        status: :granted
-      }, actor: HomeostaticCycle.actor())
+      actor = HomeostaticCycle.actor()
+
+      with {:ok, open} <-
+             Ash.create(
+               ResourceBargain,
+               %{
+                 viable_system_id: id,
+                 odrl_policy_uri: "urn:ash_pplan:policy:s3-default",
+                 compute_ceiling: 100,
+                 token_budget: 10_000,
+                 expires_at_monotonic: System.monotonic_time(:millisecond) + 60_000
+               },
+               actor: actor
+             ),
+           {:ok, granted} <- Ash.update(open, %{}, action: :grant, actor: actor) do
+        {:ok, granted}
+      end
     end
 
     @impl true

@@ -82,7 +82,10 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
              Ash.create(ViableSystem, %{uri: "urn:x"}, actor: %{role: :s5})
 
     assert {:error, %Ash.Error.Forbidden{}} =
-             Ash.create(AshPPlan.VSM.ResourceBargain, %{viable_system_id: Ash.UUID.generate()})
+             Ash.create(AshPPlan.VSM.ResourceBargain, %{
+               viable_system_id: Ash.UUID.generate(),
+               expires_at_monotonic: System.monotonic_time(:millisecond) + 60_000
+             })
 
     assert {:error, %Ash.Error.Forbidden{}} =
              Ash.create(AshPPlan.VSM.VarietyChannel, %{direction: :attenuate})

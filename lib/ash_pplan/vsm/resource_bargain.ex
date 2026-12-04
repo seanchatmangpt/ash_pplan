@@ -1,3 +1,16 @@
+defmodule AshPPlan.VSM.ResourceBargain.PositiveExpiry do
+  @moduledoc false
+  use Ash.Resource.Validation
+
+  @impl true
+  def validate(changeset, _opts, _ctx) do
+    case Ash.Changeset.get_attribute(changeset, :expires_at_monotonic) do
+      n when is_integer(n) -> :ok
+      _ -> {:error, field: :expires_at_monotonic, message: "must be an integer (monotonic time, may be negative)"}
+    end
+  end
+end
+
 defmodule AshPPlan.VSM.ResourceBargain do
   @moduledoc "S3 resource bargain record: compute/token ceiling for a viable system. The ODRL policy URI is a reference only (not evaluated here); the cycle refuses S1 unless the bargain is :granted and unexpired. Mutations require an actor with role :s3."
   use Ash.Resource,
@@ -6,8 +19,30 @@ defmodule AshPPlan.VSM.ResourceBargain do
     authorizers: [Ash.Policy.Authorizer]
 
   actions do
-    default_accept :*
-    defaults [:read, :create, :destroy]
+    defaults [:read, :destroy]
+
+    create :create do
+      primary? true
+
+      accept [
+        :viable_system_id,
+        :odrl_policy_uri,
+        :compute_ceiling,
+        :token_budget,
+        :expires_at_monotonic
+      ]
+
+      change set_attribute(:status, :open)
+      validate AshPPlan.VSM.ResourceBargain.PositiveExpiry
+    end
+
+    update :grant do
+      require_atomic? false
+      accept []
+      validate AshPPlan.VSM.ResourceBargain.PositiveExpiry
+      validate attribute_equals(:status, :open), message: "only an :open bargain can be granted"
+      change set_attribute(:status, :granted)
+    end
   end
 
   policies do
