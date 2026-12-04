@@ -18,6 +18,7 @@ Usage:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -32,8 +33,154 @@ SHAPES = ROOT / "ontology" / "shapes.ttl"
 # floor is asserted here as well as in the pinned ggen-ecosystem container.
 # P17 (2026-11-07): the floor is EXACT, not a minimum — a mutation that adds
 # or drops a single triple must fail this gate. Re-pin after a legitimate
-# ontology.ttl change (count re-read at edit time: 1286).
-EXACT_TRIPLES = 1413
+# ontology.ttl change.
+# 2026-11-30 (ALEPH-OMNIBUS-27.1 lane R3, operator ruling 4): re-pinned to
+# 2151 after the 15-plan / 69-step gap-closure catalog landed in
+# ontology.ttl. Deriving command (count read from the tool, never typed):
+#   ./bin/conform   ->   ONTOLOGY_TRIPLES=2151
+# on the exact root bytes sha256
+# 40e694502afb0e974db16643e83197ecc82cd4c6480cddf3263e3bc22b4b0c1c.
+EXACT_TRIPLES = 2151
+
+# ---------------------------------------------------------------------------
+# BYTE-EQUALITY LAW (operator ruling 4, 2026-11-30): every pack under
+# priv/ggen/*/ carries either a REAL byte-identical copy of the root
+# ontology.ttl — the repo's admitted convention is the 4-line
+# GENERATED-PROVENANCE header followed by the root bytes verbatim (the
+# pack-digest court, ggen_igniter >= 26.10.1, refuses symlinks escaping the
+# pack root, so the old symlink instruction in AGENTS.md was dead law; the
+# release-contract court test/release_contract_test.exs "pack ontologies are
+# real files stamped with provenance" pins the same convention) — or a
+# genuinely different purpose-built graph registered in OVERLAY_PACKS with
+# its sha256 pinned and the reason stated. Every priv/ggen/*/ontology.ttl on
+# disk MUST appear in exactly one registry: an unregistered pack ontology is
+# a typed refusal, never a silent skip.
+# Scope note (fail-closed against glob drift): the enforced enumeration is
+# the same single-level priv/ggen/*/ontology.ttl listed below; the deeper
+# vendored trees (priv/ggen/vendor/*/ontology.ttl) are governed by
+# PACKS.lock.json source-sha256 pins — a different law — and are out of
+# scope here BY NAME, not by omission.
+PRIV_GGEN = ROOT / "priv" / "ggen"
+
+# Byte-exact provenance header every COPY pack must carry before the root
+# bytes (matches test/release_contract_test.exs header_lines = 4).
+PROVENANCE_HEADER = (
+    "# GENERATED-PROVENANCE: real-file copy of the canonical repo-root ontology.ttl (same SHA-256);\n"
+    "# pack-digest court (ggen_igniter >= 26.10.1) refuses symlinks escaping the pack root.\n"
+    "# Keep in sync with ../ontology.ttl.\n"
+    "\n"
+).encode("utf-8")
+
+COPY_PACKS = frozenset({
+    "ash-pplan-dsl-pack",
+    "ash-pplan-pack",
+    "ash-pplan-workflow-pack",
+})
+
+# Pack dir -> (pinned sha256 of its ontology.ttl, reason it is not a copy).
+# Re-pinned 2026-12-02 (v26.12.1): durable-chaos and store-conformance overlays re-hashed after the
+# owl:versionInfo bump (store-conformance also carries the 22/19/53 gate surface).
+STAGED_OVERLAYS = {"vsm-pack"}
+OVERLAY_PACKS = {
+    "ash-pplan-durable-chaos-pack": (
+        "51268af48288a7aef2ae0c2e28ffe90ed9463d584bbb1154a991d0a3ca29678b",
+        "purpose-built durable-engine chaos surface (invariants/kill phases), not a projection of the root",
+    ),
+    "ash-pplan-durable-tla-pack": (
+        "32003ab2bf8fbe18da60d01ea3fad3359e0a610574a11c6ded878c568a1f7ec9",
+        "purpose-built durable-engine TLA surface (statuses/transitions/guards/properties), not a projection of the root",
+    ),
+    "ash-pplan-igniter-pack": (
+        "a73c715854af4e2e2e7dc6fc7ed4084555b480d386309a596cd220531bd232ef",
+        "purpose-built rdfs vocabulary for the mix ash_pplan.gen.workflow Igniter manufacturer, not a projection of the root",
+    ),
+    "ash-pplan-reactor-mw-pack": (
+        "ce19ce8780fc5545021d326a62e56a5ccaac784824e511aa333d09e89516642e",
+        "purpose-built Reactor middleware behaviour surface (observation middleware), not a projection of the root",
+    ),
+    "ash-pplan-runtime-overlay": (
+        "4ebc042f413067a8baa5a09b97ca5e0cae059ef77f889c93353d9d096d4a48bb",
+        "consumer-authored runtime-integration overlay graph (rt vocabulary moved out of the vendored "
+        "ash-runtime-integration-contract-pack); consumed by bin/manufacture-runtime-contract",
+    ),
+    "ash-pplan-standing-pack": (
+        "01e342626b2a8ee9756ef74405321545b902d3d2a46fed84fe7c1bd298adc1b3",
+        "purpose-built standing vocabulary surface (fields/layers/standings/ceilings/seal invariants), not a projection of the root",
+    ),
+    "vsm-pack": (
+        "5edbfc36e1bb7a0084e627562f5ba64a18a653c598382e6a29e3c73255931b42",
+        "staged VSM overlay graph (imports vsm/genesis; lives in ggen-staging/ until promoted to priv/ggen), not a projection of the root",
+    ),
+    "ash-pplan-store-conformance-pack": (
+        "fd87be90727588c0a2e8b51e8c4016dab0298a397f033232f07bfd4a02be4feb",
+        "purpose-built store-conformance surface (callbacks/laws/covers), not a projection of the root",
+    ),
+}
+
+
+def check_pack_ontologies() -> list[str]:
+    """Byte-equality law over priv/ggen/*/ontology.ttl; returns typed refusals.
+
+    Byte comparison (never a triple count): each COPY pack's file bytes must
+    equal PROVENANCE_HEADER + root ontology.ttl bytes; each overlay's sha256
+    must equal its pin; an on-disk pack ontology absent from both registries
+    refuses. Fail-closed on missing files too.
+    """
+    root_bytes = ONTOLOGY.read_bytes()
+    root_sha = hashlib.sha256(root_bytes).hexdigest()
+    refusals: list[str] = []
+
+    def sha_of(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    for name in sorted(COPY_PACKS):
+        path = PRIV_GGEN / name / "ontology.ttl"
+        if name in STAGED_OVERLAYS:
+            path = ROOT / "ggen-staging" / name / "ontology.ttl"
+        if not path.is_file():
+            refusals.append(
+                f"REFUSED_PACK_ONTOLOGY_MISSING: {path.relative_to(ROOT)} "
+                f"(registered COPY pack ontology is absent)"
+            )
+            continue
+        expected = PROVENANCE_HEADER + root_bytes
+        got = path.read_bytes()
+        if got != expected:
+            refusals.append(
+                f"REFUSED_PACK_ONTOLOGY_DRIFT: {path.relative_to(ROOT)} "
+                f"sha256={sha_of(path)} != expected provenance-header + root "
+                f"ontology.ttl bytes sha256={hashlib.sha256(expected).hexdigest()} "
+                f"(root ontology.ttl sha256={root_sha}); "
+                f"restore the copy (header + current root bytes)"
+            )
+
+    for name, (pinned_sha, reason) in sorted(OVERLAY_PACKS.items()):
+        path = PRIV_GGEN / name / "ontology.ttl"
+        if not path.is_file():
+            refusals.append(
+                f"REFUSED_PACK_ONTOLOGY_MISSING: {path.relative_to(ROOT)} "
+                f"(registered overlay pack ontology is absent; pinned {pinned_sha})"
+            )
+            continue
+        got_sha = sha_of(path)
+        if got_sha != pinned_sha:
+            refusals.append(
+                f"REFUSED_PACK_ONTOLOGY_DRIFT: {path.relative_to(ROOT)} "
+                f"sha256={got_sha} != pinned {pinned_sha} "
+                f"(overlay exception: {reason})"
+            )
+
+    present = sorted(p.parent.name for p in PRIV_GGEN.glob("*/ontology.ttl"))
+    for name in present:
+        if name not in COPY_PACKS and name not in OVERLAY_PACKS:
+            refusals.append(
+                f"REFUSED_PACK_ONTOLOGY_UNREGISTERED: priv/ggen/{name}/ontology.ttl "
+                f"is in neither COPY_PACKS nor OVERLAY_PACKS in bin/conform "
+                f"(register it explicitly — an unregistered pack ontology is a "
+                f"refusal, never a silent skip)"
+            )
+
+    return refusals
 
 
 def ggen_law_validate() -> tuple[bool, str]:
@@ -61,13 +208,14 @@ def main(argv: list[str]) -> int:
     data.parse(str(ONTOLOGY), format="turtle")
     triples = len(data)
     floor_met = triples == EXACT_TRIPLES
+    pack_refusals = check_pack_ontologies()
 
     conforms, output = ggen_law_validate()
     if not conforms:
         # ggen prints the denial/SHACL report on refusal; surface it verbatim.
         print(output, file=sys.stderr)
 
-    admitted = conforms and floor_met
+    admitted = conforms and floor_met and not pack_refusals
 
     if as_json:
         json.dump(
@@ -76,6 +224,9 @@ def main(argv: list[str]) -> int:
                 "shapes": str(SHAPES.relative_to(ROOT)),
                 "triples": triples,
                 "exact_triples": EXACT_TRIPLES,
+                "pack_ontology_copies": sorted(COPY_PACKS),
+                "pack_ontology_overlays": sorted(OVERLAY_PACKS),
+                "pack_ontology_refusals": pack_refusals,
                 "conforms": conforms,
                 "admitted": admitted,
             },
@@ -88,6 +239,10 @@ def main(argv: list[str]) -> int:
         print(f"ONTOLOGY_TRIPLES={triples}")
         print(f"SHAPES={SHAPES.relative_to(ROOT)}")
         print(f"CONFORMS={conforms}")
+        print(
+            f"PACK_ONTOLOGIES={len(COPY_PACKS) + len(OVERLAY_PACKS)} registered: "
+            f"{len(COPY_PACKS)} byte-copies + {len(OVERLAY_PACKS)} sha-pinned overlays"
+        )
 
         if not floor_met:
             print(
@@ -95,6 +250,8 @@ def main(argv: list[str]) -> int:
                 f"floor is {EXACT_TRIPLES} (re-pin after a legitimate ontology change)",
                 file=sys.stderr,
             )
+        for refusal in pack_refusals:
+            print(refusal, file=sys.stderr)
 
     return 0 if admitted else 1
 
