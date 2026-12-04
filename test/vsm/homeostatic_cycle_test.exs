@@ -4,6 +4,8 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
   alias AshPPlan.VSM.{AlgedonicInterrupt, SporadicAudit, ViableSystem}
   alias AshPPlan.VSM.Reactors.HomeostaticCycle
 
+  @s3 %{role: :s3}
+
   def s1_ok, do: {:ok, :done}
   def s1_boom, do: {:error, :s1_failed}
 
@@ -43,7 +45,7 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
              })
 
     assert Sentinel.calls(name) == []
-    assert Ash.get!(ViableSystem, sys.id).state == :quarantined_dark
+    assert Ash.get!(ViableSystem, sys.id, actor: @s3).state == :quarantined_dark
   end
 
   test "default allowlist is empty: even s1_ok is refused" do
@@ -53,7 +55,7 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
     assert {:error, _} =
              Reactor.run(HomeostaticCycle, %{system_id: sys.id, s1_mfa: {__MODULE__, :s1_ok, []}})
 
-    assert Ash.get!(ViableSystem, sys.id).state == :quarantined_dark
+    assert Ash.get!(ViableSystem, sys.id, actor: @s3).state == :quarantined_dark
   end
 
   test "SporadicAudit create is forbidden without s3_star authority" do
@@ -73,8 +75,49 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
              )
   end
 
+  test "ViableSystem, ResourceBargain, VarietyChannel refuse actorless and wrong-role mutation" do
+    assert {:error, %Ash.Error.Forbidden{}} = Ash.create(ViableSystem, %{uri: "urn:x"})
+
+    assert {:error, %Ash.Error.Forbidden{}} =
+             Ash.create(ViableSystem, %{uri: "urn:x"}, actor: %{role: :s5})
+
+    assert {:error, %Ash.Error.Forbidden{}} =
+             Ash.create(AshPPlan.VSM.ResourceBargain, %{viable_system_id: Ash.UUID.generate()})
+
+    assert {:error, %Ash.Error.Forbidden{}} =
+             Ash.create(AshPPlan.VSM.VarietyChannel, %{direction: :attenuate})
+  end
+
+  test "failing S1 leaves no orphan channel or bargain" do
+    sys = system!()
+    count = fn r -> r |> Ash.read!(actor: @s3) |> length() end
+    c0 = count.(AshPPlan.VSM.VarietyChannel)
+    b0 = count.(AshPPlan.VSM.ResourceBargain)
+
+    assert {:error, _} =
+             Reactor.run(HomeostaticCycle, %{system_id: sys.id, s1_mfa: {__MODULE__, :s1_boom, []}})
+
+    assert count.(AshPPlan.VSM.VarietyChannel) == c0
+    assert count.(AshPPlan.VSM.ResourceBargain) == b0
+  end
+
+  test "hex64 refuses a trailing newline" do
+    nl = %{
+      settlement_rail: "wawf_dfas_eft",
+      settled_amount_usd: Decimal.new("5.0"),
+      acceptance_receipt_hex: hex() <> "\n",
+      crcb_receipt_hex: hex()
+    }
+
+    assert {:error, _} = Ash.create(AlgedonicInterrupt, nl, action: :admit, context: ctx(nl))
+  end
+
   defp system! do
-    Ash.create!(ViableSystem, %{uri: "urn:test:sys:" <> Integer.to_string(System.unique_integer([:positive]))})
+    Ash.create!(
+      ViableSystem,
+      %{uri: "urn:test:sys:" <> Integer.to_string(System.unique_integer([:positive]))},
+      actor: @s3
+    )
   end
 
   defp hex, do: String.duplicate("a", 64)
@@ -88,16 +131,16 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
 
   test "illegal transition is refused by the state machine" do
     sys = system!()
-    assert {:error, _} = Ash.update(sys, %{}, action: :quarantine)
-    assert {:error, _} = Ash.update(sys, %{}, action: :recover)
+    assert {:error, _} = Ash.update(sys, %{}, action: :quarantine, actor: @s3)
+    assert {:error, _} = Ash.update(sys, %{}, action: :recover, actor: @s3)
 
-    {:ok, a} = Ash.update(sys, %{}, action: :attenuate)
+    {:ok, a} = Ash.update(sys, %{}, action: :attenuate, actor: @s3)
     assert a.state == :attenuating
-    {:ok, q} = Ash.update(a, %{}, action: :quarantine)
+    {:ok, q} = Ash.update(a, %{}, action: :quarantine, actor: @s3)
     assert q.state == :quarantined_dark
-    {:ok, d} = Ash.update(q, %{}, action: :recover)
+    {:ok, d} = Ash.update(q, %{}, action: :recover, actor: @s3)
     assert d.state == :dark_nominal
-    assert {:error, _} = Ash.update(d, %{}, action: :recover)
+    assert {:error, _} = Ash.update(d, %{}, action: :recover, actor: @s3)
   end
 
   test "successful cycle writes a SporadicAudit and leaves no interrupt" do
@@ -121,7 +164,7 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
                s1_mfa: {__MODULE__, :s1_boom, []}
              })
 
-    assert Ash.get!(ViableSystem, sys.id).state == :quarantined_dark
+    assert Ash.get!(ViableSystem, sys.id, actor: @s3).state == :quarantined_dark
     assert interrupt_ids() == before_ids
 
     good = %{

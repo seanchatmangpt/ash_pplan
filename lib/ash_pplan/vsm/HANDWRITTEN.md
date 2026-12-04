@@ -9,4 +9,5 @@ contract). Residue reason: no ontology concept/generator for VSM exists yet
 - vsm.ex (domain)
 - vsm/viable_system.ex, variety_channel.ex, resource_bargain.ex, sporadic_audit.ex,
   algedonic_interrupt.ex
+- vsm/algedonic_interrupt/mint.ex
 - vsm/reactors/homeostatic_cycle.ex

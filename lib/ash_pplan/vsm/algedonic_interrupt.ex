@@ -62,7 +62,7 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt do
   end
 
   @rails ["azure_macc_private_offer", "wawf_dfas_eft", "commercial_subcontract_po"]
-  @hex64 ~r/^[a-f0-9]{64}$/
+  @hex64 ~r/\A[a-f0-9]{64}\z/
 
   state_machine do
     state_attribute :state

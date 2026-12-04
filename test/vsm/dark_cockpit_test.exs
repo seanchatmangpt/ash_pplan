@@ -7,9 +7,11 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
   @hex String.duplicate("ab", 32)
 
   defp system! do
-    Ash.create!(ViableSystem, %{
-      uri: "urn:test:dark:" <> Integer.to_string(System.unique_integer([:positive]))
-    })
+    Ash.create!(
+      ViableSystem,
+      %{uri: "urn:test:dark:" <> Integer.to_string(System.unique_integer([:positive]))},
+      actor: s3()
+    )
   end
 
   defp admit(overrides) do
@@ -34,6 +36,7 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
   end
 
   defp s5, do: %{role: :s5}
+  defp s3, do: %{role: :s3}
 
   test "ViableSystem initial state is :dark_nominal" do
     assert system!().state == :dark_nominal
@@ -41,17 +44,17 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
 
   test "quarantined_dark is reachable and recoverable; illegal repeat refused" do
     sys = system!()
-    {:ok, a} = Ash.update(sys, %{}, action: :attenuate)
+    {:ok, a} = Ash.update(sys, %{}, action: :attenuate, actor: s3())
     assert a.state == :attenuating
-    {:ok, q} = Ash.update(a, %{}, action: :quarantine)
+    {:ok, q} = Ash.update(a, %{}, action: :quarantine, actor: s3())
     assert q.state == :quarantined_dark
-    {:ok, d} = Ash.update(q, %{}, action: :recover)
+    {:ok, d} = Ash.update(q, %{}, action: :recover, actor: s3())
     assert d.state == :dark_nominal
-    assert {:error, _} = Ash.update(d, %{}, action: :recover)
+    assert {:error, _} = Ash.update(d, %{}, action: :recover, actor: s3())
   end
 
   test "t0_lit reachable from dark_nominal" do
-    {:ok, lit} = Ash.update(system!(), %{}, action: :light_t0)
+    {:ok, lit} = Ash.update(system!(), %{}, action: :light_t0, actor: s3())
     assert lit.state == :t0_lit
   end
 

@@ -17,6 +17,8 @@ sparql:
     }
     ORDER BY ?module
 ---
+# SPEC-ONLY, NOT A PROJECTION OF THE HANDWRITTEN SHAPES: uri/crcb_receipt_hex attributes and the
+# :admit action below match none of the handwritten resources (e.g. SporadicAudit has no uri).
 # SPEC-ONLY: excluded from pack.toml; do not render. Superseded by hand-written resources in
 # lib/ash_pplan/vsm/*.ex and the attribute manifest in vsm_resources.ex.tera. The ontology
 # declares no hasStateMachine/states/initialState/transitions triples, and rendering would

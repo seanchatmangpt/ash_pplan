@@ -3,6 +3,7 @@ defmodule AshPPlan.VSM.ViableSystem do
   use Ash.Resource,
     domain: AshPPlan.VSM,
     data_layer: Ash.DataLayer.Ets,
+    authorizers: [Ash.Policy.Authorizer],
     extensions: [AshStateMachine]
 
   state_machine do
@@ -59,6 +60,18 @@ defmodule AshPPlan.VSM.ViableSystem do
     update :darken do
       require_atomic? false
       change transition_state(:dark_nominal)
+    end
+  end
+
+  policies do
+    policy action_type([:create, :update, :destroy]) do
+      authorize_if actor_attribute_equals(:role, :s3)
+    end
+
+    policy action_type(:read) do
+      authorize_if actor_attribute_equals(:role, :s3)
+      authorize_if actor_attribute_equals(:role, :s3_star)
+      authorize_if actor_attribute_equals(:role, :s5)
     end
   end
 

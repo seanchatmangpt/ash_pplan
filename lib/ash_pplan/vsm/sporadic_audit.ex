@@ -1,6 +1,7 @@
 defmodule AshPPlan.VSM.SporadicAudit do
   @moduledoc """
-  S3* sporadic audit record. Authority ceiling :construct (observes, never actuates).
+  S3* sporadic audit record. `anti_vacuity_passed` and `p99_p50_ratio` are nil unless a real
+  measurement supplies them; `verifier_wafer_hash` is a digest of the S1 result, not a verifier output. Authority ceiling :construct (observes, never actuates).
 
   Creation and reads require an actor with `role: :s3_star`; an actor claiming a
   ceiling other than `:construct` is refused by `AshPPlan.VSM.SporadicAudit.CeilingValidation`.
@@ -38,7 +39,7 @@ defmodule AshPPlan.VSM.SporadicAudit do
     uuid_v7_primary_key :id
     attribute :target_system_id, :uuid, allow_nil?: false, public?: true
     attribute :verifier_wafer_hash, :string, public?: true
-    attribute :anti_vacuity_passed, :boolean, default: false, allow_nil?: false, public?: true
+    attribute :anti_vacuity_passed, :boolean, public?: true
     attribute :p99_p50_ratio, :float, public?: true
     attribute :receipt_hash, :string, public?: true
   end
