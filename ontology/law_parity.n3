@@ -18,3 +18,4 @@
 { ?s pplan:isPrecededBy ?v . ?s log:equalTo ?v } => false .
 { ?s pplan:isStepOfPlan ?p ; pplan:hasInputVar ?v . ?v pplan:isVariableOfPlan ?p2 . ?p log:notEqualTo ?p2 } => false .
 { ?s pplan:isStepOfPlan ?p ; pplan:hasOutputVar ?v . ?v pplan:isVariableOfPlan ?p2 . ?p log:notEqualTo ?p2 } => false .
+{ ?a a ap:InputVariable ; pplan:isVariableOfPlan ?p ; ap:variableName ?n . ?b a ap:InputVariable ; pplan:isVariableOfPlan ?p ; ap:variableName ?n . ?a log:notEqualTo ?b } => false .

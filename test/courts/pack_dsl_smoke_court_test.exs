@@ -8,8 +8,9 @@ defmodule AshPPlan.Courts.PackDslSmokeCourtTest do
   `test/manufacture_test.exs`, as a standalone court so the DSL pack has its
   own named receipt.
 
-  Honors MANUFACTURE_MANIFEST_ROOT / private MIX_BUILD_ROOT like every other
-  pack-regeneration court; build roots are leases and are deleted on exit.
+  Honors MANUFACTURE_MANIFEST_ROOT (unique per court) like every other
+  pack-regeneration court; MIX_BUILD_ROOT is inherited from the runner so the
+  nested sync's verify compile stays warm (see test/manufacture_test.exs).
   Select-only court: no DO authority.
   """
 
@@ -36,21 +37,18 @@ defmodule AshPPlan.Courts.PackDslSmokeCourtTest do
         "mf-court-dsl-#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}"
       )
 
-    # Build roots are leases: the unique-per-run root must not outlive the run.
-    build_root =
-      "_build-court-dsl-#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}"
-
-    on_exit(fn ->
-      File.rm_rf(manifest_root)
-      File.rm_rf(Path.join(@repo, build_root))
-    end)
+    on_exit(fn -> File.rm_rf(manifest_root) end)
 
     {out, status} =
       System.cmd(Path.join(@repo, @script), [],
         cd: @repo,
         env: [
-          {"MANUFACTURE_MANIFEST_ROOT", manifest_root},
-          {"MIX_BUILD_ROOT", build_root}
+          {"MANUFACTURE_MANIFEST_ROOT", manifest_root}
+          # MIX_BUILD_ROOT deliberately NOT overridden (same reasoning as the
+          # pack courts in test/manufacture_test.exs, 2026-11-30 triage): the
+          # nested sync's verify step (`mix compile --warnings-as-errors`
+          # subprocess) reuses the runner's warm build root instead of forcing
+          # a fresh full deps+project compile per court run.
         ],
         stderr_to_stdout: true
       )

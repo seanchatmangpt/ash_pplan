@@ -30,24 +30,16 @@ defmodule AshPPlan.Examples.ProviderCourt.DurabilityTest do
     m
   end
 
-  defp op_of(cap), do: cap |> String.downcase() |> String.replace(".", "_") |> String.to_atom()
-
-  # The adapters lane writes AshPPlan.Reactor.step_for/1; poll up to 8 minutes.
-  defp await_step_for(deadline \\ System.monotonic_time(:millisecond) + 480_000) do
-    loaded? =
-      Code.ensure_loaded?(AshPPlan.Reactor) and function_exported?(AshPPlan.Reactor, :step_for, 1)
-
-    cond do
-      loaded? ->
-        true
-
-      System.monotonic_time(:millisecond) >= deadline ->
-        false
-
-      true ->
-        Process.sleep(2_000)
-        await_step_for(deadline)
+  defp op_of(cap) when is_binary(cap) do
+    if cap in @provider.capabilities() do
+      cap |> String.downcase() |> String.replace(".", "_") |> String.to_existing_atom()
+    else
+      raise ArgumentError, "undeclared capability: #{inspect(cap)}"
     end
+  end
+
+  defp step_for_loaded? do
+    Code.ensure_loaded?(AshPPlan.Reactor) and function_exported?(AshPPlan.Reactor, :step_for, 1)
   end
 
   test "provider module is loaded and honours the contract" do
@@ -79,7 +71,7 @@ defmodule AshPPlan.Examples.ProviderCourt.DurabilityTest do
   end
 
   test "every realization yields a loadable Reactor.Step or a typed unsupported" do
-    assert await_step_for(), "AshPPlan.Reactor.step_for/1 never appeared"
+    assert step_for_loaded?(), "AshPPlan.Reactor.step_for/1 is not exported"
 
     for cap <- @provider.capabilities() do
       case @provider.realize(%{capability: cap}, %{}) do
@@ -96,8 +88,21 @@ defmodule AshPPlan.Examples.ProviderCourt.DurabilityTest do
     end
   end
 
+  test "anti-vacuity: at least one realization yields a loadable Reactor.Step" do
+    assert step_for_loaded?()
+
+    assert Enum.any?(@provider.capabilities(), fn cap ->
+             with {:ok, %Realization{} = r} <- @provider.realize(%{capability: cap}, %{}),
+                  {:ok, {step, _opts}} <- AshPPlan.Reactor.step_for(r) do
+               Code.ensure_loaded?(step)
+             else
+               _ -> false
+             end
+           end)
+  end
+
   test "anti-vacuity: a forged adapter is a typed unsupported, not a crash" do
-    assert await_step_for()
+    assert step_for_loaded?()
     cap = hd(@provider.capabilities())
 
     forged = %Realization{
@@ -125,6 +130,21 @@ defmodule AshPPlan.Examples.ProviderCourt.DurabilityTest do
 
     assert {:error, %{reason: _}} =
              Registry.resolve(Registry.new([@provider]), %{capability: undeclared})
+  end
+
+  test "op_of maps a declared capability to an existing atom" do
+    cap = hd(@provider.capabilities())
+    assert is_atom(op_of(cap))
+  end
+
+  test "anti-vacuity: op_of refuses an undeclared capability without minting an atom" do
+    undeclared = "Court.Undeclared.Op"
+    refute undeclared in @provider.capabilities()
+    assert_raise ArgumentError, ~r/undeclared capability/, fn -> op_of(undeclared) end
+
+    assert_raise ArgumentError, fn ->
+      String.to_existing_atom("court_undeclared_op_never_minted")
+    end
   end
 
   test "anti-vacuity: a different capability yields a different subject" do

@@ -17,14 +17,21 @@ from pathlib import Path
 # P17 (2026-11-07): the floor is EXACT (re-read at edit time: 1286 quads via
 # `ggen graph validate --files`); a one-triple drift must fail this gate.
 # Re-pin after a legitimate ontology.ttl change.
-EXACT_TRIPLES = 1413
+# Derivation (2026-12-02, lane W4): both this gate (ggen `quads` of the whole
+# file) and bin/conform (rdflib len() of the whole file) measure ALL triples of
+# the same ontology.ttl, not a subset. bin/conform was re-pinned to 2151 on
+# root sha256 40e694502afb0e974db16643e83197ecc82cd4c6480cddf3263e3bc22b4b0c1c
+# (15-plan / 69-step catalog); 1551 here was the stale pre-catalog count.
+# EXPECTED_HASH below must be re-read from `ONTOLOGY_HASH=` of this script on
+# the same bytes (the hash is a ggen canonical export, not derivable by hand).
+EXACT_TRIPLES = 2151
 # sha256-shaped pin over ggen's canonicalized export of ontology.ttl.
 # 2026-11-07: re-pinned TWICE this session — ontology.ttl moved under the
 # lane (1272 -> 1286 triples, W1/W2 concurrent edits) and the pin was re-read
 # at each use. Prior pins:
 #   6a3415b2c4c57e71e007cdb4ccfbeb1657e90ec12afc526572a990b82afbe4e2 (2026-10-04)
 #   16874768c9c060574f7a264473920c036a4c1372a3173a4a74ae58d7749d4c7a
-EXPECTED_HASH = "946b656fb0fd07aad0daee166ad52863ddb8fbacb40c66a0fde8395a7bdc4635"
+EXPECTED_HASH = "239460d67583c9850ff93522bcb9dcfa3b05fcaa858e17c391529dd7973f7e2d"
 
 ontology = Path(__file__).resolve().parent.parent / "ontology.ttl"
 

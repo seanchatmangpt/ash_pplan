@@ -121,7 +121,9 @@ defmodule AshPPlan.Examples.WorkflowCourt.QualifiedFulfillmentTest do
 
       case m.tasks do
         [] ->
-          assert true
+          flunk(
+            "anti-vacuity court requires a model with at least one task; model().tasks is empty"
+          )
 
         [first | rest] ->
           other = if first.capability == "File.Write", do: "File.Read", else: "File.Write"
@@ -194,7 +196,9 @@ defmodule AshPPlan.Examples.WorkflowCourt.QualifiedFulfillmentTest do
 
       case plan.steps do
         [] ->
-          assert true
+          flunk(
+            "anti-vacuity court requires a projection with at least one step; plan.steps is empty"
+          )
 
         [_ | rest] ->
           assert {:error, %{reason: reason}} =

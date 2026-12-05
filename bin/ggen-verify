@@ -54,13 +54,26 @@ PACKS="${GGEN_VERIFY_PACKS:-ash-pplan-pack ash-pplan-workflow-pack ash-pplan-sta
 report_dir="tmp/ggen-verify"
 mkdir -p "$report_dir"
 
+resolve_python_rdf() {
+  local cand
+  for cand in "${ASH_PPLAN_PYTHON:-}" python3 /usr/local/bin/python3 /opt/homebrew/bin/python3.13 /opt/homebrew/bin/python3.11 /usr/bin/python3; do
+    [ -n "$cand" ] || continue
+    if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import rdflib" 2>/dev/null; then
+      echo "$cand"
+      return 0
+    fi
+  done
+  echo "python3"
+}
+PYTHON_BIN="$(resolve_python_rdf)"
+
 # Strict envelope parsing (bin/.ggen-verify-parse.py): the task's stdout must be
 # a single valid --json-envelope document; ANY schema drift (non-JSON output,
 # missing/renamed keys, envelope contradicting the observed exit code) is a
 # typed error and fails the wrapper -- never a silent fallback.
 parse_envelope() {
   local file="$1" result="$2" pack="$3"
-  if ! python3 "$ROOT/bin/.ggen-verify-parse.py" "$file" "$result" "$pack"; then
+  if ! "$PYTHON_BIN" "$ROOT/bin/.ggen-verify-parse.py" "$file" "$result" "$pack"; then
     printf '%-40s %-10s %s\n' "$pack" "DRIFT" "typed schema-drift error (see stderr)"
     overall=1
     return 1
@@ -92,7 +105,7 @@ for pack in $PACKS; do
   ontology_args=()
   if [ "$pack" = "ash-pplan-workflow-pack" ]; then
     merged="$report_dir/workflow-merged-ontology.ttl"
-    python3 - "$merged" <<'PY'
+    "$PYTHON_BIN" - "$merged" <<'PY'
 import sys
 from rdflib import Graph
 g = Graph()

@@ -1,6 +1,7 @@
 # GENERATED-PROVENANCE: real-file copy of the canonical repo-root ontology.ttl (same SHA-256);
 # pack-digest court (ggen_igniter >= 26.10.1) refuses symlinks escaping the pack root.
 # Keep in sync with ../ontology.ttl.
+
 @prefix ap: <https://w3id.org/ash-pplan#> .
 @prefix p-plan: <http://purl.org/net/p-plan#> .
 @prefix prov: <http://www.w3.org/ns/prov#> .
@@ -9,6 +10,7 @@
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix vann: <http://purl.org/vocab/vann/> .
+@prefix odrl: <http://www.w3.org/ns/odrl/2/> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 <https://w3id.org/ash-pplan> a owl:Ontology ;
@@ -16,9 +18,9 @@
     dcterms:description "Technology-neutral process semantics projected onto existing Ash ecosystem capabilities." ;
     dcterms:issued "2026-09-06"^^xsd:date ;
     dcterms:license <https://opensource.org/licenses/MIT> ;
-    dcterms:modified "2026-10-03"^^xsd:date ;
-    owl:versionInfo "26.10.3" ;
-    owl:priorVersion <https://w3id.org/ash-pplan/26.10.2> ;
+    dcterms:modified "2026-12-02"^^xsd:date ;
+    owl:versionInfo "26.12.1" ;
+    owl:priorVersion <https://w3id.org/ash-pplan/26.11.16> ;
     owl:imports <http://purl.org/net/p-plan#>, <http://www.w3.org/ns/prov-o#> ;
     vann:preferredNamespacePrefix "ap" ;
     vann:preferredNamespaceUri <https://w3id.org/ash-pplan#> .
@@ -126,6 +128,16 @@ ap:subjectSha a rdf:Property ;
 
 ap:baseSha a rdf:Property ;
     rdfs:label "base SHA" ;
+    rdfs:domain ap:ExecutionReceipt ;
+    rdfs:range xsd:string .
+
+ap:durationUs a rdf:Property ;
+    rdfs:label "execution duration in microseconds" ;
+    rdfs:domain ap:ExecutionReceipt ;
+    rdfs:range xsd:long .
+
+ap:releaseReceiptDigest a rdf:Property ;
+    rdfs:label "release receipt digest (bound {plan, inputs, tape, outcome})" ;
     rdfs:domain ap:ExecutionReceipt ;
     rdfs:range xsd:string .
 
@@ -267,6 +279,417 @@ ap:AuthorizePayment p-plan:hasInputVar ap:Subscription ;
     p-plan:hasOutputVar ap:PaymentAuthorization .
 
 ap:RenewSubscription p-plan:hasInputVar ap:Subscription, ap:PaymentAuthorization .
+
+# --- v26.11.16 ARD Tier 2 §4.1 (fnox NatFac vertical): work-order lifecycle
+# --- plans. Same P-PLAN 1.3 fixture shape as ap:SubscriptionRenewal above:
+# --- p-plan:Plan + rdfs:label x1; p-plan:Step + isStepOfPlan x1 (one plan per
+# --- step, so the MultimodalIntake tail steps carry Intake-prefixed IRIs
+# --- rather than reusing the WorkOrderLifecycle step IRIs); isPrecededBy only
+# --- within the plan; variables bound by isVariableOfPlan to the using plan.
+# --- Actuator binding rides the existing capability/provider vocabulary:
+# --- a step ap:requiresCapability a capability that exactly one ap:Provider
+# --- supports, and names that provider explicitly via ap:actuatedBy.
+# --- None of this grants authority: a provider binding is a realization, never do.
+
+ap:cap_Actuation_Publish a ap:Capability ; ap:capabilityId "Actuation.Publish" ; ap:family "actuation" .
+
+ap:actuatedBy a rdf:Property ;
+    rdfs:label "actuated by" ;
+    rdfs:comment "Names the ap:Provider whose realization carries this step's actuation; the step still requires the capability that provider supports." ;
+    rdfs:domain p-plan:Step ;
+    rdfs:range ap:Provider .
+
+ap:GcpPubSubActuator a ap:Provider ;
+    rdfs:label "GCP Pub/Sub actuator" ;
+    ap:providerId "gcp_pubsub" ;
+    ap:providerModule "AshPPlan.Providers.GcpPubSub" ;
+    ap:cost 4 ;
+    ap:supportsCapability ap:cap_Actuation_Publish ;
+    ap:supportsProperty "retryable", "idempotent" ;
+    ap:emitsEvidence "pubsub_message_id" ;
+    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Actuation_Publish ; ap:adapter "durable" ; ap:operation "actuation_publish" ; ap:stepOptions "[ordering_key: :work_order_id]" ] .
+
+# WorkOrderLifecycle: IngestMultimodal -> ValidateFailClosedGates -> FanoutProviders
+# -> AwaitTechArrival -> SettleWorkOrder.
+ap:WorkOrderLifecycle a p-plan:Plan ;
+    rdfs:label "Work order lifecycle" ;
+    rdfs:comment "Intake to settlement of one facilities work order; fan-out and settlement are actuated through GCP Pub/Sub." .
+
+ap:IngestMultimodal a p-plan:Step ;
+    p-plan:isStepOfPlan ap:WorkOrderLifecycle ;
+    rdfs:label "Ingest multimodal" ;
+    ap:requiresCapability ap:cap_Remote_Read .
+
+ap:ValidateFailClosedGates a p-plan:Step ;
+    p-plan:isStepOfPlan ap:WorkOrderLifecycle ;
+    rdfs:label "Validate fail-closed gates" ;
+    p-plan:isPrecededBy ap:IngestMultimodal ;
+    ap:requiresCapability ap:cap_State_Observe .
+
+ap:FanoutProviders a p-plan:Step ;
+    p-plan:isStepOfPlan ap:WorkOrderLifecycle ;
+    rdfs:label "Fan out providers" ;
+    p-plan:isPrecededBy ap:ValidateFailClosedGates ;
+    ap:requiresCapability ap:cap_Actuation_Publish ;
+    ap:actuatedBy ap:GcpPubSubActuator .
+
+ap:AwaitTechArrival a p-plan:Step ;
+    p-plan:isStepOfPlan ap:WorkOrderLifecycle ;
+    rdfs:label "Await technician arrival" ;
+    p-plan:isPrecededBy ap:FanoutProviders ;
+    ap:requiresCapability ap:cap_Event_Await .
+
+ap:SettleWorkOrder a p-plan:Step ;
+    p-plan:isStepOfPlan ap:WorkOrderLifecycle ;
+    rdfs:label "Settle work order" ;
+    p-plan:isPrecededBy ap:AwaitTechArrival ;
+    ap:requiresCapability ap:cap_Actuation_Publish ;
+    ap:actuatedBy ap:GcpPubSubActuator .
+
+ap:WorkOrder a p-plan:Variable ;
+    p-plan:isVariableOfPlan ap:WorkOrderLifecycle .
+
+ap:WorkOrderSettlement a p-plan:Variable ;
+    p-plan:isVariableOfPlan ap:WorkOrderLifecycle .
+
+# Typed fnox work-order input variable vocabulary (ap: namespace only;
+# zero private p-plan: or prov: terms). Individuals carry explicit
+# `a p-plan:Variable, ap:InputVariable` because sparql.ex does no RDFS
+# subclass inference.
+ap:InputVariable a rdfs:Class ;
+    rdfs:subClassOf p-plan:Variable ;
+    rdfs:label "Typed input variable" ;
+    rdfs:comment "A p-plan:Variable carrying schema metadata (name, datatype, requiredness, domain scope)." .
+
+ap:WorkOrderInputPayload a rdfs:Class ;
+    rdfs:label "Work order input payload" ;
+    rdfs:comment "SHACL validation target for concrete work-order input variable payloads." .
+
+ap:variableName a rdf:Property ;
+    rdfs:label "variable name" ;
+    rdfs:domain ap:InputVariable ;
+    rdfs:range xsd:string .
+
+ap:valueDatatype a rdf:Property ;
+    rdfs:label "value datatype" ;
+    rdfs:domain ap:InputVariable ;
+    rdfs:range xsd:string .
+
+ap:requiredInput a rdf:Property ;
+    rdfs:label "required input" ;
+    rdfs:domain ap:InputVariable ;
+    rdfs:range xsd:boolean .
+
+ap:domainScope a rdf:Property ;
+    rdfs:label "domain scope" ;
+    rdfs:domain ap:InputVariable ;
+    rdfs:range xsd:string .
+
+ap:allowedValue a rdf:Property ;
+    rdfs:label "allowed value" ;
+    rdfs:domain ap:InputVariable ;
+    rdfs:range xsd:string .
+
+# Payload-level properties for ap:WorkOrderInputPayloadShape (avoids IRI
+# punning with the p-plan:Variable individuals below).
+ap:nte_cents a rdf:Property ; rdfs:domain ap:WorkOrderInputPayload ; rdfs:range xsd:integer .
+ap:quote_minutes a rdf:Property ; rdfs:domain ap:WorkOrderInputPayload ; rdfs:range xsd:integer .
+ap:trade a rdf:Property ; rdfs:domain ap:WorkOrderInputPayload ; rdfs:range xsd:string .
+ap:client_id a rdf:Property ; rdfs:domain ap:WorkOrderInputPayload ; rdfs:range xsd:string .
+ap:provider_id a rdf:Property ; rdfs:domain ap:WorkOrderInputPayload ; rdfs:range xsd:string .
+ap:site_id a rdf:Property ; rdfs:domain ap:WorkOrderInputPayload ; rdfs:range xsd:string .
+ap:tenant_id a rdf:Property ; rdfs:domain ap:WorkOrderInputPayload ; rdfs:range xsd:string .
+ap:provenance a rdf:Property ; rdfs:domain ap:WorkOrderInputPayload ; rdfs:range xsd:string .
+
+ap:VarNteCents a p-plan:Variable, ap:InputVariable ;
+    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;
+    ap:variableName "nte_cents" ;
+    ap:valueDatatype "integer" ;
+    ap:requiredInput true ;
+    ap:domainScope "work_order" .
+
+ap:VarQuoteMinutes a p-plan:Variable, ap:InputVariable ;
+    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;
+    ap:variableName "quote_minutes" ;
+    ap:valueDatatype "integer" ;
+    ap:requiredInput false ;
+    ap:domainScope "work_order" .
+
+ap:VarTrade a p-plan:Variable, ap:InputVariable ;
+    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;
+    ap:variableName "trade" ;
+    ap:valueDatatype "string" ;
+    ap:requiredInput true ;
+    ap:domainScope "work_order" .
+
+ap:VarClientId a p-plan:Variable, ap:InputVariable ;
+    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;
+    ap:variableName "client_id" ;
+    ap:valueDatatype "uuid" ;
+    ap:requiredInput true ;
+    ap:domainScope "work_order" .
+
+ap:VarProviderId a p-plan:Variable, ap:InputVariable ;
+    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;
+    ap:variableName "provider_id" ;
+    ap:valueDatatype "uuid" ;
+    ap:requiredInput false ;
+    ap:domainScope "work_order" .
+
+ap:VarSiteId a p-plan:Variable, ap:InputVariable ;
+    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;
+    ap:variableName "site_id" ;
+    ap:valueDatatype "uuid" ;
+    ap:requiredInput false ;
+    ap:domainScope "work_order" .
+
+ap:VarTenantId a p-plan:Variable, ap:InputVariable ;
+    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;
+    ap:variableName "tenant_id" ;
+    ap:valueDatatype "string" ;
+    ap:requiredInput true ;
+    ap:domainScope "work_order" .
+
+ap:VarProvenance a p-plan:Variable, ap:InputVariable ;
+    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;
+    ap:variableName "provenance" ;
+    ap:valueDatatype "enum" ;
+    ap:requiredInput true ;
+    ap:domainScope "work_order" ;
+    ap:allowedValue "real", "simulated", "stub", "pdf_ingest" .
+
+ap:IngestMultimodal p-plan:hasInputVar
+        ap:VarNteCents, ap:VarQuoteMinutes, ap:VarTrade, ap:VarClientId,
+        ap:VarProviderId, ap:VarSiteId, ap:VarTenantId, ap:VarProvenance ;
+    p-plan:hasOutputVar ap:WorkOrder .
+ap:ValidateFailClosedGates p-plan:hasInputVar
+        ap:WorkOrder,
+        ap:VarNteCents, ap:VarQuoteMinutes, ap:VarTrade, ap:VarClientId,
+        ap:VarProviderId, ap:VarSiteId, ap:VarTenantId, ap:VarProvenance .
+ap:FanoutProviders p-plan:hasInputVar
+        ap:WorkOrder,
+        ap:VarTrade, ap:VarProviderId, ap:VarSiteId, ap:VarTenantId .
+ap:AwaitTechArrival p-plan:hasInputVar
+        ap:WorkOrder,
+        ap:VarProviderId, ap:VarSiteId .
+ap:SettleWorkOrder p-plan:hasInputVar
+        ap:WorkOrder,
+        ap:VarNteCents, ap:VarQuoteMinutes, ap:VarClientId,
+        ap:VarProviderId, ap:VarTenantId, ap:VarProvenance ;
+    p-plan:hasOutputVar ap:WorkOrderSettlement .
+
+# MultimodalIntake: PdfIngestStep | EmailIngestStep | SmsIngestStep (parallel
+# sources) -> IntakeIngestMultimodal (join) -> IntakeValidateFailClosedGates.
+ap:MultimodalIntake a p-plan:Plan ;
+    rdfs:label "Multimodal intake" ;
+    rdfs:comment "Three independent ingest sources joined into one intake envelope, then validated fail-closed before a work order may exist." .
+
+ap:PdfIngestStep a p-plan:Step ;
+    p-plan:isStepOfPlan ap:MultimodalIntake ;
+    rdfs:label "PDF ingest" ;
+    ap:requiresCapability ap:cap_File_Read .
+
+ap:EmailIngestStep a p-plan:Step ;
+    p-plan:isStepOfPlan ap:MultimodalIntake ;
+    rdfs:label "Email ingest" ;
+    ap:requiresCapability ap:cap_Remote_Read .
+
+ap:SmsIngestStep a p-plan:Step ;
+    p-plan:isStepOfPlan ap:MultimodalIntake ;
+    rdfs:label "SMS ingest" ;
+    ap:requiresCapability ap:cap_Remote_Read .
+
+ap:IntakeIngestMultimodal a p-plan:Step ;
+    p-plan:isStepOfPlan ap:MultimodalIntake ;
+    rdfs:label "Ingest multimodal (intake join)" ;
+    p-plan:isPrecededBy ap:PdfIngestStep, ap:EmailIngestStep, ap:SmsIngestStep ;
+    ap:requiresCapability ap:cap_State_Observe .
+
+ap:IntakeValidateFailClosedGates a p-plan:Step ;
+    p-plan:isStepOfPlan ap:MultimodalIntake ;
+    rdfs:label "Validate fail-closed gates (intake)" ;
+    p-plan:isPrecededBy ap:IntakeIngestMultimodal ;
+    ap:requiresCapability ap:cap_State_Observe .
+
+ap:IntakeEnvelope a p-plan:Variable ;
+    p-plan:isVariableOfPlan ap:MultimodalIntake .
+
+ap:PdfIngestStep p-plan:hasOutputVar ap:IntakeEnvelope .
+ap:EmailIngestStep p-plan:hasOutputVar ap:IntakeEnvelope .
+ap:SmsIngestStep p-plan:hasOutputVar ap:IntakeEnvelope .
+ap:IntakeIngestMultimodal p-plan:hasInputVar ap:IntakeEnvelope .
+ap:IntakeValidateFailClosedGates p-plan:hasInputVar ap:IntakeEnvelope .
+
+# ExceptionResolution: DetectException -> RetryProvider -> (FallbackBidding) ->
+# CloseException. The retry/bidding loop is expressed as a DAG with a closed
+# terminal step: CloseException is preceded by both the retry and the bidding
+# fallback, so every path through the plan reaches the closed state; the
+# re-entry itself is a FOND policy decision over ap:ExceptionState, not a
+# P-PLAN precedence cycle (AshPPlan.Compiler refuses cycles).
+ap:ExceptionResolution a p-plan:Plan ;
+    rdfs:label "Exception resolution" ;
+    rdfs:comment "Retry the assigned provider, fall back to open bidding, and close the exception; terminal step is reached on every path." .
+
+ap:DetectException a p-plan:Step ;
+    p-plan:isStepOfPlan ap:ExceptionResolution ;
+    rdfs:label "Detect exception" ;
+    ap:requiresCapability ap:cap_State_Observe .
+
+ap:RetryProvider a p-plan:Step ;
+    p-plan:isStepOfPlan ap:ExceptionResolution ;
+    rdfs:label "Retry provider" ;
+    p-plan:isPrecededBy ap:DetectException ;
+    ap:requiresCapability ap:cap_Actuation_Publish ;
+    ap:actuatedBy ap:GcpPubSubActuator .
+
+ap:FallbackBidding a p-plan:Step ;
+    p-plan:isStepOfPlan ap:ExceptionResolution ;
+    rdfs:label "Fallback bidding" ;
+    p-plan:isPrecededBy ap:RetryProvider ;
+    ap:requiresCapability ap:cap_Distributed_Propose .
+
+ap:CloseException a p-plan:Step ;
+    p-plan:isStepOfPlan ap:ExceptionResolution ;
+    rdfs:label "Close exception" ;
+    p-plan:isPrecededBy ap:RetryProvider, ap:FallbackBidding ;
+    ap:requiresCapability ap:cap_Domain_Update .
+
+ap:ExceptionState a p-plan:Variable ;
+    p-plan:isVariableOfPlan ap:ExceptionResolution .
+
+ap:DetectException p-plan:hasOutputVar ap:ExceptionState .
+ap:RetryProvider p-plan:hasInputVar ap:ExceptionState .
+ap:FallbackBidding p-plan:hasInputVar ap:ExceptionState .
+ap:CloseException p-plan:hasInputVar ap:ExceptionState .
+
+# --- ServEngine plans (L9): source of truth for the five plans formerly
+# --- hand-authored in lib/ash_pplan/catalog/extra_plans.ex. Same P-PLAN shape
+# --- as above. A p-plan:Variable belongs to exactly one plan (VariableShape,
+# --- StepVariableShape), so variables shared by two plans in extra_plans.ex
+# --- (WorkOrder, Visit, VisitSettlement) are plan-local here:
+# --- ap:UnifiedWorkOrder, ap:ProvOVisit, ap:ProvOVisitSettlement.
+
+# EntityProvisioning: entity -> roles -> admin, compensating.
+ap:EntityProvisioning a p-plan:Plan ; rdfs:label "Entity provisioning" .
+
+ap:CreateEntity a p-plan:Step ; p-plan:isStepOfPlan ap:EntityProvisioning ; rdfs:label "Create entity" .
+ap:AssignEntityRoles a p-plan:Step ; p-plan:isStepOfPlan ap:EntityProvisioning ; rdfs:label "Assign entity roles" ;
+    p-plan:isPrecededBy ap:CreateEntity .
+ap:ProvisionEntityAdmin a p-plan:Step ; p-plan:isStepOfPlan ap:EntityProvisioning ; rdfs:label "Provision entity admin" ;
+    p-plan:isPrecededBy ap:AssignEntityRoles .
+ap:CompensateEntityRoles a p-plan:Step ; p-plan:isStepOfPlan ap:EntityProvisioning ; rdfs:label "Compensate entity roles" ;
+    p-plan:isPrecededBy ap:ProvisionEntityAdmin .
+ap:CompensateEntity a p-plan:Step ; p-plan:isStepOfPlan ap:EntityProvisioning ; rdfs:label "Compensate entity" ;
+    p-plan:isPrecededBy ap:CompensateEntityRoles .
+
+ap:EntityRequest a p-plan:Variable ; p-plan:isVariableOfPlan ap:EntityProvisioning .
+ap:Entity a p-plan:Variable ; p-plan:isVariableOfPlan ap:EntityProvisioning .
+ap:EntityRoles a p-plan:Variable ; p-plan:isVariableOfPlan ap:EntityProvisioning .
+ap:EntityAdmin a p-plan:Variable ; p-plan:isVariableOfPlan ap:EntityProvisioning .
+
+ap:CreateEntity p-plan:hasInputVar ap:EntityRequest ; p-plan:hasOutputVar ap:Entity .
+ap:AssignEntityRoles p-plan:hasInputVar ap:Entity ; p-plan:hasOutputVar ap:EntityRoles .
+ap:ProvisionEntityAdmin p-plan:hasInputVar ap:Entity, ap:EntityRoles ; p-plan:hasOutputVar ap:EntityAdmin .
+ap:CompensateEntityRoles p-plan:hasInputVar ap:EntityRoles .
+ap:CompensateEntity p-plan:hasInputVar ap:Entity .
+
+# UnifiedAlignmentAndDispatch: ranked tier waves; accepted | tier_exhausted ->
+# ReactiveHire | w2_opt_out -> Escalation (sibling steps sharing a predecessor).
+ap:UnifiedAlignmentAndDispatch a p-plan:Plan ; rdfs:label "Unified alignment and dispatch" .
+
+ap:RankProviderTiers a p-plan:Step ; p-plan:isStepOfPlan ap:UnifiedAlignmentAndDispatch ; rdfs:label "Rank provider tiers" .
+ap:DispatchTierWave a p-plan:Step ; p-plan:isStepOfPlan ap:UnifiedAlignmentAndDispatch ; rdfs:label "Dispatch tier wave" ;
+    p-plan:isPrecededBy ap:RankProviderTiers .
+ap:AcceptAssignment a p-plan:Step ; p-plan:isStepOfPlan ap:UnifiedAlignmentAndDispatch ; rdfs:label "Accept assignment (accepted)" ;
+    p-plan:isPrecededBy ap:DispatchTierWave .
+ap:ReactiveHire a p-plan:Step ; p-plan:isStepOfPlan ap:UnifiedAlignmentAndDispatch ; rdfs:label "Reactive hire (tier_exhausted)" ;
+    p-plan:isPrecededBy ap:DispatchTierWave .
+ap:Escalation a p-plan:Step ; p-plan:isStepOfPlan ap:UnifiedAlignmentAndDispatch ; rdfs:label "Escalation (w2_opt_out)" ;
+    p-plan:isPrecededBy ap:DispatchTierWave .
+
+ap:UnifiedWorkOrder a p-plan:Variable ; p-plan:isVariableOfPlan ap:UnifiedAlignmentAndDispatch .
+ap:RankedTiers a p-plan:Variable ; p-plan:isVariableOfPlan ap:UnifiedAlignmentAndDispatch .
+ap:WaveOutcome a p-plan:Variable ; p-plan:isVariableOfPlan ap:UnifiedAlignmentAndDispatch .
+ap:Assignment a p-plan:Variable ; p-plan:isVariableOfPlan ap:UnifiedAlignmentAndDispatch .
+ap:EscalationRecord a p-plan:Variable ; p-plan:isVariableOfPlan ap:UnifiedAlignmentAndDispatch .
+
+ap:RankProviderTiers p-plan:hasInputVar ap:UnifiedWorkOrder ; p-plan:hasOutputVar ap:RankedTiers .
+ap:DispatchTierWave p-plan:hasInputVar ap:UnifiedWorkOrder, ap:RankedTiers ; p-plan:hasOutputVar ap:WaveOutcome .
+ap:AcceptAssignment p-plan:hasInputVar ap:WaveOutcome ; p-plan:hasOutputVar ap:Assignment .
+ap:ReactiveHire p-plan:hasInputVar ap:WaveOutcome, ap:UnifiedWorkOrder ; p-plan:hasOutputVar ap:Assignment .
+ap:Escalation p-plan:hasInputVar ap:WaveOutcome, ap:UnifiedWorkOrder ; p-plan:hasOutputVar ap:EscalationRecord .
+
+# PreventiveSweepAndProject
+ap:PreventiveSweepAndProject a p-plan:Plan ; rdfs:label "Preventive sweep and project" .
+
+ap:SweepPreventiveSchedule a p-plan:Step ; p-plan:isStepOfPlan ap:PreventiveSweepAndProject ; rdfs:label "Sweep preventive schedule" .
+ap:ProjectWorkOrders a p-plan:Step ; p-plan:isStepOfPlan ap:PreventiveSweepAndProject ; rdfs:label "Project work orders" ;
+    p-plan:isPrecededBy ap:SweepPreventiveSchedule .
+ap:DispatchProjectedWorkOrders a p-plan:Step ; p-plan:isStepOfPlan ap:PreventiveSweepAndProject ; rdfs:label "Dispatch projected work orders" ;
+    p-plan:isPrecededBy ap:ProjectWorkOrders .
+
+ap:PreventiveSchedule a p-plan:Variable ; p-plan:isVariableOfPlan ap:PreventiveSweepAndProject .
+ap:DueMaintenance a p-plan:Variable ; p-plan:isVariableOfPlan ap:PreventiveSweepAndProject .
+ap:ProjectedWorkOrders a p-plan:Variable ; p-plan:isVariableOfPlan ap:PreventiveSweepAndProject .
+ap:DispatchedWorkOrders a p-plan:Variable ; p-plan:isVariableOfPlan ap:PreventiveSweepAndProject .
+
+ap:SweepPreventiveSchedule p-plan:hasInputVar ap:PreventiveSchedule ; p-plan:hasOutputVar ap:DueMaintenance .
+ap:ProjectWorkOrders p-plan:hasInputVar ap:DueMaintenance ; p-plan:hasOutputVar ap:ProjectedWorkOrders .
+ap:DispatchProjectedWorkOrders p-plan:hasInputVar ap:ProjectedWorkOrders ; p-plan:hasOutputVar ap:DispatchedWorkOrders .
+
+# FieldVisitAndCloseOut: geofence -> checkin -> photo/model-tag verify -> checkout -> settlement.
+ap:FieldVisitAndCloseOut a p-plan:Plan ; rdfs:label "Field visit and close-out" .
+
+ap:VerifyGeofence a p-plan:Step ; p-plan:isStepOfPlan ap:FieldVisitAndCloseOut ; rdfs:label "Verify geofence" .
+ap:CheckIn a p-plan:Step ; p-plan:isStepOfPlan ap:FieldVisitAndCloseOut ; rdfs:label "Check in" ;
+    p-plan:isPrecededBy ap:VerifyGeofence .
+ap:VerifyPhotoAndModelTag a p-plan:Step ; p-plan:isStepOfPlan ap:FieldVisitAndCloseOut ; rdfs:label "Verify photo and model tag" ;
+    p-plan:isPrecededBy ap:CheckIn .
+ap:CheckOut a p-plan:Step ; p-plan:isStepOfPlan ap:FieldVisitAndCloseOut ; rdfs:label "Check out" ;
+    p-plan:isPrecededBy ap:VerifyPhotoAndModelTag .
+ap:SettleVisit a p-plan:Step ; p-plan:isStepOfPlan ap:FieldVisitAndCloseOut ; rdfs:label "Settle visit" ;
+    p-plan:isPrecededBy ap:CheckOut .
+
+ap:Visit a p-plan:Variable ; p-plan:isVariableOfPlan ap:FieldVisitAndCloseOut .
+ap:SiteLocation a p-plan:Variable ; p-plan:isVariableOfPlan ap:FieldVisitAndCloseOut .
+ap:GeofenceVerdict a p-plan:Variable ; p-plan:isVariableOfPlan ap:FieldVisitAndCloseOut .
+ap:CheckInRecord a p-plan:Variable ; p-plan:isVariableOfPlan ap:FieldVisitAndCloseOut .
+ap:VerifiedEvidence a p-plan:Variable ; p-plan:isVariableOfPlan ap:FieldVisitAndCloseOut .
+ap:CheckOutRecord a p-plan:Variable ; p-plan:isVariableOfPlan ap:FieldVisitAndCloseOut .
+ap:VisitSettlement a p-plan:Variable ; p-plan:isVariableOfPlan ap:FieldVisitAndCloseOut .
+
+ap:VerifyGeofence p-plan:hasInputVar ap:Visit, ap:SiteLocation ; p-plan:hasOutputVar ap:GeofenceVerdict .
+ap:CheckIn p-plan:hasInputVar ap:Visit, ap:GeofenceVerdict ; p-plan:hasOutputVar ap:CheckInRecord .
+ap:VerifyPhotoAndModelTag p-plan:hasInputVar ap:Visit, ap:CheckInRecord ; p-plan:hasOutputVar ap:VerifiedEvidence .
+ap:CheckOut p-plan:hasInputVar ap:Visit, ap:VerifiedEvidence ; p-plan:hasOutputVar ap:CheckOutRecord .
+ap:SettleVisit p-plan:hasInputVar ap:Visit, ap:CheckOutRecord ; p-plan:hasOutputVar ap:VisitSettlement .
+
+# ProvOInvoiceAndSettlement: no :sent without verified visit lineage + PDF + delivery receipt.
+ap:ProvOInvoiceAndSettlement a p-plan:Plan ; rdfs:label "PROV-O invoice and settlement" .
+
+ap:VerifyVisitLineage a p-plan:Step ; p-plan:isStepOfPlan ap:ProvOInvoiceAndSettlement ; rdfs:label "Verify visit lineage" .
+ap:RenderInvoicePdf a p-plan:Step ; p-plan:isStepOfPlan ap:ProvOInvoiceAndSettlement ; rdfs:label "Render invoice PDF" ;
+    p-plan:isPrecededBy ap:VerifyVisitLineage .
+ap:DeliverInvoice a p-plan:Step ; p-plan:isStepOfPlan ap:ProvOInvoiceAndSettlement ; rdfs:label "Deliver invoice" ;
+    p-plan:isPrecededBy ap:RenderInvoicePdf .
+ap:MarkInvoiceSent a p-plan:Step ; p-plan:isStepOfPlan ap:ProvOInvoiceAndSettlement ; rdfs:label "Mark invoice sent" ;
+    p-plan:isPrecededBy ap:VerifyVisitLineage, ap:RenderInvoicePdf, ap:DeliverInvoice .
+ap:SettleInvoice a p-plan:Step ; p-plan:isStepOfPlan ap:ProvOInvoiceAndSettlement ; rdfs:label "Settle invoice" ;
+    p-plan:isPrecededBy ap:MarkInvoiceSent .
+
+ap:ProvOVisit a p-plan:Variable ; p-plan:isVariableOfPlan ap:ProvOInvoiceAndSettlement .
+ap:ProvOVisitSettlement a p-plan:Variable ; p-plan:isVariableOfPlan ap:ProvOInvoiceAndSettlement .
+ap:VerifiedLineage a p-plan:Variable ; p-plan:isVariableOfPlan ap:ProvOInvoiceAndSettlement .
+ap:InvoicePdf a p-plan:Variable ; p-plan:isVariableOfPlan ap:ProvOInvoiceAndSettlement .
+ap:DeliveryReceipt a p-plan:Variable ; p-plan:isVariableOfPlan ap:ProvOInvoiceAndSettlement .
+ap:SentInvoice a p-plan:Variable ; p-plan:isVariableOfPlan ap:ProvOInvoiceAndSettlement .
+ap:InvoiceSettlement a p-plan:Variable ; p-plan:isVariableOfPlan ap:ProvOInvoiceAndSettlement .
+
+ap:VerifyVisitLineage p-plan:hasInputVar ap:ProvOVisit, ap:ProvOVisitSettlement ; p-plan:hasOutputVar ap:VerifiedLineage .
+ap:RenderInvoicePdf p-plan:hasInputVar ap:VerifiedLineage ; p-plan:hasOutputVar ap:InvoicePdf .
+ap:DeliverInvoice p-plan:hasInputVar ap:InvoicePdf ; p-plan:hasOutputVar ap:DeliveryReceipt .
+ap:MarkInvoiceSent p-plan:hasInputVar ap:VerifiedLineage, ap:InvoicePdf, ap:DeliveryReceipt ; p-plan:hasOutputVar ap:SentInvoice .
+ap:SettleInvoice p-plan:hasInputVar ap:SentInvoice ; p-plan:hasOutputVar ap:InvoiceSettlement .
 
 # Workflow semantic layer (append-only). Capabilities are requirements,
 # realizations are provider bindings, and neither grants authority.
@@ -1174,3 +1597,761 @@ ap:task_reporting_build_payload p-plan:isStepOfPlan ap:wf_Reporting .
 ap:task_reporting_ensure_pool p-plan:isStepOfPlan ap:wf_Reporting .
 ap:task_reporting_record_drawdown p-plan:isStepOfPlan ap:wf_Reporting .
 ap:task_reporting_result p-plan:isStepOfPlan ap:wf_Reporting .
+
+# --- RunStatus state machine: reactor run-status transitions, rendered by
+# --- priv/ggen/ash-pplan-workflow-pack/templates/status_fsm.ex.eex into
+# --- lib/ash_pplan/reactor/durable/status.ex. st: = state-transition
+# --- vocabulary (https://ggen.dev/ontology/state-transition#).
+
+@prefix st: <https://ggen.dev/ontology/state-transition#> .
+
+st:RunStatusMachine a st:Machine ;
+    st:machineName "RunStatus" ;
+    st:initial st:RunStatusPending .
+
+st:RunStatusPending a st:State ;
+    st:inMachine st:RunStatusMachine ;
+    st:stateName "pending" ;
+    st:seq 0 ;
+    st:cancellable true ;
+    st:note "pending -> pending is a legal self-transition: it lets a same-status guarded write (e.g. Migration.apply's commit) bump version/attrs without a stranding intermediate status - a crash between two transitions used to leave a run stuck in :waiting." .
+
+st:RunStatusWaiting a st:State ;
+    st:inMachine st:RunStatusMachine ;
+    st:stateName "waiting" ;
+    st:seq 1 ;
+    st:parked true ;
+    st:cancellable true .
+
+st:RunStatusPolling a st:State ;
+    st:inMachine st:RunStatusMachine ;
+    st:stateName "polling" ;
+    st:seq 2 ;
+    st:parked true ;
+    st:cancellable true .
+
+st:RunStatusUnwinding a st:State ;
+    st:inMachine st:RunStatusMachine ;
+    st:stateName "unwinding" ;
+    st:seq 3 ;
+    st:rollingBack true .
+
+st:RunStatusCancelling a st:State ;
+    st:inMachine st:RunStatusMachine ;
+    st:stateName "cancelling" ;
+    st:seq 4 ;
+    st:rollingBack true .
+
+st:RunStatusUnwindBlocked a st:State ;
+    st:inMachine st:RunStatusMachine ;
+    st:stateName "unwind_blocked" ;
+    st:seq 5 ;
+    st:note "unwind_blocked -> unwind_blocked is a legal self-transition: a second failed rollback records its fresh error over the stale one without an intermediate status." .
+
+st:RunStatusCompleted a st:State ;
+    st:inMachine st:RunStatusMachine ;
+    st:stateName "completed" ;
+    st:seq 6 ;
+    st:terminal true .
+
+st:RunStatusFailed a st:State ;
+    st:inMachine st:RunStatusMachine ;
+    st:stateName "failed" ;
+    st:seq 7 ;
+    st:terminal true .
+
+st:RunStatusCancelled a st:State ;
+    st:inMachine st:RunStatusMachine ;
+    st:stateName "cancelled" ;
+    st:seq 8 ;
+    st:terminal true .
+
+st:tr_pending_to_pending a st:Transition ;
+    st:transitionName "pending_to_pending" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPending ;
+    st:to st:RunStatusPending ;
+    st:order 1 .
+
+st:tr_pending_to_waiting a st:Transition ;
+    st:transitionName "pending_to_waiting" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPending ;
+    st:to st:RunStatusWaiting ;
+    st:order 2 .
+
+st:tr_pending_to_polling a st:Transition ;
+    st:transitionName "pending_to_polling" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPending ;
+    st:to st:RunStatusPolling ;
+    st:order 3 .
+
+st:tr_pending_to_unwinding a st:Transition ;
+    st:transitionName "pending_to_unwinding" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPending ;
+    st:to st:RunStatusUnwinding ;
+    st:order 4 .
+
+st:tr_pending_to_cancelling a st:Transition ;
+    st:transitionName "pending_to_cancelling" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPending ;
+    st:to st:RunStatusCancelling ;
+    st:order 5 .
+
+st:tr_pending_to_completed a st:Transition ;
+    st:transitionName "pending_to_completed" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPending ;
+    st:to st:RunStatusCompleted ;
+    st:order 6 .
+
+st:tr_pending_to_failed a st:Transition ;
+    st:transitionName "pending_to_failed" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPending ;
+    st:to st:RunStatusFailed ;
+    st:order 7 .
+
+st:tr_waiting_to_pending a st:Transition ;
+    st:transitionName "waiting_to_pending" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusWaiting ;
+    st:to st:RunStatusPending ;
+    st:order 1 .
+
+st:tr_waiting_to_waiting a st:Transition ;
+    st:transitionName "waiting_to_waiting" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusWaiting ;
+    st:to st:RunStatusWaiting ;
+    st:order 2 .
+
+st:tr_waiting_to_polling a st:Transition ;
+    st:transitionName "waiting_to_polling" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusWaiting ;
+    st:to st:RunStatusPolling ;
+    st:order 3 .
+
+st:tr_waiting_to_unwinding a st:Transition ;
+    st:transitionName "waiting_to_unwinding" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusWaiting ;
+    st:to st:RunStatusUnwinding ;
+    st:order 4 .
+
+st:tr_waiting_to_cancelling a st:Transition ;
+    st:transitionName "waiting_to_cancelling" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusWaiting ;
+    st:to st:RunStatusCancelling ;
+    st:order 5 .
+
+st:tr_waiting_to_completed a st:Transition ;
+    st:transitionName "waiting_to_completed" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusWaiting ;
+    st:to st:RunStatusCompleted ;
+    st:order 6 .
+
+st:tr_waiting_to_failed a st:Transition ;
+    st:transitionName "waiting_to_failed" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusWaiting ;
+    st:to st:RunStatusFailed ;
+    st:order 7 .
+
+st:tr_polling_to_pending a st:Transition ;
+    st:transitionName "polling_to_pending" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPolling ;
+    st:to st:RunStatusPending ;
+    st:order 1 .
+
+st:tr_polling_to_waiting a st:Transition ;
+    st:transitionName "polling_to_waiting" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPolling ;
+    st:to st:RunStatusWaiting ;
+    st:order 2 .
+
+st:tr_polling_to_polling a st:Transition ;
+    st:transitionName "polling_to_polling" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPolling ;
+    st:to st:RunStatusPolling ;
+    st:order 3 .
+
+st:tr_polling_to_unwinding a st:Transition ;
+    st:transitionName "polling_to_unwinding" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPolling ;
+    st:to st:RunStatusUnwinding ;
+    st:order 4 .
+
+st:tr_polling_to_cancelling a st:Transition ;
+    st:transitionName "polling_to_cancelling" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPolling ;
+    st:to st:RunStatusCancelling ;
+    st:order 5 .
+
+st:tr_polling_to_completed a st:Transition ;
+    st:transitionName "polling_to_completed" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPolling ;
+    st:to st:RunStatusCompleted ;
+    st:order 6 .
+
+st:tr_polling_to_failed a st:Transition ;
+    st:transitionName "polling_to_failed" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusPolling ;
+    st:to st:RunStatusFailed ;
+    st:order 7 .
+
+st:tr_unwinding_to_failed a st:Transition ;
+    st:transitionName "unwinding_to_failed" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusUnwinding ;
+    st:to st:RunStatusFailed ;
+    st:order 1 .
+
+st:tr_unwinding_to_unwind_blocked a st:Transition ;
+    st:transitionName "unwinding_to_unwind_blocked" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusUnwinding ;
+    st:to st:RunStatusUnwindBlocked ;
+    st:order 2 .
+
+st:tr_unwinding_to_completed a st:Transition ;
+    st:transitionName "unwinding_to_completed" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusUnwinding ;
+    st:to st:RunStatusCompleted ;
+    st:order 3 .
+
+st:tr_cancelling_to_cancelled a st:Transition ;
+    st:transitionName "cancelling_to_cancelled" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusCancelling ;
+    st:to st:RunStatusCancelled ;
+    st:order 1 .
+
+st:tr_cancelling_to_unwind_blocked a st:Transition ;
+    st:transitionName "cancelling_to_unwind_blocked" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusCancelling ;
+    st:to st:RunStatusUnwindBlocked ;
+    st:order 2 .
+
+st:tr_unwind_blocked_to_unwind_blocked a st:Transition ;
+    st:transitionName "unwind_blocked_to_unwind_blocked" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusUnwindBlocked ;
+    st:to st:RunStatusUnwindBlocked ;
+    st:order 1 .
+
+st:tr_unwind_blocked_to_unwinding a st:Transition ;
+    st:transitionName "unwind_blocked_to_unwinding" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusUnwindBlocked ;
+    st:to st:RunStatusUnwinding ;
+    st:order 2 .
+
+st:tr_unwind_blocked_to_cancelling a st:Transition ;
+    st:transitionName "unwind_blocked_to_cancelling" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusUnwindBlocked ;
+    st:to st:RunStatusCancelling ;
+    st:order 3 .
+
+st:tr_unwind_blocked_to_failed a st:Transition ;
+    st:transitionName "unwind_blocked_to_failed" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusUnwindBlocked ;
+    st:to st:RunStatusFailed ;
+    st:order 4 .
+
+st:tr_unwind_blocked_to_cancelled a st:Transition ;
+    st:transitionName "unwind_blocked_to_cancelled" ;
+    st:inMachine st:RunStatusMachine ;
+    st:from st:RunStatusUnwindBlocked ;
+    st:to st:RunStatusCancelled ;
+    st:order 5 .
+
+# --- v26.11.29 gap closure (aleph wave 1, lane L09), GAP-05 + GAP-04.
+# --- GAP-05: Regulation (EU) 2023/2854 (EU Data Act) Chapter VI switching as
+# --- one p-plan:Plan whose statutory clocks are explicit constraints. The
+# --- plan is structure, not authority: SELECT/CONSTRUCT/DO grant no
+# --- actuation; downstream execution stays with ash_a2a (Art. 30 ingest) and
+# --- DFCM-T2 (0x041F shadow reconciliation) under their own receipts.
+# --- GAP-04: Seat AS-01 break-glass key-rotation saga. Every step carrying an
+# --- fmam DO-surface opcode is typed ap:ActuationStep and is refused by the
+# --- conformance profile unless it names its compensation step
+# --- (ap:compensatedBy) and its quorum (ap:authorizedBy). Rotation is
+# --- write-forward onto the replacement prf commitment; the departed lease
+# --- nullifier is burned through 0x0505; there is no cloud KMS or IdP path.
+# --- Vocabulary note (failed public-term edge, recorded per reuse-first law):
+# --- ODRL 2.2 defines no compensatedBy property (verified 2026-11-29 against
+# --- https://www.w3.org/ns/odrl/2/ODRL22.ttl; odrl:compensate is an Action,
+# --- not a property), and P-PLAN 1.3 and PROV-O carry no compensation
+# --- property, so ap:compensatedBy is minted as ash_pplan vocabulary while
+# --- the duty semantics reuse odrl:compensate, odrl:Duty and odrl:Policy.
+
+ap:StatutoryClock a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Statutory clock" ;
+    rdfs:comment "An explicit legal deadline constraint attached to a p-plan:Step or an odrl:Duty. A clock is a constraint, never authority and never a runtime retry policy: a plan instance that violates one is refused by the conformance profile (ontology/shapes.ttl), not compensated at runtime." .
+
+ap:StepRequirement a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Step requirement" ;
+    rdfs:comment "A named cross-system requirement a p-plan:Step must satisfy before its outputs are admitted, such as the 0x041F shadow reconciliation floor." .
+
+ap:QuorumRequirement a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Quorum requirement" ;
+    rdfs:comment "The k-of-n officer quorum that must be witnessed before break-glass authority exists. A quorum is evidence about authority, never authority itself." .
+
+ap:EnrollmentRequirement a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Enrollment requirement" ;
+    rdfs:comment "A credential-enrollment precondition for production activation of a seat." .
+
+ap:ActuationStep a rdfs:Class ;
+    rdfs:subClassOf p-plan:Step ;
+    rdfs:label "Actuation step" ;
+    rdfs:comment "A p-plan:Step that names an fmam DO-surface opcode (0x0505, 0x0701, 0x0803, 0x0404). The step itself grants no authority; actuation happens downstream in fmam under its own receipts. The profile refuses an actuation step without exactly one compensation step and a witnessed quorum." .
+
+ap:planState a rdf:Property ;
+    rdfs:label "plan state" ;
+    rdfs:comment "The statutory state name of a step in the EU Data Act switching plan; the exact strings are the cross-repo contract (Art25_NoticeIssued, Art25_TransitionWindow, Art30_OpenExportIngest, Art25_RetrievalAndErasure)." ;
+    rdfs:domain p-plan:Step ;
+    rdfs:range xsd:string .
+
+ap:legalBasis a rdf:Property ;
+    rdfs:label "legal basis" ;
+    rdfs:comment "Citation of the statute or quorum law a clock, duty or requirement is derived from." ;
+    rdfs:range xsd:string .
+
+ap:maxDuration a rdf:Property ;
+    rdfs:label "maximum duration" ;
+    rdfs:comment "Upper bound on the clock period as an xsd:duration literal (e.g. P2M is the Art. 25(2)(d) notice cap)." ;
+    rdfs:domain ap:StatutoryClock ;
+    rdfs:range xsd:duration .
+
+ap:minDuration a rdf:Property ;
+    rdfs:label "minimum duration" ;
+    rdfs:comment "Lower bound on the clock period as an xsd:duration literal (e.g. P30D is the Art. 25(2)(g) retrieval window)." ;
+    rdfs:domain ap:StatutoryClock ;
+    rdfs:range xsd:duration .
+
+ap:durationWorkingDays a rdf:Property ;
+    rdfs:label "duration in working days" ;
+    rdfs:comment "A deadline expressed in working days, which xsd:duration cannot carry (Art. 25(2)(a) 14-working-day technical-unfeasibility notice)." ;
+    rdfs:domain ap:StatutoryClock ;
+    rdfs:range xsd:integer .
+
+ap:extensionMax a rdf:Property ;
+    rdfs:label "extension maximum" ;
+    rdfs:comment "The longest extension admitted under the paired exception clock (P7M, only with the signed technical-unfeasibility notice)." ;
+    rdfs:domain ap:StatutoryClock ;
+    rdfs:range xsd:duration .
+
+ap:chargeAmount a rdf:Property ;
+    rdfs:label "charge amount" ;
+    rdfs:comment "The switching or egress charge a clock mandates (0.00 under Art. 29(1) for dates on or after 2027-01-12)." ;
+    rdfs:domain ap:StatutoryClock ;
+    rdfs:range xsd:decimal .
+
+ap:chargeFreeFrom a rdf:Property ;
+    rdfs:label "charge free from" ;
+    rdfs:comment "The inclusive date from which switching and egress charges are zero (Art. 29(1): 2027-01-12)." ;
+    rdfs:domain ap:StatutoryClock ;
+    rdfs:range xsd:date .
+
+ap:statutoryClock a rdf:Property ;
+    rdfs:label "statutory clock" ;
+    rdfs:comment "Attaches an ap:StatutoryClock to a p-plan:Step or an odrl:Duty." ;
+    rdfs:range ap:StatutoryClock .
+
+ap:stepRequirement a rdf:Property ;
+    rdfs:label "step requirement" ;
+    rdfs:comment "Attaches an ap:StepRequirement to a p-plan:Step." ;
+    rdfs:domain p-plan:Step ;
+    rdfs:range ap:StepRequirement .
+
+ap:requiresArtifact a rdf:Property ;
+    rdfs:label "requires artifact" ;
+    rdfs:comment "Names the evidence artifact a step or duty must produce before the plan may be considered complete." .
+
+ap:artifactKind a rdf:Property ;
+    rdfs:label "artifact kind" ;
+    rdfs:comment "The witness format of a required artifact, e.g. the 64-byte .aod fossil." ;
+    rdfs:range xsd:string .
+
+ap:fmamOpcode a rdf:Property ;
+    rdfs:label "fmam opcode" ;
+    rdfs:comment "The fmam surface opcode the step orchestrates (0x0101 graphlaw quorum law, 0x0404 OCEL v2 drain, 0x0505 .aod seal, 0x0701 castle court, 0x0803 pplan step). Naming an opcode is a projection, not a grant of DO authority." ;
+    rdfs:domain p-plan:Step ;
+    rdfs:range xsd:string .
+
+ap:severity a rdf:Property ;
+    rdfs:label "severity" ;
+    rdfs:comment "The alert severity of an OCEL v2 emission (critical for break-glass)." ;
+    rdfs:range xsd:string .
+
+ap:logFormat a rdf:Property ;
+    rdfs:label "log format" ;
+    rdfs:comment "The event-log format of an emission (ocel2 for 0x0404)." ;
+    rdfs:range xsd:string .
+
+ap:setsFlagBit a rdf:Property ;
+    rdfs:label "sets flag bit" ;
+    rdfs:comment "The 0x0701 flag bit an assertion sets (bit 6 = FLAG_BREAK_GLASS; existing flags occupy bits 0..5)." ;
+    rdfs:range xsd:integer .
+
+ap:flagName a rdf:Property ;
+    rdfs:label "flag name" ;
+    rdfs:comment "The symbolic name of the flag bit set by an assertion." ;
+    rdfs:range xsd:string .
+
+ap:authorizedBy a rdf:Property ;
+    rdfs:label "authorized by" ;
+    rdfs:comment "Names the ap:QuorumRequirement whose witnessed resolution is the only admissible authority evidence for this actuation step. Mandatory on every ap:ActuationStep; refused by the profile when absent." ;
+    rdfs:domain p-plan:Step ;
+    rdfs:range ap:QuorumRequirement .
+
+ap:compensatedBy a rdf:Property ;
+    rdfs:label "compensated by" ;
+    rdfs:comment "Names the p-plan:Step that undoes this step's effect on saga failure, mirroring Reactor compensation semantics at the P-PLAN layer. Mandatory exactly once on every ap:ActuationStep; the profile refuses an un-compensated actuation step." ;
+    rdfs:domain p-plan:Step ;
+    rdfs:range p-plan:Step .
+
+ap:requiresCredentialRole a rdf:Property ;
+    rdfs:label "requires credential role" ;
+    rdfs:comment "Names a hardware credential role from the fmam ash-host vocabulary: primary_hw, backup_hw or break_glass_vault. No cloud KMS or IdP role exists." ;
+    rdfs:range xsd:string .
+
+ap:cloudRecoveryPath a rdf:Property ;
+    rdfs:label "cloud recovery path" ;
+    rdfs:comment "The admitted cloud recovery path; the only admitted value is none, recording that no cloud KMS or IdP path exists for Seat AS-01 recovery." ;
+    rdfs:range xsd:string .
+
+ap:createsDuty a rdf:Property ;
+    rdfs:label "creates duty" ;
+    rdfs:comment "Names the odrl:Duty a step brings into existence (the post-incident RONR review)." ;
+    rdfs:range odrl:Duty .
+
+ap:quorumKind a rdf:Property ;
+    rdfs:label "quorum kind" ;
+    rdfs:comment "The quorum arithmetic; the only admitted value is k_of_n (RONR k-of-n)." ;
+    rdfs:domain ap:QuorumRequirement ;
+    rdfs:range xsd:string .
+
+ap:witnessOpcode a rdf:Property ;
+    rdfs:label "witness opcode" ;
+    rdfs:comment "The fmam opcode that seals the quorum witness (0x0101 graphlaw admission)." ;
+    rdfs:domain ap:QuorumRequirement ;
+    rdfs:range xsd:string .
+
+ap:witnessFormat a rdf:Property ;
+    rdfs:label "witness format" ;
+    rdfs:comment "The witness frame format (pccf736 for the 736-byte PCCf envelope)." ;
+    rdfs:range xsd:string .
+
+ap:cpkFloor a rdf:Property ;
+    rdfs:label "Cpk floor" ;
+    rdfs:comment "The minimum process-capability index a shadow reconciliation must evidence (2.0 for the 0x041F Art. 30 ingest)." ;
+    rdfs:domain ap:StepRequirement ;
+    rdfs:range xsd:decimal .
+
+ap:airlockScope a rdf:Property ;
+    rdfs:label "airlock scope" ;
+    rdfs:comment "The quarantine-airlock bound the requirement runs inside (B = 1 per airlock call)." ;
+    rdfs:range xsd:string .
+
+ap:planOutcome a rdf:Property ;
+    rdfs:label "plan outcome" ;
+    rdfs:comment "The FOND nondeterministic outcomes the planner admits for the plan: ALIVE, REFUTED and BLOCKED. FOND validates policies over these outcomes and never executes actions." ;
+    rdfs:domain p-plan:Plan ;
+    rdfs:range ap:PolicyState .
+
+ap:OutcomeAlive a ap:PolicyState ;
+    rdfs:label "ALIVE" ;
+    rdfs:comment "FOND outcome: the step's effects were observed and receipted." .
+
+ap:OutcomeRefuted a ap:PolicyState ;
+    rdfs:label "REFUTED" ;
+    rdfs:comment "FOND outcome: the step's admissible execution was attempted and observationally failed." .
+
+ap:OutcomeBlocked a ap:PolicyState ;
+    rdfs:label "BLOCKED" ;
+    rdfs:comment "FOND outcome: a precondition (clock, quorum, artifact, durability) is unmet, so the step was not admissible." .
+
+# --- GAP-05 clocks (Regulation (EU) 2023/2854).
+
+ap:Clock_NoticeCap2Months a ap:StatutoryClock ;
+    rdfs:label "Notice at most 2 months" ;
+    ap:legalBasis "Regulation (EU) 2023/2854 Art. 25(2)(d)" ;
+    ap:maxDuration "P2M"^^xsd:duration .
+
+ap:Clock_ZeroChargesFrom2027 a ap:StatutoryClock ;
+    rdfs:label "Switching and egress charges zero from 2027-01-12" ;
+    ap:legalBasis "Regulation (EU) 2023/2854 Art. 29(1)" ;
+    ap:chargeFreeFrom "2027-01-12"^^xsd:date ;
+    ap:chargeAmount 0.00 .
+
+ap:Clock_Transition30Days a ap:StatutoryClock ;
+    rdfs:label "Switching completed within 30 calendar days" ;
+    ap:legalBasis "Regulation (EU) 2023/2854 Art. 25(2)(a)" ;
+    ap:maxDuration "P30D"^^xsd:duration .
+
+ap:Clock_UnfeasibilityNotice14Workdays a ap:StatutoryClock ;
+    rdfs:label "Extension only with a technical-unfeasibility notice within 14 working days" ;
+    ap:legalBasis "Regulation (EU) 2023/2854 Art. 25(4), extension up to 7 months only with a signed technical-unfeasibility notice" ;
+    ap:durationWorkingDays 14 ;
+    ap:extensionMax "P7M"^^xsd:duration .
+
+ap:Clock_RetrievalWindow30Days a ap:StatutoryClock ;
+    rdfs:label "Retrieval window at least 30 calendar days" ;
+    ap:legalBasis "Regulation (EU) 2023/2854 Art. 25(2)(g)" ;
+    ap:minDuration "P30D"^^xsd:duration .
+
+ap:Clock_PostIncidentReview24h a ap:StatutoryClock ;
+    rdfs:label "Post-incident RONR review within 24 hours" ;
+    ap:legalBasis "GAP-04 break-glass post-incident RONR review, 24 h duty" ;
+    ap:maxDuration "PT24H"^^xsd:duration .
+
+# --- GAP-05 odrl:Policy cartridge (zero private namespaces).
+
+ap:EuDataActChargesPolicy a odrl:Policy ;
+    rdfs:label "EU Data Act Art. 29(1) zero-charge and Art. 25(2)(h) erasure policy" ;
+    rdfs:comment "The odrl:Policy half of the switching cartridge: switching and egress charges are 0.00 for switch dates on or after 2027-01-12, and the retrieval window ends in a mandatory complete-erasure certificate sealed as an immutable 64-byte .aod fossil." ;
+    odrl:permission ap:EuDataActSwitchPermission ;
+    odrl:obligation ap:ErasureCertificateDuty .
+
+ap:EuDataActSwitchPermission a odrl:Permission ;
+    rdfs:label "Switching permitted on or after 2027-01-12 at zero charge" ;
+    odrl:action odrl:use ;
+    odrl:constraint ap:SwitchOnOrAfter2027 ;
+    odrl:duty ap:ZeroChargeDuty .
+
+ap:SwitchOnOrAfter2027 a odrl:Constraint ;
+    rdfs:label "Switch date on or after 2027-01-12" ;
+    odrl:leftOperand odrl:dateTime ;
+    odrl:operator odrl:gteq ;
+    odrl:rightOperand "2027-01-12"^^xsd:date .
+
+ap:ZeroChargeDuty a odrl:Duty ;
+    rdfs:label "Switching and egress charge of exactly 0.00" ;
+    odrl:action odrl:compensate ;
+    odrl:constraint ap:ZeroEgressCharge .
+
+ap:ZeroEgressCharge a odrl:Constraint ;
+    rdfs:label "Charge amount equal to 0.00" ;
+    odrl:leftOperand odrl:payAmount ;
+    odrl:operator odrl:eq ;
+    odrl:rightOperand 0.00 .
+
+ap:ErasureCertificateDuty a odrl:Duty ;
+    rdfs:label "Complete-erasure certificate duty" ;
+    rdfs:comment "Art. 25(2)(h): after the retrieval window closes, the vendor's complete-erasure certificate must exist as an immutable 64-byte .aod fossil; an Art. 25 deadline mutant is refused with 0xE50A-class refusals downstream and 0x0000 closure is impossible without it." ;
+    odrl:action odrl:delete ;
+    ap:legalBasis "Regulation (EU) 2023/2854 Art. 25(2)(h)" ;
+    ap:requiresArtifact ap:ErasureCertificateAodFossil .
+
+ap:ErasureCertificateAodFossil a prov:Entity ;
+    rdfs:label "Complete-erasure certificate (.aod fossil)" ;
+    ap:artifactKind "aod64" ;
+    ap:legalBasis "Regulation (EU) 2023/2854 Art. 25(2)(h)" .
+
+ap:PostIncidentReviewDuty a odrl:Duty ;
+    rdfs:label "Post-incident RONR review within 24 hours" ;
+    rdfs:comment "Created by every break-glass assertion: a review of the k-of-n resolution under Robert's Rules of Order Newly Revised within 24 hours. Once admitted the duty is write-forward and survives saga compensation." ;
+    odrl:action odrl:compensate ;
+    ap:legalBasis "GAP-04 break-glass post-incident RONR review" ;
+    ap:statutoryClock ap:Clock_PostIncidentReview24h .
+
+# --- GAP-05: the switching plan. States are the cross-repo contract strings.
+
+ap:EuDataActSwitching a p-plan:Plan ;
+    rdfs:label "EU Data Act Chapter VI switching" ;
+    rdfs:comment "Regulation (EU) 2023/2854 Arts. 25-30 switching and erasure workflow: Art25_NoticeIssued -> Art25_TransitionWindow -> Art30_OpenExportIngest -> Art25_RetrievalAndErasure. Clocks are constraints carried by the steps; outcomes are FOND ALIVE, REFUTED and BLOCKED; the plan grants no actuation authority." ;
+    ap:planOutcome ap:OutcomeAlive, ap:OutcomeRefuted, ap:OutcomeBlocked .
+
+ap:Art25_NoticeIssued a p-plan:Step ;
+    p-plan:isStepOfPlan ap:EuDataActSwitching ;
+    rdfs:label "Art. 25 notice issued" ;
+    ap:planState "Art25_NoticeIssued" ;
+    ap:statutoryClock ap:Clock_NoticeCap2Months, ap:Clock_ZeroChargesFrom2027 ;
+    p-plan:hasOutputVar ap:VarSwitchNotice .
+
+ap:Art25_TransitionWindow a p-plan:Step ;
+    p-plan:isStepOfPlan ap:EuDataActSwitching ;
+    rdfs:label "Art. 25 transition window" ;
+    ap:planState "Art25_TransitionWindow" ;
+    p-plan:isPrecededBy ap:Art25_NoticeIssued ;
+    ap:statutoryClock ap:Clock_Transition30Days, ap:Clock_UnfeasibilityNotice14Workdays ;
+    p-plan:hasInputVar ap:VarSwitchNotice ;
+    p-plan:hasOutputVar ap:VarTransitionResult .
+
+ap:Art30_OpenExportIngest a p-plan:Step ;
+    p-plan:isStepOfPlan ap:EuDataActSwitching ;
+    rdfs:label "Art. 30 open export ingest" ;
+    ap:planState "Art30_OpenExportIngest" ;
+    p-plan:isPrecededBy ap:Art25_TransitionWindow ;
+    ap:stepRequirement ap:ShadowReconciliationCpk2 ;
+    p-plan:hasInputVar ap:VarTransitionResult ;
+    p-plan:hasOutputVar ap:VarExportStream .
+
+ap:Art25_RetrievalAndErasure a p-plan:Step ;
+    p-plan:isStepOfPlan ap:EuDataActSwitching ;
+    rdfs:label "Art. 25 retrieval and erasure" ;
+    ap:planState "Art25_RetrievalAndErasure" ;
+    p-plan:isPrecededBy ap:Art30_OpenExportIngest ;
+    ap:statutoryClock ap:Clock_RetrievalWindow30Days ;
+    ap:requiresArtifact ap:ErasureCertificateAodFossil ;
+    p-plan:hasInputVar ap:VarExportStream ;
+    p-plan:hasOutputVar ap:VarErasureProof .
+
+ap:ShadowReconciliationCpk2 a ap:StepRequirement ;
+    rdfs:label "0x041F shadow reconciliation at Cpk >= 2.0" ;
+    rdfs:comment "DFCM-T2 shadow reconciliation of the streamed export through the B = 1 quarantine airlock; the capability index must evidence at least 2.0 on the 0x041F surface before ingest outputs are admitted." ;
+    ap:fmamOpcode "0x041F" ;
+    ap:cpkFloor 2.0 ;
+    ap:airlockScope "B = 1 quarantine airlock call" .
+
+ap:VarSwitchNotice a p-plan:Variable ; p-plan:isVariableOfPlan ap:EuDataActSwitching .
+ap:VarTransitionResult a p-plan:Variable ; p-plan:isVariableOfPlan ap:EuDataActSwitching .
+ap:VarExportStream a p-plan:Variable ; p-plan:isVariableOfPlan ap:EuDataActSwitching .
+ap:VarErasureProof a p-plan:Variable ; p-plan:isVariableOfPlan ap:EuDataActSwitching .
+
+# --- GAP-04: Seat AS-01 enrollment precondition and break-glass quorum.
+
+ap:SeatAs01DualKeyEnrollment a ap:EnrollmentRequirement ;
+    rdfs:label "Seat AS-01 dual hardware key enrollment" ;
+    rdfs:comment "Seat AS-01 production activation requires at least two distinct hardware FIDO2 prf authenticators, one primary_hw and one backup_hw, plus organization-level break_glass_vault keys under the k-of-n quorum. No cloud KMS or IdP path exists." ;
+    ap:requiresCredentialRole "primary_hw", "backup_hw" ;
+    ap:cloudRecoveryPath "none" .
+
+ap:BreakGlassQuorumKofN a ap:QuorumRequirement ;
+    rdfs:label "Break-glass k-of-n RONR quorum" ;
+    rdfs:comment "k officers execute a RONR quorum resolution over physically separated break_glass_vault hardware keys, sealed as a 736-byte PCCf witness through the 0x0101 graphlaw admission surface. break-glass authority exists only with this witnessed quorum." ;
+    ap:legalBasis "RONR k-of-n quorum law (packs/ronr_recovery.ttl, GAP-04)" ;
+    ap:quorumKind "k_of_n" ;
+    ap:witnessOpcode "0x0101" ;
+    ap:witnessFormat "pccf736" ;
+    ap:requiresCredentialRole "break_glass_vault" .
+
+# --- GAP-04: the rotation saga on the 0x0803 pplan surface.
+
+ap:BreakGlassKeyRotation a p-plan:Plan ;
+    rdfs:label "Break-glass key-rotation saga" ;
+    rdfs:comment "Seat AS-01 passkey recovery saga (fmam 0x0803): witnessed k-of-n RONR quorum, break-glass assertion setting FLAG_BREAK_GLASS (bit 6) in 0x0701 with a critical 0x0404 OCEL v2 alert and a 24-hour RONR review duty, then write-forward rotation onto the replacement prf commitment and burn of the departed lease nullifier through 0x0505. Every DO-surface step is an ap:ActuationStep and must carry exactly one ap:compensatedBy and one ap:authorizedBy; there is no cloud KMS or IdP path." .
+
+ap:RonrQuorumResolution a p-plan:Step ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Execute k-of-n RONR quorum resolution" ;
+    ap:fmamOpcode "0x0101" ;
+    ap:witnessFormat "pccf736" ;
+    ap:requiresCredentialRole "break_glass_vault" ;
+    p-plan:hasOutputVar ap:VarQuorumReceipt .
+
+ap:BreakGlassAssertion a p-plan:Step, ap:ActuationStep ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Break-glass vault assertion" ;
+    ap:fmamOpcode "0x0701" ;
+    ap:setsFlagBit 6 ;
+    ap:flagName "FLAG_BREAK_GLASS" ;
+    ap:authorizedBy ap:BreakGlassQuorumKofN ;
+    ap:requiresCredentialRole "break_glass_vault" ;
+    ap:compensatedBy ap:ClearBreakGlassFlag ;
+    p-plan:isPrecededBy ap:RonrQuorumResolution ;
+    p-plan:hasInputVar ap:VarQuorumReceipt ;
+    p-plan:hasOutputVar ap:VarBreakGlassAssertion .
+
+ap:EmitCriticalOcelAlert a p-plan:Step, ap:ActuationStep ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Emit critical 0x0404 OCEL v2 alert" ;
+    ap:fmamOpcode "0x0404" ;
+    ap:severity "critical" ;
+    ap:logFormat "ocel2" ;
+    ap:authorizedBy ap:BreakGlassQuorumKofN ;
+    ap:compensatedBy ap:MarkOcelAlertSuperseded ;
+    p-plan:isPrecededBy ap:BreakGlassAssertion ;
+    p-plan:hasInputVar ap:VarBreakGlassAssertion ;
+    p-plan:hasOutputVar ap:VarOcelAlert .
+
+ap:CreatePostIncidentReviewDuty a p-plan:Step ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Create post-incident RONR review duty" ;
+    ap:createsDuty ap:PostIncidentReviewDuty ;
+    ap:compensatedBy ap:AbortPostIncidentReviewDuty ;
+    p-plan:isPrecededBy ap:EmitCriticalOcelAlert ;
+    p-plan:hasInputVar ap:VarOcelAlert ;
+    p-plan:hasOutputVar ap:VarReviewDuty .
+
+ap:WriteForwardRotation a p-plan:Step, ap:ActuationStep ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Write-forward rotation onto replacement prf commitment" ;
+    rdfs:comment "Rotation is write-forward: the replacement prf commitment is written over the departed commitment as R_hist XOR R_rot under the 0x0803 pplan surface. Undo is the compensation step, never an in-place rewrite." ;
+    ap:fmamOpcode "0x0803" ;
+    ap:authorizedBy ap:BreakGlassQuorumKofN ;
+    ap:requiresCredentialRole "backup_hw" ;
+    ap:compensatedBy ap:RestorePriorPrfCommitment ;
+    p-plan:isPrecededBy ap:CreatePostIncidentReviewDuty ;
+    p-plan:hasInputVar ap:VarReviewDuty ;
+    p-plan:hasOutputVar ap:VarReplacementCommitment .
+
+ap:BurnLeaseNullifier a p-plan:Step, ap:ActuationStep ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Burn departed lease nullifier through 0x0505" ;
+    rdfs:comment "Seals the nullifier that retires the departed employee's active lease as a 64-byte .aod through the 0x0505 surface, so no holdover lease survives the rotation." ;
+    ap:fmamOpcode "0x0505" ;
+    ap:authorizedBy ap:BreakGlassQuorumKofN ;
+    ap:compensatedBy ap:IssueFreshLeaseNullifier ;
+    p-plan:isPrecededBy ap:WriteForwardRotation ;
+    p-plan:hasInputVar ap:VarReplacementCommitment ;
+    p-plan:hasOutputVar ap:VarNullifierBurned .
+
+ap:RestorePriorPrfCommitment a p-plan:Step ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Compensation: restore prior prf commitment" ;
+    rdfs:comment "Compensation for ap:WriteForwardRotation: re-arms the prior prf commitment from its shadow copy on saga failure. The quorum and the review duty are unaffected." ;
+    p-plan:hasInputVar ap:VarReplacementCommitment .
+
+ap:IssueFreshLeaseNullifier a p-plan:Step ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Compensation: issue fresh lease nullifier" ;
+    rdfs:comment "Compensation for ap:BurnLeaseNullifier: seals a fresh nullifier, because a burned 0x0505 seal is write-forward and cannot be un-burned." ;
+    p-plan:hasInputVar ap:VarNullifierBurned .
+
+ap:ClearBreakGlassFlag a p-plan:Step ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Compensation: clear break-glass flag" ;
+    rdfs:comment "Compensation for ap:BreakGlassAssertion: clears FLAG_BREAK_GLASS in 0x0701 and records the aborted assertion for the RONR review, which still runs on the aborted attempt." ;
+    p-plan:hasInputVar ap:VarBreakGlassAssertion .
+
+ap:MarkOcelAlertSuperseded a p-plan:Step ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Compensation: mark alert superseded" ;
+    rdfs:comment "Compensation for ap:EmitCriticalOcelAlert: appends the superseding 0x0404 event; an emitted OCEL v2 event is never rewritten." ;
+    p-plan:hasInputVar ap:VarOcelAlert .
+
+ap:AbortPostIncidentReviewDuty a p-plan:Step ;
+    p-plan:isStepOfPlan ap:BreakGlassKeyRotation ;
+    rdfs:label "Compensation: abort review duty pre-admission" ;
+    rdfs:comment "Compensation for ap:CreatePostIncidentReviewDuty, admissible only while the duty is still pre-admission; once the odrl:Duty is admitted it survives saga failure." ;
+    p-plan:hasInputVar ap:VarReviewDuty .
+
+ap:VarQuorumReceipt a p-plan:Variable ; p-plan:isVariableOfPlan ap:BreakGlassKeyRotation .
+ap:VarBreakGlassAssertion a p-plan:Variable ; p-plan:isVariableOfPlan ap:BreakGlassKeyRotation .
+ap:VarOcelAlert a p-plan:Variable ; p-plan:isVariableOfPlan ap:BreakGlassKeyRotation .
+ap:VarReviewDuty a p-plan:Variable ; p-plan:isVariableOfPlan ap:BreakGlassKeyRotation .
+ap:VarReplacementCommitment a p-plan:Variable ; p-plan:isVariableOfPlan ap:BreakGlassKeyRotation .
+ap:VarNullifierBurned a p-plan:Variable ; p-plan:isVariableOfPlan ap:BreakGlassKeyRotation .

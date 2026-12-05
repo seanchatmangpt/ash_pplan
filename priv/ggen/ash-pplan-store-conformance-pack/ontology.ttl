@@ -12,7 +12,7 @@
 
 <https://w3id.org/ash-pplan/store-conformance> a owl:Ontology ;
     dcterms:title "ash_pplan durable Store conformance laws" ;
-    owl:versionInfo "26.11.16" .
+    owl:versionInfo "26.12.1" .
 
 sc:Callback a rdfs:Class ; rdfs:label "Store behaviour callback" .
 sc:Law a rdfs:Class ; rdfs:label "Store behavioural law" .

@@ -12,7 +12,7 @@
 
 <https://w3id.org/ash-pplan/durable-chaos> a owl:Ontology ;
     dcterms:title "ash_pplan durable-engine chaos invariants" ;
-    owl:versionInfo "26.10.1" .
+    owl:versionInfo "26.12.1" .
 
 dc:Invariant a rdfs:Class ; rdfs:label "Durable-engine invariant under chaos" .
 dc:KillPhase a rdfs:Class ; rdfs:label "Process-kill boundary" .

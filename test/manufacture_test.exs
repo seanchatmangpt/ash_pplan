@@ -1,8 +1,10 @@
 defmodule AshPPlan.ManufactureTest do
   @moduledoc """
   Regeneration courts: every manufacture script must reproduce its checked-in projections
-  byte for byte from the canonical ontology, and must honor `MANUFACTURE_MANIFEST_ROOT` /
-  `MIX_BUILD_ROOT` so concurrent courts cannot collide.
+  byte for byte from the canonical ontology, and must honor `MANUFACTURE_MANIFEST_ROOT`
+  (unique per court). `MIX_BUILD_ROOT` is inherited from the runner: a unique-per-run
+  fresh build root here forced one full deps+project compile per court (8 per suite run),
+  which was the >1h "hang" triaged 2026-11-30.
 
   Anti-vacuity mutation (real, filesystem-level): the `pack regeneration court` test's
   detection path is executed against a genuinely hand-edited generated file — a copy of the
@@ -206,23 +208,28 @@ defmodule AshPPlan.ManufactureTest do
           "mf-court-#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}"
         )
 
-      # Build roots are leases: the unique-per-run root must not outlive the run.
-      build_root =
-        "_build-court-#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}"
-
-      on_exit(fn ->
-        File.rm_rf(manifest_root)
-        File.rm_rf(Path.join(@root, build_root))
-      end)
+      on_exit(fn -> File.rm_rf(manifest_root) end)
 
       {out, status} =
         System.cmd(Path.join(@root, @script), [],
           cd: @root,
           env: [
-            {"MANUFACTURE_MANIFEST_ROOT", manifest_root},
-            # A private build root keeps concurrent courts' compile-verify steps
-            # off each other's shared default (e.g. the scripts' _build-m2).
-            {"MIX_BUILD_ROOT", build_root}
+            {"MANUFACTURE_MANIFEST_ROOT", manifest_root}
+            # MIX_BUILD_ROOT is deliberately NOT overridden: the nested
+            # ggen_igniter.sync verify step shells out to a real
+            # `mix compile --warnings-as-errors` subprocess
+            # (GgenIgniter.Reactors.ReconcileReactor.verify_compile/3), and a
+            # unique-per-run fresh build root forced a full deps+project
+            # compile PER pack court (7 courts + 1 mutation run = 8 fresh
+            # compiles per suite run -- the >1h "hang" triaged 2026-11-30;
+            # one fresh compile measured ~13 min under fleet load). Inheriting
+            # the runner's already-warm build root keeps every regeneration
+            # and every verify compile executed while paying only incremental
+            # cost. Concurrency: courts in this suite are serial
+            # (async: false) and workflow_regeneration_court_test.exs already
+            # inherits the runner build root. MANUFACTURE_MANIFEST_ROOT stays
+            # unique per court so the manifest-honoring assertion below keeps
+            # its bite.
           ],
           stderr_to_stdout: true
         )
@@ -260,13 +267,7 @@ defmodule AshPPlan.ManufactureTest do
         "mf-mutation-#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}"
       )
 
-    mutation_build =
-      "_build-mutation-#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}"
-
-    on_exit(fn ->
-      File.rm_rf(mutation_manifest)
-      File.rm_rf(Path.join(@root, mutation_build))
-    end)
+    on_exit(fn -> File.rm_rf(mutation_manifest) end)
 
     # Run the court's own detection path against a genuinely edited copy: write the
     # hand-edited content over the real projection, run the script, and assert the
@@ -285,8 +286,11 @@ defmodule AshPPlan.ManufactureTest do
         System.cmd(Path.join(@root, script), [],
           cd: @root,
           env: [
-            {"MANUFACTURE_MANIFEST_ROOT", mutation_manifest},
-            {"MIX_BUILD_ROOT", mutation_build}
+            {"MANUFACTURE_MANIFEST_ROOT", mutation_manifest}
+            # MIX_BUILD_ROOT inherited from the runner (see the pack-court
+            # comment above): the mutation run's full ./bin/manufacture pays
+            # incremental compile cost against the warm build root instead of
+            # an eighth fresh deps+project compile per suite run.
           ],
           stderr_to_stdout: true
         )

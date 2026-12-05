@@ -19,10 +19,31 @@
 # triples (+ 16 marker-rule derived: every new p-plan:Step gets a marker) = 1429
 # post-fixpoint; ggen 26.11.5. Prior pin (1286 triples):
 # graph_hash=da68ee570ac89fd617ec774d94dd76d7ef8b53f11903dba5ca0ca609a8a520e6
-triples=1429
-graph_hash=18e76c6fe6d86d8d4f51820e4e539de9c90ba60bbda263dd5e26f639ce446af9
+# Re-pinned 2026-11-17 (v26.11.16 M1 fnox input variables + GcpPubSubActuator):
+# root ontology.ttl at 1551 triples (+ 16 marker-rule derived) = 1567
+# post-fixpoint; ggen 26.11.5. Prior pin (1429 post-fixpoint):
+# graph_hash=18e76c6fe6d86d8d4f51820e4e539de9c90ba60bbda263dd5e26f639ce446af9
+# Re-pinned 2026-11-30 (ALEPH-OMNIBUS-27.1 lane R3, operator ruling 4): root
+# ontology.ttl at 2151 triples (rdflib parse printed by ./bin/conform:
+# ONTOLOGY_TRIPLES=2151) after the 15-plan / 69-step gap-closure catalog
+# landed; (+ 54 marker-rule derived) = 2205 post-fixpoint; ggen 26.11.5.
+# Export reproduced with the court's exact scratch-manifest method (verbatim
+# ontology.ttl copy + law.n3 marker rule + [law]/[ontology] manifest, exactly
+# as in test/courts/ggen_verb_gates_court_test.exs setup); export and derive
+# deterministic run-to-run (byte-identical JSON); law explain reports the
+# same derived=54 with every derived triple carrying ap:g3CourtMarker.
+# Raw JSON receipts: tmp/r3-law-export-baseline-1796004081/
+# {export1,export2,derive1,derive2,explain}.json.
+# Prior pin (1551 root + 16 marker = 1567 post-fixpoint):
+# graph_hash=9554083260ee3ddbe621953cb8d369c0b7c035aabefaa431daeac3783b964315
+# Re-pinned 2026-12-02 (v26.12.1): triple count unchanged (2205); hash moved because owl:versionInfo,
+# dcterms:modified and owl:priorVersion literals changed. Prior pin:
+# graph_hash=7c0af87658cbfc0338d81580fb2a540f40281f19501fc379ebd77a75044b2a82
+triples=2205
+graph_hash=b9d88f1b7add8c49cd521e3fd83398f988362c6ec7a0a0b85f76d964a5779466
 # law derive/explain with the single marker rule in the court's scratch manifest.
 rules_loaded=1
-derived=16
+derived=54
 # `ggen capability list` registry surface (drift baseline, RA2 probe).
+# Re-verified 2026-11-30 (lane R3, ggen 26.11.5): same 7-surface list.
 capability_surfaces=mcp,compliance-soc2,web,devops,data-science,startup,enterprise-backend

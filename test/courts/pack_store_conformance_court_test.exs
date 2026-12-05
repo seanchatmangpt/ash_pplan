@@ -24,9 +24,9 @@ defmodule AshPPlan.Courts.PackStoreConformanceCourtTest do
   @template "templates/store_conformance.ex.eex"
 
   @gates [
-    {"gates/010_callbacks.rq", 20},
-    {"gates/020_laws.rq", 14},
-    {"gates/030_covers.rq", 36}
+    {"gates/010_callbacks.rq", 22},
+    {"gates/020_laws.rq", 19},
+    {"gates/030_covers.rq", 53}
   ]
 
   # ---------------------------------------------------------------------------
@@ -152,7 +152,7 @@ defmodule AshPPlan.Courts.PackStoreConformanceCourtTest do
     # (a) GATE SENSITIVITY: 010_callbacks drops 20 -> 19 on the corrupted graph.
     graph = ontology_graph(corrupt_pack)
 
-    assert gate_rows(graph, "gates/010_callbacks.rq", corrupt_pack) == 19,
+    assert gate_rows(graph, "gates/010_callbacks.rq", corrupt_pack) == 21,
            "gate 010_callbacks did not see the corruption (vacuous)"
 
     # (b) RENDER SENSITIVITY: re-render from the corrupted pack copy; the

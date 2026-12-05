@@ -40,6 +40,22 @@ MANUFACTURE_MANIFEST_ROOT="${MANUFACTURE_MANIFEST_ROOT:-tmp/mf}"
 MF_ROOT="$MANUFACTURE_MANIFEST_ROOT"
 MF_DRY_RUN="${MANUFACTURE_DRY_RUN:-0}"
 
+resolve_python_rdf() {
+  local cand mods
+  for mods in "rdflib, tomllib" "rdflib"; do
+    for cand in "${ASH_PPLAN_PYTHON:-}" python3 /usr/local/bin/python3 /opt/homebrew/bin/python3.13 /opt/homebrew/bin/python3.11 /usr/bin/python3; do
+      [ -n "$cand" ] || continue
+      if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import $mods" 2>/dev/null; then
+        echo "$cand"
+        return 0
+      fi
+    done
+  done
+  echo "python3"
+}
+
+MF_PYTHON="${ASH_PPLAN_PYTHON:-$(resolve_python_rdf)}"
+
 # One shared sync entrypoint: mf_sync NAME -- <mix ggen_igniter.sync args...>
 # Appends the shared --manifest-dir and (dry-run mode) --dry-run.
 mf_sync() {

@@ -5,10 +5,33 @@
 # cannot drift apart silently. Steps that need something this machine lacks are
 # reported as SKIPPED, never as passed: the gate is only fully observed when
 # every step ran, and CI on the exact head remains the authority.
+#
+# Usage: bin/gate [--fast]
+#   GATE_REQUIRE_ALL=1 bin/gate   refuse partial observation: if any step was
+#                                 SKIPPED (skip(), e.g. missing docker/pyshacl/
+#                                 Elixir floor) print "GATE REFUSED: skipped
+#                                 steps with GATE_REQUIRE_ALL=1: <list>" and
+#                                 exit 1 instead of GATE PARTIAL / exit 0.
+#                                 Unset (default): GATE PARTIAL, exit 0.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+
+resolve_python_bin() {
+  local cand mods
+  for mods in "tomllib, rdflib, pyshacl" "tomllib, rdflib" "rdflib"; do
+    for cand in "${ASH_PPLAN_PYTHON:-}" python3 /usr/local/bin/python3 /opt/homebrew/bin/python3.13 /opt/homebrew/bin/python3.11 /usr/bin/python3; do
+      [ -n "$cand" ] || continue
+      if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import $mods" 2>/dev/null; then
+        echo "$cand"
+        return 0
+      fi
+    done
+  done
+  echo "python3"
+}
+PYTHON_BIN="$(resolve_python_bin)"
 
 failed=()
 skipped=()
@@ -30,7 +53,7 @@ FAST_EXCLUDED=(
   "mix deps.unlock --check-unused"
   "mix format --check-formatted"
   "mix compile --warnings-as-errors"
-  "mix check"
+  "mix check (ASH_PPLAN_REQUIRE_TLC=1, same as CI)"
   "mix test on the declared Elixir floor"
   "manufacture leaves generated source unchanged"
   "pack-gate-witness-court (per-gate negative evidence)"
@@ -110,8 +133,8 @@ generated_unchanged() {
 # The head advances only after a fully verified pass. Any mismatch, break,
 # unparseable line, or empty store exits nonzero.
 receipt_chain_verify() {
-  python3 - "$ROOT" "${MANUFACTURE_MANIFEST_ROOT:-tmp/mf}" <<'PY'
-import glob, hashlib, json, os, sys
+  "$PYTHON_BIN" - "$ROOT" "${MANUFACTURE_MANIFEST_ROOT:-tmp/mf}" <<'PY'
+import glob, hashlib, json, os, re, sys
 
 root, mf_root = sys.argv[1], sys.argv[2]
 store = os.path.join(root, mf_root, ".ggen_igniter", "receipts")
@@ -140,6 +163,10 @@ def payload_hash(r):
     m.pop("receipt_hash")
     enc = json.dumps({k: m[k] for k in sorted(m)},
                      separators=(",", ":"), ensure_ascii=False)
+    # Elixir Jason.encode!/1 emits uppercase hex in \u00XX control-char escapes
+    # (e.g. \u001B for ESC), whereas Python json.dumps emits lowercase \u001b.
+    enc = re.sub(r'(?<!\\)((?:\\\\)*)\\u([0-9a-f]{4})',
+                 lambda mo: mo.group(1) + "\\u" + mo.group(2).upper(), enc)
     return "sha256:" + hashlib.sha256(enc.encode()).hexdigest()
 
 def where(part, lineno, rid):
@@ -258,7 +285,7 @@ provenance_digest_verify() {
     return 1
   fi
   priv/ggen/vendor/verify_lock.sh || return 1
-  python3 - "$prov" "$vendor" <<'PY'
+  "$PYTHON_BIN" - "$prov" "$vendor" <<'PY'
 import hashlib, os, re, sys
 prov, vendor = sys.argv[1], sys.argv[2]
 text = open(prov).read()
@@ -338,9 +365,9 @@ sys.stdout.write("provenance-verify: GREEN -- %d ontology digest(s) match %s "
 PY
 }
 
-if python3 -c 'import rdflib, pyshacl' 2>/dev/null; then
-  step "conform" ./bin/conform
-  step "conform-falsify" ./bin/conform-falsify
+if "$PYTHON_BIN" -c 'import rdflib, pyshacl' 2>/dev/null; then
+  step "conform" "$PYTHON_BIN" ./bin/conform
+  step "conform-falsify" "$PYTHON_BIN" ./bin/conform-falsify
 else
   skip "conform" "needs rdflib and pyshacl"
   skip "conform-falsify" "needs rdflib and pyshacl"
@@ -404,9 +431,9 @@ step "manufacture leaves generated source unchanged" generated_unchanged
 # by the court test) plus hand-written witness TTLs; nothing is rendered from
 # RDF rows, so a mf_sync recipe would be a no-op. The court RUN is the step.
 step "pack-gate-witness-court (per-gate negative evidence)" \
-  python3 priv/ggen/semantic-gate-witness/generated/semantic_gate_witness_court.py \
+  "$PYTHON_BIN" priv/ggen/semantic-gate-witness/generated/semantic_gate_witness_court.py \
   priv/ggen/semantic-gate-witness \
-  --runner 'python3 {root}/runners/semantic_runner.py --gate {gate} --witness {witness} --expectation {expectation}'
+  --runner "$PYTHON_BIN {root}/runners/semantic_runner.py --gate {gate} --witness {witness} --expectation {expectation}"
 # ERRC RAISE #2: the workflow-corpus court (test/courts/workflow_corpus_court_test.exs)
 # qualifies the workflow witness/fixture corpus; run it as its own fail-closed gate step.
 step "workflow-corpus-court (workflow witness/fixture court)" \
@@ -451,6 +478,11 @@ if [ "$fast_gate" = 1 ]; then
 fi
 if [ "${#failed[@]}" -gt 0 ]; then
   printf 'GATE FAILED: %s\n' "${failed[*]}"
+  exit 1
+fi
+
+if [ "${#skipped[@]}" -gt 0 ] && [ "${GATE_REQUIRE_ALL:-}" = "1" ]; then
+  printf 'GATE REFUSED: skipped steps with GATE_REQUIRE_ALL=1: %s\n' "${skipped[*]}"
   exit 1
 fi
 
