@@ -256,7 +256,7 @@ defmodule AshPPlan.Workflow.Runtime do
     )
   end
 
-  defp engine_opts(opts), do: Keyword.take(opts, [:store_module, :lease_ms, :halt_timeout])
+  defp engine_opts(opts), do: Keyword.take(opts, [:store_module, :lease_ms, :halt_timeout, :policy])
 
   # Map an engine outcome onto the Reactor result shapes `ReactorOutcome` classifies.
   defp durable_outcome({:completed, result}, _store, _id, _o), do: {:ok, result}
@@ -277,6 +277,7 @@ defmodule AshPPlan.Workflow.Runtime do
 
   defp durable_outcome({:failed, error}, _store, _id, _o), do: {:error, error}
   defp durable_outcome({:rolled_back, status}, _s, _id, _o), do: {:error, {:rolled_back, status}}
+  defp durable_outcome({:refused, reason}, _s, _id, _o), do: {:error, {:refused, reason}}
   defp durable_outcome(:taken, _store, _id, _o), do: {:error, :run_taken}
   defp durable_outcome(:not_found, _store, _id, _o), do: {:error, :run_not_found}
 
