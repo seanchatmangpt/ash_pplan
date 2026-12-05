@@ -20,6 +20,7 @@ defmodule AshPPlan.Workflow.DurableAdapterTest do
   @ops %{
     human_approve: Steps.Await,
     event_await: Steps.Await,
+    actuation_publish: Steps.Await,
     state_await: Steps.Poll,
     schedule_deferred: Steps.Poll,
     scheduling_deferred: Steps.Poll,

@@ -18,6 +18,8 @@ defmodule Mix.Tasks.AshPplan.Gen.Workflow do
 
   use Igniter.Mix.Task
 
+  @max_providers 32
+
   @example "mix ash_pplan.gen.workflow etl --goal \"Ingest then publish\" --providers file,network"
 
   @impl Igniter.Mix.Task
@@ -100,7 +102,7 @@ defmodule Mix.Tasks.AshPplan.Gen.Workflow do
         |> Igniter.update_file(path, fn source ->
           content = Rewrite.Source.get(source, :content)
           tree = Sourceror.parse_string!(content)
-          modified = modify_tree!(tree, String.to_atom(provider))
+          modified = modify_tree!(tree, provider_atom!(provider))
           Rewrite.Source.update(source, :content, Sourceror.to_string(modified))
         end)
 
@@ -255,8 +257,31 @@ defmodule Mix.Tasks.AshPplan.Gen.Workflow do
     csv
     |> to_string()
     |> String.split(",", trim: true)
-    |> Enum.map(&String.to_atom(String.trim(&1)))
+    |> Enum.map(&String.trim/1)
     |> Enum.uniq()
+    |> then(fn names ->
+      if length(names) > @max_providers do
+        Mix.raise("too many providers: #{length(names)} (max #{@max_providers})")
+      end
+
+      Enum.map(names, &provider_atom!/1)
+    end)
+  end
+
+  @doc false
+  # Validated closed grammar (snake_case identifier, bounded length); an already-existing
+  # atom is reused, a new one is minted only after validation passes.
+  @spec provider_atom!(String.t()) :: atom()
+  def provider_atom!(name) when is_binary(name) do
+    if Regex.match?(~r/\A[a-z][a-z0-9_]{0,63}\z/, name) do
+      try do
+        String.to_existing_atom(name)
+      rescue
+        ArgumentError -> String.to_atom(name)
+      end
+    else
+      Mix.raise("invalid provider name #{inspect(name)}: expected [a-z][a-z0-9_]{0,63}")
+    end
   end
 
   defp camel(snake) do

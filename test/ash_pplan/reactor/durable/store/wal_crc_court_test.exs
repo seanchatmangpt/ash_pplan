@@ -92,7 +92,6 @@ defmodule AshPPlan.Reactor.Durable.Store.WalCrcCourtTest do
 
     result = Wal.open(path)
     assert {:error, {:wal_integrity, {:crc_mismatch, ^frame_offset}}} = result
-    refute result == :error
     refute match?({:error, :wal_integrity}, result)
 
     # refusal is fail-closed: the log is left exactly as found, never "repaired"
@@ -111,7 +110,7 @@ defmodule AshPPlan.Reactor.Durable.Store.WalCrcCourtTest do
     forged_frame =
       <<len::unsigned-integer-32, forged_crc::unsigned-integer-32, forged_payload::binary>>
 
-    <<head::binary-size(frame_offset), _old::binary-size(8 + len), tail::binary>> = bytes
+    <<head::binary-size(^frame_offset), _old::binary-size(8 + ^len), tail::binary>> = bytes
     File.write!(path, head <> forged_frame <> tail)
 
     assert {:ok, reopened} = Wal.open(path)
@@ -140,7 +139,7 @@ defmodule AshPPlan.Reactor.Durable.Store.WalCrcCourtTest do
     garbage = :binary.copy(<<0xFF>>, len)
     garbage_crc = :erlang.crc32(garbage)
     frame = <<len::unsigned-integer-32, garbage_crc::unsigned-integer-32, garbage::binary>>
-    <<head::binary-size(frame_offset), _old::binary-size(8 + len), tail::binary>> = bytes
+    <<head::binary-size(^frame_offset), _old::binary-size(8 + ^len), tail::binary>> = bytes
     File.write!(path, head <> frame <> tail)
 
     assert {:error, {:wal_integrity, :undecodable_frame}} = Wal.open(path)
@@ -154,7 +153,7 @@ defmodule AshPPlan.Reactor.Durable.Store.WalCrcCourtTest do
 
     # cut inside the last frame's payload: header is intact, body is short
     cut = last_offset + 8 + div(last_len, 2)
-    <<torn::binary-size(cut), _::binary>> = bytes
+    <<torn::binary-size(^cut), _::binary>> = bytes
     File.write!(path, torn)
 
     assert {:ok, reopened} = Wal.open(path)
@@ -176,7 +175,7 @@ defmodule AshPPlan.Reactor.Durable.Store.WalCrcCourtTest do
     frames = parse_frames(bytes)
     {last_offset, _len, _crc, _payload} = List.last(frames)
 
-    <<torn::binary-size(last_offset + 5), _::binary>> = bytes
+    <<torn::binary-size(^last_offset + 5), _::binary>> = bytes
     File.write!(path, torn)
 
     assert {:ok, reopened} = Wal.open(path)
@@ -233,7 +232,7 @@ defmodule AshPPlan.Reactor.Durable.Store.WalCrcCourtTest do
   end
 
   defp flip_byte(bin, pos) do
-    <<head::binary-size(pos), b, tail::binary>> = bin
+    <<head::binary-size(^pos), b, tail::binary>> = bin
     <<head::binary, :erlang.bxor(b, 0x03), tail::binary>>
   end
 

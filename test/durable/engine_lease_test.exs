@@ -108,6 +108,7 @@ defmodule AshPPlan.Reactor.Durable.EngineLeaseTest do
         :ok
 
       System.monotonic_time(:millisecond) < deadline ->
+        # SLEEP-CLASS: POLL-STEP (bounded poll on a real observable)
         Process.sleep(10)
         wait_until(fun, deadline)
 

@@ -66,6 +66,7 @@ defmodule AshPPlan.Reactor.Durable.UnwindTest do
           {:retry, :never}
 
         :slow ->
+          # SLEEP-CLASS: SCHEDULING (simulated slow step body; not test coordination)
           Process.sleep(30)
           Agent.update(log, &%{&1 | order: &1.order ++ [{name, value, args, nil}]})
           :ok

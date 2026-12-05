@@ -35,9 +35,32 @@ defmodule AshPPlan.Reactor.Durable.Steps.Await do
   alias AshPPlan.Reactor.Durable.{Clock, Key, TimeoutError}
 
   @poll_slice 10
+  # Upper cap on `block_ms`: longer waits must halt and park as a row, not hold the process.
+  @max_block_ms 30_000
+
+  @doc """
+  Clamps a requested `block_ms` into `0..#{@max_block_ms}`; non-integers become 0.
+
+      iex> AshPPlan.Reactor.Durable.Steps.Await.clamp_block_ms(-5)
+      0
+      iex> AshPPlan.Reactor.Durable.Steps.Await.clamp_block_ms(250)
+      250
+      iex> AshPPlan.Reactor.Durable.Steps.Await.clamp_block_ms(999_999_999)
+      30_000
+  """
+  @spec clamp_block_ms(term()) :: non_neg_integer()
+  def clamp_block_ms(ms) when is_integer(ms), do: ms |> max(0) |> min(@max_block_ms)
+  def clamp_block_ms(_), do: 0
 
   @impl true
   def run(arguments, context, options) do
+    case AshPPlan.Reactor.Durable.StatutoryGate.admit(arguments, context, options) do
+      :ok -> run_gated(arguments, context, options)
+      {:error, _} = refused -> refused
+    end
+  end
+
+  defp run_gated(arguments, context, options) do
     :ok = assert_own_step!(context)
     %{store: store, run_id: run_id} = context.durable
     mod = store_module(context)
@@ -57,7 +80,7 @@ defmodule AshPPlan.Reactor.Durable.Steps.Await do
         {:ok, payload}
 
       :none ->
-        block(Keyword.get(options, :block_ms, 0), mod, store, run_id, name)
+        block(clamp_block_ms(Keyword.get(options, :block_ms, 0)), mod, store, run_id, name)
 
         case take(mod, store, run_id, name, context) do
           {:ok, payload} -> {:ok, payload}
@@ -69,12 +92,23 @@ defmodule AshPPlan.Reactor.Durable.Steps.Await do
   defp block(ms, _mod, _store, _run_id, _name) when ms <= 0, do: :ok
 
   defp block(ms, mod, store, run_id, name) do
-    if mod.pending_signal(store, run_id, name) do
-      :ok
-    else
-      slice = min(ms, @poll_slice)
-      Process.sleep(slice)
-      block(ms - slice, mod, store, run_id, name)
+    block_until(System.monotonic_time(:millisecond) + ms, mod, store, run_id, name)
+  end
+
+  defp block_until(deadline, mod, store, run_id, name) do
+    remaining = deadline - System.monotonic_time(:millisecond)
+
+    cond do
+      mod.pending_signal(store, run_id, name) ->
+        :ok
+
+      remaining <= 0 ->
+        :ok
+
+      true ->
+        # SLEEP-CLASS: POLL-STEP (bounded by monotonic deadline from block_ms; observable = pending_signal checked every @poll_slice)
+        Process.sleep(min(remaining, @poll_slice))
+        block_until(deadline, mod, store, run_id, name)
     end
   end
 

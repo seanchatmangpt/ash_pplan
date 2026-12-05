@@ -8,7 +8,8 @@ defmodule AshPPlan.Reactor.Durable.Portable do
   not identities, and are admitted when the module is loadable and exports the function.
 
   `check/1` is the gate a store applies before it persists an output; `decode/1` reads a trusted
-  ledger blob (plain `binary_to_term`, atoms decode only inside the trusted store).
+  ledger blob (`binary_to_term/2` with `:safe`; a blob naming an unloaded atom is refused as
+  `:invalid_payload`).
 
   Design derived from mbuhot/magma (MIT per its mix.exs), re-implemented.
   """
@@ -43,7 +44,7 @@ defmodule AshPPlan.Reactor.Durable.Portable do
   @spec decode(binary()) ::
           {:ok, term()} | {:error, :invalid_payload | :non_portable_runtime_term}
   def decode(blob) when is_binary(blob) do
-    term = :erlang.binary_to_term(blob)
+    term = :erlang.binary_to_term(blob, [:safe])
     with :ok <- check(term), do: {:ok, term}
   rescue
     ArgumentError -> {:error, :invalid_payload}

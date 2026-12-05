@@ -144,7 +144,13 @@ defmodule AshPPlan.BurnIn.TokyoMutantChurnTest do
     assert {:ok, _rec} = Engine.start(store, attrs, store_module: Dets)
     assert {:parked, :waiting} = Engine.attempt(store, id, store_module: Dets)
 
-    assert map_size(Dets.checkpoints(store, id)) == 2
+    step_checkpoints =
+      store
+      |> Dets.checkpoints(id)
+      |> Map.values()
+      |> Enum.reject(&AshPPlan.Reactor.Durable.Key.intent_row?/1)
+
+    assert length(step_checkpoints) == 2
 
     # ---- signal: delivered once, consumed exactly once ----------------------
     assert is_nil(Dets.pending_signal(store, id, @signal))

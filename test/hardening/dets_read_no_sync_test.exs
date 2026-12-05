@@ -30,6 +30,34 @@ defmodule AshPPlan.Reactor.Durable.Store.DetsReadNoSyncCourt do
     )
   end
 
+  defp reductions(pid) do
+    case Process.info(pid, :reductions) do
+      {:reductions, n} -> n
+      nil -> 0
+    end
+  end
+
+  # Deadline-bounded poll; the only sleep in this file lives in the step below.
+  defp wait_until(fun, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    do_wait_until(fun, deadline)
+  end
+
+  defp do_wait_until(fun, deadline) do
+    cond do
+      fun.() ->
+        true
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        false
+
+      true ->
+        # SLEEP-CLASS: POLL-STEP
+        Process.sleep(2)
+        do_wait_until(fun, deadline)
+    end
+  end
+
   # -- source introspection -----------------------------------------------------------------
 
   defp dets_source, do: Dets.module_info(:compile) |> Keyword.fetch!(:source) |> List.to_string()
@@ -163,6 +191,24 @@ defmodule AshPPlan.Reactor.Durable.Store.DetsReadNoSyncCourt do
 
       parent = self()
 
+      # control measurement (unkilled, same store, same op mix as one burst iteration):
+      # the in-flight threshold is derived from it, not guessed
+      control_before = reductions(s2)
+      # read-only mix (all in @read_msgs): data was seeded above, before this window, so
+      # no mutating call (which syncs) can mask a read that wrongly syncs
+      %AshPPlan.Reactor.Durable.Record{} = Dets.get_run(s2, "r1")
+      _ = Dets.signals(s2, "r1")
+      _ = Dets.waiters(s2, "r1")
+      _ = Dets.list_runs(s2)
+      _ = Dets.checkpoints(s2, "r1")
+      _ = Dets.standing(s2, "r1")
+      _ = Dets.pending_signal(s2, "r1", "go1")
+      control_delta = reductions(s2) - control_before
+      # threshold = control delta / 2, min 1000; a burst past it has served real work
+      in_flight_threshold = max(div(control_delta, 2), 1000)
+
+      base_reductions = reductions(s2)
+
       readers =
         for n <- 1..8 do
           spawn(fn ->
@@ -170,13 +216,14 @@ defmodule AshPPlan.Reactor.Durable.Store.DetsReadNoSyncCourt do
             # (noproc after the store dies, badmatch on a partial reply) is the probe
             # landing, not a failure - the court asserts on reopen, not on reader liveness
             try do
-              for k <- 1..300 do
-                {:ok, _} = Dets.get_run(s2, "r1")
-                {:ok, _} = Dets.deliver_signal(s2, "r1", "burst#{n}-#{k}", k)
+              for _k <- 1..300 do
+                %AshPPlan.Reactor.Durable.Record{} = Dets.get_run(s2, "r1")
                 _ = Dets.signals(s2, "r1")
                 _ = Dets.waiters(s2, "r1")
                 _ = Dets.list_runs(s2)
                 _ = Dets.checkpoints(s2, "r1")
+                _ = Dets.standing(s2, "r1")
+                _ = Dets.pending_signal(s2, "r1", "go1")
               end
             rescue
               _ -> :ok
@@ -189,7 +236,17 @@ defmodule AshPPlan.Reactor.Durable.Store.DetsReadNoSyncCourt do
         end
 
       # let the burst get into flight, then kill without terminate/final sync
-      Process.sleep(100)
+      # observable: the store has burned real reductions serving the burst
+      assert wait_until(
+               fn -> reductions(s2) >= base_reductions + in_flight_threshold end,
+               10_000
+             ),
+             "read burst never got into flight (threshold #{in_flight_threshold} reductions, " <>
+               "control delta #{control_delta})"
+
+      # fail-flip note: raising in_flight_threshold above what the burst can serve (or removing
+      # the readers) makes this assert fail; the kill below only fires after real served work
+
       Process.unlink(s2)
       down = Process.monitor(s2)
       Process.exit(s2, :kill)
@@ -261,12 +318,18 @@ defmodule AshPPlan.Reactor.Durable.Store.DetsReadNoSyncCourt do
 
       # the caller is blocked, not crashed, at half the bound: the wait is finite and
       # bounded by exactly @call_timeout_ms, not an instant error and not :infinity
-      Process.sleep(div(timeout_ms, 2))
-      assert Process.alive?(caller), "caller exited before half the bound - contract broke early"
+      started_ms = System.monotonic_time(:millisecond)
+      assert Process.alive?(caller), "caller exited immediately - contract broke early"
 
       # the typed wedge exit: {:timeout, {GenServer, :call, _}}, carrying the exact call
       assert_receive {:wedge_exit, {:timeout, {GenServer, :call, payload}}},
                      timeout_ms + 15_000
+
+      # the exit arrived no earlier than half the bound (observed by clock, not by sleeping)
+      elapsed_ms = System.monotonic_time(:millisecond) - started_ms
+
+      assert elapsed_ms >= div(timeout_ms, 2),
+             "caller exited after #{elapsed_ms}ms, before half the bound - contract broke early"
 
       assert inspect(payload) =~ ":get_run"
 

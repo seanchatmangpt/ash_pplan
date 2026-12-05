@@ -69,7 +69,7 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentEcosystemTest do
 
   # Full single run: park at the release, kill the blocked attempt, lapse the lease, resume, approve.
   defp run_killed(t, collab, id, extra \\ %{}) do
-    :ok = start(t, collab, id, %{await_human_release: [block_ms: 60_000]}, extra)
+    :ok = start(t, collab, id, %{await_human_release: [block_ms: 30_000]}, extra)
     parent = self()
     victim = spawn(fn -> send(parent, {:attempt, Engine.attempt(t.store, id)}) end)
     await_parked_or_done(t.store, id)

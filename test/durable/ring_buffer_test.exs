@@ -24,13 +24,24 @@ defmodule AshPPlan.Reactor.Durable.RingBufferTest do
   end
 
   test "pruning old acknowledged entries" do
-    run_id = "test-run-prune"
+    run_id = "test-run-prune-#{System.unique_integer([:positive])}"
     {:ok, s1} = RingBuffer.push(run_id, :s1, 1)
     {:ok, s2} = RingBuffer.push(run_id, :s2, 2)
+    assert s2 == s1 + 1
 
-    RingBuffer.prune(s1)
+    # Watermark state must be readable; prune(ack) is a no-op unless ack > watermark
+    # (lib/ash_pplan/reactor/durable/ring_buffer.ex:263), so a watermark leaked by an
+    # earlier test at or above s1 would make this test vacuous. Fail loudly instead.
+    assert [{:__seq_meta__, head, watermark}] = :ets.lookup(:ash_pplan_ring_buffer, :__seq_meta__)
+    assert head >= s2
+    assert watermark < s1, "leaked ack watermark #{watermark} >= pushed seq #{s1}"
+
+    # precondition: both entries present before prune
+    assert [{^s1, ^run_id, :s1, 1, _, _}] = RingBuffer.read_batch(s1, 1)
+
+    assert :ok = RingBuffer.prune(s1)
     assert RingBuffer.read_batch(s1, 1) == []
-    assert length(RingBuffer.read_batch(s2, 1)) == 1
+    assert [{^s2, ^run_id, :s2, 2, _, _}] = RingBuffer.read_batch(s2, 1)
   end
 
   test "concurrent pushes advance monotonic sequence without race conditions" do
@@ -253,8 +264,12 @@ defmodule AshPPlan.Reactor.Durable.RingBufferTest do
           Process.whereis(RingBuffer.TableHeir)
         end
 
-      if is_pid(target), do: Process.exit(target, :kill)
-      Process.sleep(5)
+      if is_pid(target) do
+        Process.exit(target, :kill)
+        wait_ring_buffer_pair_recovered!(target, 2_000)
+      else
+        Process.sleep(5)
+      end
     end
 
     seqs =
@@ -348,5 +363,40 @@ defmodule AshPPlan.Reactor.Durable.RingBufferTest do
       assert seq == prev + 1
       seq
     end)
+  end
+
+  defp wait_ring_buffer_pair_recovered!(killed_pid, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    poll_pair(killed_pid, deadline)
+  end
+
+  defp poll_pair(killed_pid, deadline) do
+    owner = Process.whereis(RingBuffer.TableOwner)
+    heir = Process.whereis(RingBuffer.TableHeir)
+    tab = :ets.whereis(:ash_pplan_ring_buffer)
+
+    recovered? =
+      try do
+        is_pid(owner) and owner != killed_pid and Process.alive?(owner) and
+          is_pid(heir) and heir != killed_pid and Process.alive?(heir) and
+          tab != :undefined and
+          :ets.info(tab, :owner) == owner and
+          :ets.info(tab, :heir) == heir
+      rescue
+        ArgumentError -> false
+      end
+
+    if recovered? do
+      :ok
+    else
+      if System.monotonic_time(:millisecond) >= deadline do
+        flunk(
+          "RingBuffer TableOwner/TableHeir pair did not recover after #{inspect(killed_pid)} kill"
+        )
+      end
+
+      Process.sleep(2)
+      poll_pair(killed_pid, deadline)
+    end
   end
 end

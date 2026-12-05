@@ -95,6 +95,7 @@ defmodule AshPPlan.Reactor.Durable.StoreWalIntegrityTest do
       if System.monotonic_time(:millisecond) >= deadline do
         flunk("wait_until: condition not met within deadline")
       else
+        # SLEEP-CLASS: POLL-STEP
         Process.sleep(5)
         do_wait_until(fun, deadline)
       end
@@ -230,6 +231,32 @@ defmodule AshPPlan.Reactor.Durable.StoreWalIntegrityTest do
 
     assert Enum.all?(burst_mailboxes, &(&1 == {:messages, []}))
     cleanup(ctx)
+  end
+
+  test "writer I/O error propagates {:error, {:io_error, _}} and never mutates the index" do
+    ctx = fresh_wal()
+    {wal, path} = ctx
+
+    # Close the underlying fd inside the Writer (its controlling process) so
+    # :file.write/:file.datasync fails with a real I/O error.
+    :sys.replace_state(wal.writer, fn st ->
+      :ok = :file.close(st.fd)
+      st
+    end)
+
+    Process.unlink(wal.writer)
+    mref = Process.monitor(wal.writer)
+
+    assert {:error, {:io_error, _reason}} = Wal.record(wal, "r1", "io-fail", "s", :bad, %{})
+    assert_receive {:DOWN, ^mref, :process, _pid, {:io_error, _}}, 2_000
+
+    # The failed write must NOT have polluted the in-memory ETS index or the log on disk.
+    assert :ets.lookup(wal.index_table, {:checkpoint, "r1", "io-fail"}) == []
+    assert {:ok, reopened} = Wal.open(path)
+    assert Wal.checkpoints(reopened, "r1") == %{}
+    Wal.close(reopened)
+    File.rm(path)
+    :ok
   end
 
   # A well-formed {:signal, %Signal{}} frame built by hand (bypasses the store callbacks,

@@ -28,8 +28,15 @@ defmodule AshPPlan.Reactor.Durable.Verifier do
   end
 
   defp check(%Reactor.Step{} = step, composite) do
-    {module, _opts} = unwrap(step.impl)
+    case safe_unwrap(step) do
+      {:error, _} = error -> error
+      {:ok, {module, _opts}} -> check_module(step, module, composite)
+    end
+  end
 
+  defp check(_other, _composite), do: :ok
+
+  defp check_module(step, module, composite) do
     cond do
       composite != nil and module in @durable ->
         {:error,
@@ -42,22 +49,32 @@ defmodule AshPPlan.Reactor.Durable.Verifier do
 
       true ->
         composite = if module in @nesting, do: composite || step.name, else: composite
-        nested = nested(step)
 
-        Enum.find_value(nested, :ok, fn child ->
-          case check(child, composite) do
-            :ok -> nil
-            error -> error
-          end
-        end)
+        case nested(step) do
+          {:ok, nested} ->
+            Enum.find_value(nested, :ok, fn child ->
+              case check(child, composite) do
+                :ok -> nil
+                error -> error
+              end
+            end)
+
+          {:error, _} = error ->
+            error
+        end
     end
   end
 
-  defp check(_other, _composite), do: :ok
+  defp safe_unwrap(%Reactor.Step{impl: impl} = step) do
+    {:ok, unwrap(impl)}
+  rescue
+    e in [FunctionClauseError, KeyError] ->
+      {:error, %{reason: :unverifiable_nesting, step: step.name, exception: e}}
+  end
 
   # Children a step carries: what `nested_steps/1` reports (map, switch) plus the steps or
   # reactors held in its options (group, around, recurse and compose keep theirs there).
-  defp nested(%Reactor.Step{impl: impl}) do
+  defp nested(%Reactor.Step{impl: impl} = step) do
     {module, opts} = unwrap(impl)
 
     declared =
@@ -65,9 +82,10 @@ defmodule AshPPlan.Reactor.Durable.Verifier do
         do: module.nested_steps(opts),
         else: []
 
-    declared ++ Enum.flat_map(opts, fn {_key, value} -> held(value) end)
+    {:ok, declared ++ Enum.flat_map(opts, fn {_key, value} -> held(value) end)}
   rescue
-    _ -> []
+    e in [FunctionClauseError, UndefinedFunctionError, Protocol.UndefinedError, KeyError] ->
+      {:error, %{reason: :unverifiable_nesting, step: step.name, exception: e}}
   end
 
   defp held(%Reactor{steps: steps}), do: steps

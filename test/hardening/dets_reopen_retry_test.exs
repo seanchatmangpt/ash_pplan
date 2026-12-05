@@ -64,6 +64,32 @@ defmodule AshPPlan.Reactor.Durable.DetsReopenRetryTest do
         # large-value burst: keep the sync window wide while the killer fires
         blob = :binary.copy(<<7>>, 1_024 * 1_024)
 
+        # control (unkilled): one blob write measured on this same store gives the per-sync
+        # reductions cost and the on-disk growth of one blob
+        ctl_red = store_reductions(current)
+        ctl_size = file_size(path)
+
+        {:ok, _} =
+          Dets.record(
+            current,
+            "anchor-run",
+            "control-#{System.unique_integer([:positive])}",
+            "control",
+            blob,
+            %{}
+          )
+
+        ctl_red_delta = store_reductions(current) - ctl_red
+        ctl_size_delta = max(file_size(path) - ctl_size, 1)
+
+        # sync-in-progress signal: the store has served several blob writes beyond the
+        # control (reductions >= 3x one control write AND file grew >= 3x one blob's footprint)
+        # so the kill lands inside a sync burst, not at its first reduction
+        base_reductions = store_reductions(current)
+        base_size = file_size(path)
+        red_target = base_reductions + max(ctl_red_delta * 3, 1000)
+        size_target = base_size + ctl_size_delta * 3
+
         writer =
           spawn(fn ->
             for i <- 0..300 do
@@ -75,7 +101,19 @@ defmodule AshPPlan.Reactor.Durable.DetsReopenRetryTest do
             end
           end)
 
-        Process.sleep(10)
+        # observable: measured sync-in-progress (control-derived reductions AND file growth)
+        assert wait_until(
+                 fn ->
+                   store_reductions(current) >= red_target and file_size(path) >= size_target
+                 end,
+                 10_000
+               ),
+               "writer burst never reached sync-in-progress " <>
+                 "(control reductions #{ctl_red_delta}, control file growth #{ctl_size_delta})"
+
+        # fail-flip note: dropping either condition re-admits the old first-poll kill (store
+        # barely started), which no longer exercises the mid-sync repair window
+
         Process.exit(current, :kill)
 
         ref = Process.monitor(current)
@@ -103,6 +141,41 @@ defmodule AshPPlan.Reactor.Durable.DetsReopenRetryTest do
 
     send(holder, :stop)
     GenServer.stop(fresh, :normal)
+  end
+
+  defp file_size(path) do
+    case File.stat(path) do
+      {:ok, %File.Stat{size: n}} -> n
+      {:error, _} -> 0
+    end
+  end
+
+  defp store_reductions(pid) do
+    case Process.info(pid, :reductions) do
+      {:reductions, n} -> n
+      nil -> 0
+    end
+  end
+
+  # Deadline-bounded poll; the only sleep in this file lives in the step below.
+  defp wait_until(fun, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    do_wait_until(fun, deadline)
+  end
+
+  defp do_wait_until(fun, deadline) do
+    cond do
+      fun.() ->
+        true
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        false
+
+      true ->
+        # SLEEP-CLASS: POLL-STEP
+        Process.sleep(1)
+        do_wait_until(fun, deadline)
+    end
   end
 
   defp get_ctx(key) do

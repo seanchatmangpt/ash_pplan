@@ -6,7 +6,14 @@ defmodule AshPPlan.Reactor.Steps.Telemetry do
   use Reactor.Step
 
   @impl true
-  def run(arguments, _context, options) do
+  def run(arguments, context, options) do
+    case AshPPlan.Reactor.Durable.StatutoryGate.admit(arguments, context, options) do
+      :ok -> run_gated(arguments, context, options)
+      {:error, _} = refused -> refused
+    end
+  end
+
+  defp run_gated(arguments, _context, options) do
     name = Keyword.get(options, :name, :observed)
     measurements = %{system_time: System.system_time()}
     :telemetry.execute([:ash_pplan, :observation, name], measurements, %{arguments: arguments})

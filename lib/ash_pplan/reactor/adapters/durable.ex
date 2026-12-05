@@ -2,7 +2,7 @@ defmodule AshPPlan.Reactor.Adapters.Durable do
   @moduledoc """
   Adapter for the native durable engine (`AshPPlan.Reactor.Durable.*`).
 
-  Operations: `human_approve`, `event_await` -> `Durable.Steps.Await` (park until a signal
+  Operations: `human_approve`, `event_await`, `actuation_publish` -> `Durable.Steps.Await` (park until a signal
   arrives), `state_await` -> `Durable.Steps.Poll` (re-check on an interval),
   `schedule_deferred` / `scheduling_deferred` -> `Poll` with a clock-reached `until`, and
   `workflow_dispatch` -> `Durable.Steps.Dispatch` (run a child workflow as its own durable run).
@@ -24,6 +24,10 @@ defmodule AshPPlan.Reactor.Adapters.Durable do
 
   @table %{
     human_approve: {Steps.Await, @await},
+    # Actuation.Publish is parked, never executed: the durable adapter holds the step on its
+    # own signal (the step label) until the grant arrives. No publish side effect lives here;
+    # a provider binding is a realization, never DO authority.
+    actuation_publish: {Steps.Await, @await},
     event_await: {Steps.Await, @await},
     state_await: {Steps.Poll, @state},
     schedule_deferred: {Steps.Poll, @deferred},

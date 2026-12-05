@@ -13,14 +13,26 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     never a silent divergence between the durable log and the rebuilt index.
   - A torn append tail (a final frame whose header advertises more bytes than remain) is
     ordinary crash recovery: the file is truncated at the last good frame and open proceeds.
-    A len-flip mid-stream is indistinguishable from a torn tail, so that corruption class
-    truncates instead of refusing - this boundary is documented, not hidden.
+    An oversized length header is first scanned: if any CRC-valid decodable frame follows
+    it, that is mid-stream corruption (`{:wal_integrity, {:bad_length, offset}}`, file left
+    untouched); only with no intact frame after it is the tail truncated (fsynced temp
+    file + rename + best-effort parent-dir fsync).
+  - Known limits (documented, not hidden): a torn tail with out-of-order page persistence
+    (frame A holed, frame B landed, neither acked) is classified as mid-stream corruption
+    and `open/1` refuses; bitrot confined to the final acked frame is indistinguishable
+    from a torn tail and is truncated. A <8-byte trailing fragment is always truncated
+    (no frame can fit behind it).
+  - Writer I/O errors (write/datasync) reply `{:error, {:io_error, reason}}` to every
+    pending caller and stop the Writer with `{:io_error, reason}`.
 
   ## Concurrency
 
   Read-modify-write operations (`claim`, `record`, `consume_signal`, `park`, undo claims)
-  run under a per-row CAS lock (`{:lock, scope}` ETS row via `insert_new`; bounded retries;
-  a lock older than 30s is stolen atomically, so a dead holder cannot deadlock the row).
+  run under a per-row CAS lock (`{:lock, scope}` ETS row via `insert_new`, owned by
+  `{ref, stamp, holder_pid}`; bounded retries; release deletes only the owner's ref). A lock
+  whose holder process is dead is removed atomically by exact (ref, pid) match, so a dead
+  holder cannot deadlock the row; a LIVE holder is never robbed, however long it runs
+  (contenders get `{:error, :wal_contention}` after the wait budget).
   Claims and consumes are therefore single-winner; V5 P4's double-grant is closed.
 
   ## Batched append writer (Z6)
@@ -65,6 +77,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
   alias AshPPlan.Reactor.Durable.{Checkpoint, Clock, Record, Signal, Status, Store, Waiter}
   alias AshPPlan.Reactor.Durable.Store.Wal.Writer
+  alias AshPPlan.Telemetry.Emit
+  alias AshPPlan.Telemetry.Emit.Event, as: EmitEvent
 
   defstruct [:path, :index_table, :writer]
 
@@ -74,10 +88,10 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
           writer: pid() | nil
         }
 
-  # Row locks: CAS via insert_new on a {:lock, scope} row; a lock older than @lock_stale_ms
-  # is stolen atomically (dead holder), otherwise bounded retry.
+  # Row locks: CAS via insert_new on a {:lock, scope} row owning {ref, stamp, holder_pid};
+  # a lock whose holder process is dead is removed atomically, otherwise bounded retry.
+  @default_max_wal_bytes 268_435_456
   @lock_wait_ms 5_000
-  @lock_stale_ms 30_000
 
   # Volatile undo claims expire on this lease (measured from claim_undo's `now`), so a
   # rollback worker crash between claim and mark_undone re-runs the undo (at-least-once)
@@ -85,7 +99,11 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   @undo_claim_lease_ms 30_000
 
   @doc "Opens or initializes a WAL store at `path`."
-  @spec open(String.t()) :: {:ok, t()} | {:error, {:wal_integrity, detail :: term()}}
+  @spec open(String.t()) ::
+          {:ok, t()}
+          | {:error, {:wal_integrity, detail :: term()}}
+          | {:error, {:wal_too_large, size :: non_neg_integer(), max :: non_neg_integer()}}
+          | {:error, term()}
   def open(path) do
     dir = Path.dirname(path)
     File.mkdir_p!(dir)
@@ -100,6 +118,11 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
         {:ok, writer} = Writer.start_link(path)
         {:ok, %__MODULE__{wal | writer: writer}}
 
+      {:error, {:wal_integrity, detail}} = err ->
+        :ets.delete(index_table)
+        Emit.emit(EmitEvent.wal_integrity(wal.path, detail), topic: "wal:telemetry")
+        err
+
       {:error, detail} ->
         :ets.delete(index_table)
         {:error, detail}
@@ -107,9 +130,16 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   end
 
   @doc "Closes the WAL store file and clears index."
+  @spec close(t()) :: :ok
   def close(%__MODULE__{index_table: table, writer: writer}) do
     if writer && Process.alive?(writer) do
-      Writer.flush_and_stop(writer)
+      try do
+        Writer.flush_and_stop(writer)
+      catch
+        :exit, {:noproc, _} -> :ok
+        :exit, {:normal, _} -> :ok
+        :exit, {:shutdown, _} -> :ok
+      end
     end
 
     try do
@@ -129,48 +159,49 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   # the body, delete the lock in `after`. Loser: bounded retry; a lock older than
   # @lock_stale_ms is stolen atomically (select_delete on the stale stamp). Exhaustion is a
   # typed error - never a silent :taken.
-  defp with_row_lock(wal, scope, fun, deadline \\ nil)
+  defp with_row_lock(wal, scope, fun, deadline \\ nil, tries \\ 0)
 
-  defp with_row_lock(_wal, _scope, _fun, 0), do: {:error, :wal_contention}
-
-  defp with_row_lock(%__MODULE__{index_table: table} = wal, scope, fun, deadline) do
+  defp with_row_lock(%__MODULE__{index_table: table} = wal, scope, fun, deadline, tries) do
     key = {:lock, scope}
     now = System.monotonic_time(:millisecond)
     deadline = deadline || now + @lock_wait_ms
 
     ref = make_ref()
 
-    if :ets.insert_new(table, {key, ref, now}) do
-      # refresh the stamp post-acquire: `now` may predate a deschedule, and a freshly
-      # acquired lock must not look stealable (double-execution guard)
-      :ets.update_element(table, key, {3, System.monotonic_time(:millisecond)})
-
+    if :ets.insert_new(table, {key, ref, now, self()}) do
       try do
         fun.()
       after
-        case :ets.lookup(table, key) do
-          [{^key, ^ref, _}] -> :ets.delete(table, key)
-          _ -> :ok
-        end
+        # holder-aware release: only the owning ref deletes the row
+        :ets.match_delete(table, {key, ref, :_, self()})
       end
     else
       if now >= deadline do
         {:error, :wal_contention}
       else
-        case :ets.lookup(table, key) do
-          [{^key, _ref, stamp}] when now - stamp > @lock_stale_ms ->
-            # stale takeover: atomic select_delete; only one stealer removes the stale row
-            op = :<
-            col = :"$3"
-            guard = {op, col, now - @lock_stale_ms}
-            head = {key, :_, col}
-            :ets.select_delete(table, [{head, [guard], [true]}])
+        dead_taken? =
+          case :ets.lookup(table, key) do
+            [{^key, holder_ref, _stamp, holder}] when is_pid(holder) ->
+              # Holder-aware takeover: a LIVE holder is never robbed (no double execution
+              # however long its body runs); a DEAD holder's row is removed atomically by
+              # exact (ref, pid) match, so a re-acquired row is never deleted by a stale view.
+              if node(holder) == node() and not Process.alive?(holder) do
+                :ets.match_delete(table, {key, holder_ref, :_, holder})
+                true
+              else
+                false
+              end
 
-          _ ->
-            :ok
+            _ ->
+              false
+          end
+
+        if not dead_taken? and tries >= 16 do
+          # SLEEP-CLASS: POLL-STEP (bounded by @lock_wait_ms deadline; observable = {:lock, scope} row availability/holder liveness)
+          Process.sleep(1)
         end
 
-        with_row_lock(wal, scope, fun, deadline)
+        with_row_lock(wal, scope, fun, deadline, tries + 1)
       end
     end
   end
@@ -218,9 +249,11 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
               })
             )
 
-          append_frame(wal, {:start_run, record})
-          :ets.insert(table, {{:run, id}, record})
-          {:ok, record}
+          with :ok <- append_frame(wal, {:start_run, record}) do
+            :ets.insert(table, {{:run, id}, record})
+            emit_wal_frame(wal, id, :start_run, status: record.status, seq: record.seq)
+            {:ok, record}
+          end
       end
     end)
   end
@@ -271,9 +304,21 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
                 claimed_at: now
             }
 
-            append_frame(wal, {:claim, id, claimer, DateTime.to_unix(until, :millisecond), now})
-            :ets.insert(table, {{:run, id}, updated})
-            {:ok, updated}
+            with :ok <-
+                   append_frame(
+                     wal,
+                     {:claim, id, claimer, DateTime.to_unix(until, :millisecond), now}
+                   ) do
+              :ets.insert(table, {{:run, id}, updated})
+
+              emit_wal_frame(wal, id, :claim,
+                status: updated.status,
+                seq: updated.seq,
+                meta: %{claimer: claimer, lease_ms: lease_ms}
+              )
+
+              {:ok, updated}
+            end
           else
             :taken
           end
@@ -303,9 +348,18 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
       case :ets.lookup(table, {:run, id}) do
         [{_, %Record{claimed_by: ^claimer} = rec}] ->
           updated = %{rec | lease_until: nil, lease_ms: nil, claimed_by: nil, claimed_at: nil}
-          append_frame(wal, {:release_claim, id})
-          :ets.insert(table, {{:run, id}, updated})
-          :ok
+
+          with :ok <- append_frame(wal, {:release_claim, id}) do
+            :ets.insert(table, {{:run, id}, updated})
+
+            emit_wal_frame(wal, id, :release_claim,
+              status: updated.status,
+              seq: updated.seq,
+              meta: %{claimer: claimer}
+            )
+
+            :ok
+          end
 
         _ ->
           :ok
@@ -322,9 +376,15 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
       case :ets.lookup(table, {:run, id}) do
         [{_, %Record{claimed_by: ^claimer} = rec}] ->
           updated = %{rec | lease_until: until, lease_ms: lease_ms}
-          append_frame(wal, {:renew_claim, id, claimer, DateTime.to_unix(until, :millisecond)})
-          :ets.insert(table, {{:run, id}, updated})
-          {:ok, updated}
+
+          with :ok <-
+                 append_frame(
+                   wal,
+                   {:renew_claim, id, claimer, DateTime.to_unix(until, :millisecond)}
+                 ) do
+            :ets.insert(table, {{:run, id}, updated})
+            {:ok, updated}
+          end
 
         _ ->
           :taken
@@ -359,9 +419,17 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
                 seq: next_seq(table)
               }
 
-              append_frame(wal, {:checkpoint, cp})
-              :ets.insert(table, {{:checkpoint, run_id, step_key}, cp})
-              {:ok, cp}
+              with :ok <- append_frame(wal, {:checkpoint, cp}) do
+                :ets.insert(table, {{:checkpoint, run_id, step_key}, cp})
+
+                emit_wal_frame(wal, run_id, :record,
+                  step_key: step_key,
+                  seq: cp.seq,
+                  meta: %{label: label}
+                )
+
+                {:ok, cp}
+              end
           end
       end
     end)
@@ -414,10 +482,12 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
       case :ets.lookup(table, {:checkpoint, run_id, step_key}) do
         [{_, cp}] ->
           updated = %{cp | undone_at: now}
-          append_frame(wal, {:checkpoint_undone, run_id, step_key, now})
-          :ets.insert(table, {{:checkpoint, run_id, step_key}, updated})
-          :ets.delete(table, {:undo_claim, run_id, step_key})
-          {:ok, updated}
+
+          with :ok <- append_frame(wal, {:checkpoint_undone, run_id, step_key, now}) do
+            :ets.insert(table, {{:checkpoint, run_id, step_key}, updated})
+            :ets.delete(table, {:undo_claim, run_id, step_key})
+            {:ok, updated}
+          end
 
         [] ->
           {:error, :not_found}
@@ -452,9 +522,17 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
                 |> Map.merge(clean)
                 |> Map.update!(:version, &(&1 + 1))
 
-              append_frame(wal, {:transition, run_id, to_status, clean})
-              :ets.insert(table, {{:run, run_id}, updated})
-              {:ok, updated}
+              with :ok <- append_frame(wal, {:transition, run_id, to_status, clean}) do
+                :ets.insert(table, {{:run, run_id}, updated})
+
+                emit_wal_frame(wal, run_id, :transition,
+                  status: to_status,
+                  seq: updated.seq,
+                  meta: %{from: current_status, version: updated.version}
+                )
+
+                {:ok, updated}
+              end
           end
 
         [] ->
@@ -475,9 +553,18 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     seq = next_seq(table)
     id = "sig-#{seq}"
     sig = %Signal{id: id, run_id: run_id, name: name, payload: payload, seq: seq}
-    append_frame(wal, {:signal, sig})
-    :ets.insert(table, {{:signal, run_id, id}, sig})
-    {:ok, sig}
+
+    with :ok <- append_frame(wal, {:signal, sig}) do
+      :ets.insert(table, {{:signal, run_id, id}, sig})
+
+      emit_wal_frame(wal, run_id, :deliver_signal,
+        step_key: name,
+        seq: sig.seq,
+        meta: %{signal_id: sig.id}
+      )
+
+      {:ok, sig}
+    end
   end
 
   @impl Store
@@ -500,9 +587,18 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
       case :ets.select(table, match_spec) do
         [%Signal{consumed_at: nil, run_id: run_id} = sig] ->
           updated = %{sig | consumed_at: now}
-          append_frame(wal, {:consume_signal, signal_id, now})
-          :ets.insert(table, {{:signal, run_id, signal_id}, updated})
-          {:ok, updated}
+
+          with :ok <- append_frame(wal, {:consume_signal, signal_id, now}) do
+            :ets.insert(table, {{:signal, run_id, signal_id}, updated})
+
+            emit_wal_frame(wal, run_id, :consume_signal,
+              step_key: sig.name,
+              seq: sig.seq,
+              meta: %{signal_id: signal_id}
+            )
+
+            {:ok, updated}
+          end
 
         _ ->
           :taken
@@ -536,33 +632,69 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
           :none
 
         sig ->
-          case :ets.lookup(table, {:checkpoint, run_id, step_key}) do
-            [{_, cp}] ->
-              append_frame(wal, {:consume_signal, sig.id, now})
-              :ets.insert(table, {{:signal, run_id, sig.id}, %{sig | consumed_at: now}})
-              :ets.delete(table, {:waiter, run_id, name})
-              {:ok, cp}
+          with_row_lock(wal, {:signal, sig.id}, fn ->
+            case :ets.lookup(table, {:signal, run_id, sig.id}) do
+              [{_, %Signal{consumed_at: nil} = live_sig}] ->
+                case :ets.lookup(table, {:checkpoint, run_id, step_key}) do
+                  [{_, cp}] ->
+                    with :ok <- append_frame(wal, {:consume_signal, live_sig.id, now}) do
+                      :ets.insert(
+                        table,
+                        {{:signal, run_id, live_sig.id}, %{live_sig | consumed_at: now}}
+                      )
 
-            [] ->
-              cp = %Checkpoint{
-                run_id: run_id,
-                step_key: step_key,
-                label: label,
-                name: Map.get(meta, :name),
-                output: sig.payload,
-                impl: Map.get(meta, :impl),
-                args: Map.get(meta, :args),
-                seq: next_seq(table)
-              }
+                      :ets.delete(table, {:waiter, run_id, name})
 
-              append_frame(wal, {:checkpoint, cp})
-              append_frame(wal, {:consume_signal, sig.id, now})
-              append_frame(wal, {:release_waiter, run_id, name})
-              :ets.insert(table, {{:checkpoint, run_id, step_key}, cp})
-              :ets.insert(table, {{:signal, run_id, sig.id}, %{sig | consumed_at: now}})
-              :ets.delete(table, {:waiter, run_id, name})
-              {:ok, cp}
-          end
+                      emit_wal_frame(wal, run_id, :take_signal,
+                        step_key: step_key,
+                        seq: cp.seq,
+                        meta: %{signal_name: name, signal_id: live_sig.id, adopted: true}
+                      )
+
+                      {:ok, cp}
+                    end
+
+                  [] ->
+                    cp = %Checkpoint{
+                      run_id: run_id,
+                      step_key: step_key,
+                      label: label,
+                      name: Map.get(meta, :name),
+                      output: live_sig.payload,
+                      impl: Map.get(meta, :impl),
+                      args: Map.get(meta, :args),
+                      seq: next_seq(table)
+                    }
+
+                    with :ok <-
+                           append_frames(wal, [
+                             {:checkpoint, cp},
+                             {:consume_signal, live_sig.id, now},
+                             {:release_waiter, run_id, name}
+                           ]) do
+                      :ets.insert(table, {{:checkpoint, run_id, step_key}, cp})
+
+                      :ets.insert(
+                        table,
+                        {{:signal, run_id, live_sig.id}, %{live_sig | consumed_at: now}}
+                      )
+
+                      :ets.delete(table, {:waiter, run_id, name})
+
+                      emit_wal_frame(wal, run_id, :take_signal,
+                        step_key: step_key,
+                        seq: cp.seq,
+                        meta: %{signal_name: name, signal_id: live_sig.id, adopted: false}
+                      )
+
+                      {:ok, cp}
+                    end
+                end
+
+              _ ->
+                :none
+            end
+          end)
       end
     end)
   end
@@ -584,22 +716,32 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
       case :ets.lookup(table, {:waiter, run_id, name}) do
         [{_, %Waiter{} = w}] ->
           if Keyword.get(opts, :overwrite, false) do
-            {:ok, insert_waiter(wal, table, run_id, name, kind, deadline)}
+            insert_waiter(wal, table, run_id, name, kind, deadline)
           else
             {:ok, w}
           end
 
         _ ->
-          {:ok, insert_waiter(wal, table, run_id, name, kind, deadline)}
+          insert_waiter(wal, table, run_id, name, kind, deadline)
       end
     end)
   end
 
   defp insert_waiter(wal, table, run_id, name, kind, deadline) do
     waiter = %Waiter{run_id: run_id, name: name, kind: kind, deadline: deadline}
-    append_frame(wal, {:waiter, waiter})
-    :ets.insert(table, {{:waiter, run_id, name}, waiter})
-    waiter
+
+    with :ok <- append_frame(wal, {:waiter, waiter}) do
+      :ets.insert(table, {{:waiter, run_id, name}, waiter})
+      emit_wal_frame(wal, run_id, :park, step_key: name, meta: %{kind: kind})
+      {:ok, waiter}
+    end
+  end
+
+  defp emit_wal_frame(%__MODULE__{path: path}, run_id, op, opts) do
+    Emit.emit(
+      EmitEvent.wal_frame_committed(run_id, op, Keyword.put(opts, :wal_path, path)),
+      topic: run_id
+    )
   end
 
   @impl Store
@@ -622,19 +764,21 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   @impl Store
   def release(%__MODULE__{index_table: table} = wal, run_id, name) do
     with_row_lock(wal, {:waiter, run_id, name}, fn ->
-      append_frame(wal, {:release_waiter, run_id, name})
-      :ets.delete(table, {:waiter, run_id, name})
-      :ok
+      with :ok <- append_frame(wal, {:release_waiter, run_id, name}) do
+        :ets.delete(table, {:waiter, run_id, name})
+        :ok
+      end
     end)
   end
 
   @impl Store
   def release_all(%__MODULE__{index_table: table} = wal, run_id) do
     with_row_lock(wal, {:waiter_scope, run_id}, fn ->
-      match_spec = [{{{:waiter, run_id, :_}, :_}, [], [true]}]
-      :ets.select_delete(table, match_spec)
-      append_frame(wal, {:release_all_waiters, run_id})
-      :ok
+      with :ok <- append_frame(wal, {:release_all_waiters, run_id}) do
+        match_spec = [{{{:waiter, run_id, :_}, :_}, [], [true]}]
+        :ets.select_delete(table, match_spec)
+        :ok
+      end
     end)
   end
 
@@ -642,25 +786,46 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   # Internal Binary Framing & Hydration
   # ===================================================================
 
-  # Ack-class append: the writer replies only after the frame's batch is written to the
-  # open device (crash window: none for this caller). A dead writer (store killed) exits
-  # the caller - a loud failure, never a silent loss.
+  # Ack-class append: the writer replies only after the frame's batch is written and
+  # datasynced to the open device (crash window: none for this caller). A dead writer
+  # (store killed) exits the caller - a loud failure, never a silent loss.
   defp append_frame(%__MODULE__{writer: writer}, term) do
+    Writer.append_ack(writer, encode_frame(term))
+  end
+
+  defp append_frames(%__MODULE__{writer: writer}, terms) when is_list(terms) do
+    frames = IO.iodata_to_binary(Enum.map(terms, &encode_frame/1))
+    Writer.append_ack(writer, frames)
+  end
+
+  defp encode_frame(term) do
     payload = :erlang.term_to_binary(term)
     len = byte_size(payload)
     crc = :erlang.crc32(payload)
-    frame = <<len::unsigned-integer-32, crc::unsigned-integer-32, payload::binary>>
-    Writer.append_ack(writer, frame)
-    :ok
+    <<len::unsigned-integer-32, crc::unsigned-integer-32, payload::binary>>
   end
 
   # Returns :ok or {:error, {:wal_integrity, detail}}. A torn tail is truncated at the last
   # good frame boundary (crash recovery); a mid-stream CRC/decoding failure is a typed error.
   defp hydrate_index(%__MODULE__{path: path} = wal) do
-    case File.read(path) do
-      {:ok, binary} -> parse_frames(binary, wal, 0)
-      {:error, :enoent} -> :ok
-      {:error, reason} -> {:error, {:io_error, reason}}
+    max = Application.get_env(:ash_pplan, :max_wal_bytes, @default_max_wal_bytes)
+
+    case File.stat(path) do
+      {:ok, %{size: size}} when size > max ->
+        {:error, {:wal_too_large, size, max}}
+
+      {:ok, _} ->
+        case File.read(path) do
+          {:ok, binary} -> parse_frames(binary, wal, 0)
+          {:error, :enoent} -> :ok
+          {:error, reason} -> {:error, {:io_error, reason}}
+        end
+
+      {:error, :enoent} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, {:io_error, reason}}
     end
   end
 
@@ -676,7 +841,13 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
          offset
        ) do
     if len > byte_size(rest) do
-      truncate_tail(wal, offset)
+      # A flipped length field looks like a torn tail; if any intact frame follows, it is
+      # mid-stream corruption and truncating would delete acked frames -> refuse.
+      if valid_frame_in?(rest, 0) do
+        {:error, {:wal_integrity, {:bad_length, offset}}}
+      else
+        truncate_tail(wal, offset)
+      end
     else
       <<payload::binary-size(^len), tail::binary>> = rest
 
@@ -690,8 +861,40 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
             err
         end
       else
-        {:error, {:wal_integrity, {:crc_mismatch, offset}}}
+        # J2-02: CRC failure with no valid frame anywhere after it is a torn tail (unsynced
+        # page at crash) -> truncate it. CRC failure followed by an intact frame is
+        # mid-stream corruption -> typed error, later frames are never dropped.
+        if valid_frame_after?(tail) or valid_frame_in?(rest, 1) do
+          {:error, {:wal_integrity, {:crc_mismatch, offset}}}
+        else
+          truncate_tail(wal, offset)
+        end
       end
+    end
+  end
+
+  # True when a CRC-valid, decodable frame starts at ANY byte offset of `bin` (a corrupt
+  # length field can desynchronise frame boundaries, so scan byte-wise). Failure path only.
+  defp valid_frame_after?(bin), do: valid_frame_in?(bin, 0)
+
+  defp valid_frame_in?(bin, skip) when skip >= byte_size(bin), do: false
+
+  defp valid_frame_in?(bin, skip) do
+    <<_::binary-size(^skip), cand::binary>> = bin
+
+    case cand do
+      <<len::unsigned-integer-32, crc::unsigned-integer-32, rest::binary>>
+      when len > 0 and len <= byte_size(rest) ->
+        <<payload::binary-size(^len), _::binary>> = rest
+
+        if :erlang.crc32(payload) == crc and match?({:ok, _}, decode_frame(payload)) do
+          true
+        else
+          valid_frame_in?(bin, skip + 1)
+        end
+
+      _ ->
+        valid_frame_in?(bin, skip + 1)
     end
   end
 
@@ -704,10 +907,76 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   end
 
   defp truncate_tail(%__MODULE__{path: path}, offset) do
-    # No File.truncate/2 in Elixir: rewrite the kept prefix (WAL files here are small).
-    <<keep::binary-size(^offset), _dropped::binary>> = File.read!(path)
-    File.write!(path, keep)
-    :ok
+    # Rewrite the kept prefix to a temp file, then atomically rename over the WAL, so a
+    # crash mid-truncate never leaves a half-written log.
+    max = Application.get_env(:ash_pplan, :max_wal_bytes, @default_max_wal_bytes)
+    tmp = path <> ".truncate.tmp"
+
+    if offset > max do
+      {:error, {:wal_too_large, offset, max}}
+    else
+      with {:ok, keep} <- pread_prefix(path, offset),
+           :ok <- write_synced(tmp, keep),
+           :ok <- File.rename(tmp, path) do
+        sync_dir(Path.dirname(path))
+        :ok
+      else
+        {:error, {:io_error, _} = e} ->
+          {:error, e}
+
+        {:error, reason} ->
+          _ = File.rm(tmp)
+          {:error, {:io_error, reason}}
+      end
+    end
+  end
+
+  defp write_synced(path, data) do
+    case :file.open(path, [:raw, :write, :binary]) do
+      {:ok, fd} ->
+        result =
+          with :ok <- :file.write(fd, data), do: :file.sync(fd)
+
+        _ = :file.close(fd)
+        result
+
+      {:error, _} = err ->
+        err
+    end
+  end
+
+  # Best-effort parent-directory fsync so the rename is durable; some platforms refuse.
+  defp sync_dir(dir) do
+    case :file.open(dir, [:read, :raw]) do
+      {:ok, fd} ->
+        _ = :file.sync(fd)
+        _ = :file.close(fd)
+        :ok
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp pread_prefix(_path, 0), do: {:ok, <<>>}
+
+  defp pread_prefix(path, offset) do
+    case :file.open(path, [:read, :raw, :binary]) do
+      {:ok, fd} ->
+        try do
+          case :file.pread(fd, 0, offset) do
+            {:ok, data} when byte_size(data) == offset -> {:ok, data}
+            {:ok, _short} -> {:error, :short_read}
+            :eof -> {:error, :short_read}
+            {:error, reason} -> {:error, reason}
+          end
+        after
+          :file.close(fd)
+        end
+
+      {:error, reason} ->
+        {:error, reason}
+    end
   end
 
   # Re-derives the volatile {:wal_seq} counter row from the maximum seq present in the
@@ -847,7 +1116,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     @batch_frames 32
     @flush_ms 25
 
-    defstruct [:fd, :buf, :buf_count, :pending, :timer]
+    defstruct [:fd, :buf, :buf_count, :pending, :timer, sync: true]
 
     @type t :: %__MODULE__{
             fd: :file.io_device(),
@@ -857,30 +1126,39 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
             timer: reference() | nil
           }
 
+    # Bounded call contract (mirrors Dets): no client call may block on :infinity. A wedged
+    # writer surfaces as a typed `{:timeout, {GenServer, :call, _}}` exit.
+    @call_timeout_ms 60_000
+
     # -- API ---------------------------------------------------------
 
+    @spec start_link(Path.t()) :: GenServer.on_start()
     def start_link(path) do
       GenServer.start_link(__MODULE__, path)
     end
 
     # Ack-class append: blocks the caller until its frame's batch hits the device.
+    @spec append_ack(GenServer.server(), iodata()) :: :ok | {:error, {:io_error, term()}}
     def append_ack(pid, frame) do
-      GenServer.call(pid, {:ack, frame}, :infinity)
+      GenServer.call(pid, {:ack, frame}, @call_timeout_ms)
     end
 
     # Fire-and-forget append: buffered, flushed at @batch_frames / @flush_ms / read.
     # No store callback uses this path today (kept for future non-ack callers).
+    @spec append_async(GenServer.server(), iodata()) :: :ok
     def append_async(pid, frame) do
       GenServer.cast(pid, {:nack, frame})
     end
 
     # Durability-before-read / close: drain the buffer now.
+    @spec flush(GenServer.server()) :: :ok | {:error, {:io_error, term()}}
     def flush(pid) do
-      GenServer.call(pid, :flush, :infinity)
+      GenServer.call(pid, :flush, @call_timeout_ms)
     end
 
+    @spec flush_and_stop(GenServer.server()) :: :ok | {:error, {:io_error, term()}}
     def flush_and_stop(pid) do
-      GenServer.call(pid, :flush_and_stop, :infinity)
+      GenServer.call(pid, :flush_and_stop, @call_timeout_ms)
     end
 
     # -- Server ------------------------------------------------------
@@ -888,7 +1166,10 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     @impl GenServer
     def init(path) do
       fd = File.open!(path, [:raw, :binary, :append])
-      {:ok, %__MODULE__{fd: fd, buf: [], buf_count: 0, pending: [], timer: nil}}
+      # Test-only opt-out: `config :ash_pplan, :wal_datasync, false` skips fsync (default true).
+      sync = Application.get_env(:ash_pplan, :wal_datasync, true) != false
+
+      {:ok, %__MODULE__{fd: fd, buf: [], buf_count: 0, pending: [], timer: nil, sync: sync}}
     end
 
     @impl GenServer
@@ -897,16 +1178,24 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
       # Ack-class law: flush before ANY pending ack replies (coalesced frames ride along).
       # flush_buffer/1 replies to all pending callers via GenServer.reply/2; returning
       # {:noreply, ...} prevents sending a duplicate reply to `from`.
-      {:noreply, flush_buffer(st)}
+      case flush_buffer(st) do
+        {:ok, st} -> {:noreply, st}
+        {:error, reason, st} -> {:stop, {:io_error, reason}, st}
+      end
     end
 
     def handle_call(:flush, _from, st) do
-      {:reply, :ok, flush_buffer(st)}
+      case flush_buffer(st) do
+        {:ok, st} -> {:reply, :ok, st}
+        {:error, reason, st} -> {:stop, {:io_error, reason}, {:error, {:io_error, reason}}, st}
+      end
     end
 
     def handle_call(:flush_and_stop, _from, st) do
-      flush_buffer(st)
-      {:stop, :normal, :ok, st}
+      case flush_buffer(st) do
+        {:ok, st} -> {:stop, :normal, :ok, st}
+        {:error, reason, st} -> {:stop, {:io_error, reason}, {:error, {:io_error, reason}}, st}
+      end
     end
 
     @impl GenServer
@@ -914,7 +1203,10 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
       st = push(st, frame, nil)
 
       if st.buf_count >= @batch_frames do
-        {:noreply, flush_buffer(st)}
+        case flush_buffer(st) do
+          {:ok, st} -> {:noreply, st}
+          {:error, reason, st} -> {:stop, {:io_error, reason}, st}
+        end
       else
         {:noreply, arm_timer(st)}
       end
@@ -922,7 +1214,10 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
     @impl GenServer
     def handle_info(:flush_deadline, st) do
-      {:noreply, flush_buffer(%{st | timer: nil})}
+      case flush_buffer(%{st | timer: nil}) do
+        {:ok, st} -> {:noreply, st}
+        {:error, reason, st} -> {:stop, {:io_error, reason}, st}
+      end
     end
 
     # -- Internals ---------------------------------------------------
@@ -949,15 +1244,24 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
     # ONE open+append per batch: a single iodata write to the persistent device, then
     # reply every acked caller in the batch. An acked frame is post-write, always.
-    defp flush_buffer(%{buf_count: 0} = st), do: %{st | timer: nil}
+    # Returns {:ok, st} | {:error, reason, st}. On I/O error every pending caller gets
+    # {:error, {:io_error, reason}} and the caller of flush_buffer stops the Writer.
+    defp flush_buffer(%{buf_count: 0} = st), do: {:ok, %{st | timer: nil}}
 
     defp flush_buffer(st) do
       if st.timer, do: Process.cancel_timer(st.timer)
       iodata = Enum.reverse(st.buf)
-      :ok = :file.write(st.fd, iodata)
 
-      Enum.each(st.pending, &GenServer.reply(&1, :ok))
-      %{st | buf: [], buf_count: 0, pending: [], timer: nil}
+      # J2-01: group commit - one datasync per batch, BEFORE any ack reply.
+      with :ok <- :file.write(st.fd, iodata),
+           :ok <- if(st.sync, do: :file.datasync(st.fd), else: :ok) do
+        Enum.each(st.pending, &GenServer.reply(&1, :ok))
+        {:ok, %{st | buf: [], buf_count: 0, pending: [], timer: nil}}
+      else
+        {:error, reason} ->
+          Enum.each(st.pending, &GenServer.reply(&1, {:error, {:io_error, reason}}))
+          {:error, reason, %{st | buf: [], buf_count: 0, pending: [], timer: nil}}
+      end
     end
 
     defp arm_timer(%{timer: nil} = st) do

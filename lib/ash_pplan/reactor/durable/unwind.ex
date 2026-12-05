@@ -110,10 +110,19 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
         [{:unresolved, checkpoint.label}]
 
       step ->
-        if undoable?(step) do
-          drive(mod, store, step, checkpoint, context)
-        else
-          []
+        case undoable?(step) do
+          {:ok, true} ->
+            drive(mod, store, step, checkpoint, context)
+
+          {:ok, false} ->
+            []
+
+          {:error, {:undoable_check_failed, class}} ->
+            Logger.warning(
+              "durable unwind: undoable check failed for #{checkpoint.label}: #{inspect(class)}"
+            )
+
+            [{:unresolved, checkpoint.label}]
         end
     end
   end
@@ -145,16 +154,19 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
       _ -> label
     end
   rescue
-    _ -> label
+    ArgumentError -> label
   end
 
   defp step_name(%{name: nil, label: label}), do: label
   defp step_name(%{name: name}), do: name
 
+  @spec undoable?(Reactor.Step.t()) ::
+          {:ok, boolean()} | {:error, {:undoable_check_failed, atom()}}
   defp undoable?(step) do
-    Reactor.Step.can?(step, :undo)
+    {:ok, Reactor.Step.can?(step, :undo)}
   rescue
-    _ -> false
+    e in [FunctionClauseError, ArgumentError, UndefinedFunctionError] ->
+      {:error, {:undoable_check_failed, e.__struct__}}
   end
 
   defp drive(mod, store, step, checkpoint, context) do

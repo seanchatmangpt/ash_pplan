@@ -15,6 +15,28 @@ defmodule AshPPlan.QualifiedFulfillmentCollabTest do
 
   defp post(url), do: Req.post(url <> "/payments/authorize", body: "{}", retry: false)
 
+  # Bounded deadline poll on a registered name changing from `old`; yields the scheduler
+  # between observations. Returns {:ok, pid} or {:error, :timeout}.
+  defp await_new_pid(name, old, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    do_await_new_pid(name, old, deadline)
+  end
+
+  defp do_await_new_pid(name, old, deadline) do
+    case Process.whereis(name) do
+      pid when is_pid(pid) and pid != old ->
+        {:ok, pid}
+
+      _ ->
+        if System.monotonic_time(:millisecond) >= deadline do
+          {:error, :timeout}
+        else
+          :erlang.yield()
+          do_await_new_pid(name, old, deadline)
+        end
+    end
+  end
+
   test "payment server returns mode-driven status and counts requests" do
     {:ok, ps} = PaymentServer.start(mode: fn n -> Enum.at([200, 402, 503], rem(n - 1, 3)) end)
     on_exit(ps.stop)
@@ -46,9 +68,16 @@ defmodule AshPPlan.QualifiedFulfillmentCollabTest do
     ref = Process.monitor(old)
     Process.exit(old, :kill)
     assert_receive {:DOWN, ^ref, _, _, _}, 1_000
-    Process.sleep(50)
-    new = Process.whereis(:collab_smoke_worker)
+    assert {:ok, new} = await_new_pid(:collab_smoke_worker, old, 2_000)
     assert is_pid(new) and new != old
     assert FulfillmentWorker.starts(:collab_smoke_worker) == 2
+  end
+
+  test "falsifier: the poll times out when the name never changes from the live pid" do
+    {:ok, c} = QualifiedFulfillmentCollab.start(worker_name: :collab_poll_falsifier_worker)
+    on_exit(c.stop)
+    live = Process.whereis(:collab_poll_falsifier_worker)
+    assert is_pid(live)
+    assert {:error, :timeout} = await_new_pid(:collab_poll_falsifier_worker, live, 50)
   end
 end

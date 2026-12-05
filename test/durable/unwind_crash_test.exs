@@ -81,6 +81,7 @@ defmodule AshPPlan.Reactor.Durable.UnwindCrashTest do
         :ok
 
       System.monotonic_time(:millisecond) < deadline ->
+        # SLEEP-CLASS: POLL-STEP
         Process.sleep(10)
         wait_until(fun, deadline)
 

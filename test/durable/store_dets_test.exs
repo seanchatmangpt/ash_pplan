@@ -127,6 +127,7 @@ defmodule AshPPlan.Reactor.Durable.StoreDetsTest do
         pid
 
       _ ->
+        # SLEEP-CLASS: POLL-STEP (bounded retry on reopen; n attempts)
         Process.sleep(20)
         start_with_retry(path, n - 1)
     end

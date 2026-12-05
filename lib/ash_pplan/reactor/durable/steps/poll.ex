@@ -19,6 +19,13 @@ defmodule AshPPlan.Reactor.Durable.Steps.Poll do
 
   @impl true
   def run(arguments, context, options) do
+    case AshPPlan.Reactor.Durable.StatutoryGate.admit(arguments, context, options) do
+      :ok -> run_gated(arguments, context, options)
+      {:error, _} = refused -> refused
+    end
+  end
+
+  defp run_gated(arguments, context, options) do
     :ok = Await.assert_own_step!(context)
     %{store: store, run_id: run_id} = context.durable
     mod = Await.store_module(context)

@@ -81,7 +81,11 @@ defmodule AshPPlan.Reactor.Durable.Store.Ets do
   @impl AshPPlan.Reactor.Durable.Store
   def signals(s, id), do: call(s, {:signals, id})
 
-  defp call(s, msg), do: GenServer.call(s, msg, :infinity)
+  # Bounded call contract (mirrors Dets): no client call may block on :infinity. A wedged
+  # server surfaces as a typed `{:timeout, {GenServer, :call, _}}` exit.
+  @call_timeout_ms 60_000
+
+  defp call(s, msg), do: GenServer.call(s, msg, @call_timeout_ms)
 
   # -- server ---------------------------------------------------------------------------------
 

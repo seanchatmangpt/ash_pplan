@@ -39,24 +39,34 @@ defmodule AshPPlan.Reactor.Durable.DetsTest do
     assert :ets.whereis(@lock_table) != :undefined
     assert is_pid(Process.whereis(@lock_sup))
 
-    for round <- 1..5 do
-      owner = await_owner(3_000)
-      heir = await_heir(3_000)
-      assert is_pid(owner) and is_pid(heir) and owner != heir, "round #{round}: missing heir"
+    last_killed =
+      Enum.reduce(1..5, nil, fn round, previous_owner ->
+        # After the previous kill, owner and heir must both be live, distinct, and neither
+        # may be the process killed last round (a stale heir would equal it).
+        assert {:ok, owner, heir} = await_pair(previous_owner, 3_000),
+               "round #{round}: no live distinct owner/heir pair"
 
-      ref = Process.monitor(owner)
-      Process.exit(owner, :kill)
-      assert_receive {:DOWN, ^ref, :process, ^owner, :killed}, 2_000
+        assert owner != heir
+        assert heir != previous_owner
 
-      # Table and active lock entry survive the owner's untrappable kill without dropping slots.
-      assert :ets.whereis(@lock_table) != :undefined
+        ref = Process.monitor(owner)
+        Process.exit(owner, :kill)
+        assert_receive {:DOWN, ^ref, :process, ^owner, :killed}, 2_000
 
-      assert {:error, {:path_in_use, _}} = Dets.start_link(path: path),
-             "round #{round}: second open was not refused after killing PathLock owner"
-    end
+        # Table and active lock entry survive the owner's untrappable kill without dropping slots.
+        assert :ets.whereis(@lock_table) != :undefined
+
+        assert {:error, {:path_in_use, _}} = Dets.start_link(path: path),
+               "round #{round}: second open was not refused after killing PathLock owner"
+
+        owner
+      end)
 
     # Supervisor restarts killed keepers and re-establishes mutual heir protection.
-    assert is_pid(await_heir(2_000))
+    assert {:ok, final_owner, final_heir} = await_pair(last_killed, 3_000),
+           "final: no live distinct owner/heir pair after last kill"
+
+    assert final_owner != final_heir
     assert Dets.get_run(s1, "r1").id == "r1"
 
     GenServer.stop(s1, :normal)
@@ -85,7 +95,7 @@ defmodule AshPPlan.Reactor.Durable.DetsTest do
 
     assert {:error, {:path_in_use, _}} = Dets.start_link(path: path)
     assert is_pid(Process.whereis(@lock_sup))
-    assert is_pid(await_heir(2_000))
+    assert {:ok, _owner, _heir} = await_pair(nil, 3_000)
 
     # Once s1 stops cleanly, its path lock releases and a fresh store opens cleanly.
     GenServer.stop(s1, :normal)
@@ -124,7 +134,14 @@ defmodule AshPPlan.Reactor.Durable.DetsTest do
   test "concurrent cold-start open burst spawns exactly one supervised pair with zero orphan daemons",
        %{path: base_path} do
     teardown_lock_daemon()
-    Process.sleep(20)
+
+    assert wait_until(
+             fn ->
+               Enum.all?([@lock_sup, @lock_primary, @lock_heir], &(Process.whereis(&1) == nil))
+             end,
+             2_000
+           ),
+           "lock daemon names still registered after teardown"
 
     before_pids = MapSet.new(Process.list())
     me = self()
@@ -151,28 +168,19 @@ defmodule AshPPlan.Reactor.Durable.DetsTest do
       assert_receive {:DOWN, ^ref, :process, ^r, _}, 5_000
     end
 
-    Process.sleep(20)
-    after_pids = MapSet.new(Process.list())
-    new_pids = MapSet.difference(after_pids, before_pids)
+    # settle: poll until the daemon trio is registered and no sleeping stragglers remain
+    # (or the budget lapses, in which case the assertions below report the real state)
+    wait_until(
+      fn ->
+        {exp, lk} = sleeping_leaks(before_pids)
+        MapSet.size(exp) == 3 and lk == []
+      end,
+      2_000
+    )
 
-    expected_lock_pids =
-      [@lock_sup, @lock_primary, @lock_heir]
-      |> Enum.map(&Process.whereis/1)
-      |> Enum.filter(&is_pid/1)
-      |> MapSet.new()
+    {expected_lock_pids, leaked} = sleeping_leaks(before_pids)
 
     assert MapSet.size(expected_lock_pids) == 3
-
-    leaked =
-      new_pids
-      |> MapSet.difference(expected_lock_pids)
-      |> Enum.filter(fn pid ->
-        case Process.info(pid, :current_function) do
-          {:current_function, {Process, :sleep, _}} -> true
-          {:current_function, {:timer, :sleep, _}} -> true
-          _ -> false
-        end
-      end)
 
     assert leaked == [],
            "concurrent ensure_lock_daemon leaked sleeping daemon processes: #{inspect(leaked)}"
@@ -233,6 +241,48 @@ defmodule AshPPlan.Reactor.Durable.DetsTest do
     Enum.each(racers, &send(&1, :release))
   end
 
+  describe "await_pair falsifiers (real ETS tables)" do
+    test "accepts a live distinct owner/heir pair" do
+      heir = spawn_link_parked()
+      tab = :ets.new(:pair_ok, [:public, {:heir, heir, :handoff}])
+      assert {:ok, owner, ^heir} = await_pair(nil, 100, tab)
+      assert owner == self()
+    end
+
+    test "a heir that died after binding is refused with the exact reason" do
+      heir = spawn(fn -> Process.sleep(:infinity) end)
+      tab = :ets.new(:pair_dead, [:public, {:heir, heir, :handoff}])
+      assert {:ok, _owner, ^heir} = await_pair(nil, 100, tab)
+      ref = Process.monitor(heir)
+      Process.exit(heir, :kill)
+      assert_receive {:DOWN, ^ref, :process, ^heir, :killed}, 1_000
+      assert {:error, {:heir_dead, ^heir}} = await_pair(nil, 20, tab)
+    end
+
+    test "refuses a table with no heir" do
+      tab = :ets.new(:pair_none, [:public])
+      assert {:error, :heir_none} = await_pair(nil, 20, tab)
+    end
+
+    test "refuses a live heir equal to the excluded previous owner" do
+      heir = spawn_link_parked()
+      tab = :ets.new(:pair_prev, [:public, {:heir, heir, :handoff}])
+      assert {:error, {:heir_is_previous_owner, ^heir}} = await_pair(heir, 20, tab)
+    end
+  end
+
+  defp spawn_link_parked do
+    pid =
+      spawn(fn ->
+        receive do
+          :stop -> :ok
+        end
+      end)
+
+    on_exit(fn -> send(pid, :stop) end)
+    pid
+  end
+
   defp teardown_lock_daemon do
     if sup = Process.whereis(@lock_sup) do
       try do
@@ -271,32 +321,91 @@ defmodule AshPPlan.Reactor.Durable.DetsTest do
     :ok
   end
 
-  defp await_owner(timeout_ms) do
+  # Deadline-bounded poll of `tab` until owner and heir are both live, distinct pids and
+  # neither equals `excluded` (the previously killed owner, or nil). Returns
+  # `{:ok, owner, heir}` or `{:error, reason}` carrying the last observed rejection.
+  defp await_pair(excluded, timeout_ms, tab \\ @lock_table) do
     deadline = System.monotonic_time(:millisecond) + timeout_ms
-    poll_until(deadline, fn -> :ets.info(@lock_table, :owner) end)
+    do_await_pair(tab, excluded, deadline)
   end
 
-  defp await_heir(timeout_ms) do
-    deadline = System.monotonic_time(:millisecond) + timeout_ms
-    poll_until(deadline, fn -> :ets.info(@lock_table, :heir) end)
-  end
+  defp do_await_pair(tab, excluded, deadline) do
+    case classify_pair(tab, excluded) do
+      {:ok, _, _} = ok ->
+        ok
 
-  defp poll_until(deadline, fun) do
-    case fun.() do
-      pid when is_pid(pid) ->
-        if Process.alive?(pid), do: pid, else: retry_poll(deadline, fun)
-
-      _ ->
-        retry_poll(deadline, fun)
+      {:error, _reason} = err ->
+        if System.monotonic_time(:millisecond) >= deadline do
+          err
+        else
+          poll_step()
+          do_await_pair(tab, excluded, deadline)
+        end
     end
   end
 
-  defp retry_poll(deadline, fun) do
-    if System.monotonic_time(:millisecond) >= deadline do
-      fun.()
-    else
-      Process.sleep(10)
-      poll_until(deadline, fun)
+  defp classify_pair(tab, excluded) do
+    owner = :ets.info(tab, :owner)
+    heir = :ets.info(tab, :heir)
+
+    cond do
+      not is_pid(owner) -> {:error, {:owner_missing, owner}}
+      not Process.alive?(owner) -> {:error, {:owner_dead, owner}}
+      owner == excluded -> {:error, {:owner_is_previous, owner}}
+      heir == :none -> {:error, :heir_none}
+      not is_pid(heir) -> {:error, {:heir_missing, heir}}
+      not Process.alive?(heir) -> {:error, {:heir_dead, heir}}
+      heir == excluded -> {:error, {:heir_is_previous_owner, heir}}
+      heir == owner -> {:error, {:heir_is_owner, heir}}
+      true -> {:ok, owner, heir}
     end
+  end
+
+  # Deadline-bounded poll on an observable; true when fun.() turns truthy within budget.
+  defp wait_until(fun, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    do_wait_until(fun, deadline)
+  end
+
+  defp do_wait_until(fun, deadline) do
+    cond do
+      fun.() ->
+        true
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        false
+
+      true ->
+        poll_step()
+        do_wait_until(fun, deadline)
+    end
+  end
+
+  # The only sleep in this file: one scheduler-yield step inside the audited poll.
+  defp poll_step do
+    # SLEEP-CLASS: POLL-STEP
+    Process.sleep(5)
+  end
+
+  defp sleeping_leaks(before_pids) do
+    expected =
+      [@lock_sup, @lock_primary, @lock_heir]
+      |> Enum.map(&Process.whereis/1)
+      |> Enum.filter(&is_pid/1)
+      |> MapSet.new()
+
+    leaked =
+      MapSet.new(Process.list())
+      |> MapSet.difference(before_pids)
+      |> MapSet.difference(expected)
+      |> Enum.filter(fn pid ->
+        case Process.info(pid, :current_function) do
+          {:current_function, {Process, :sleep, _}} -> true
+          {:current_function, {:timer, :sleep, _}} -> true
+          _ -> false
+        end
+      end)
+
+    {expected, leaked}
   end
 end

@@ -161,7 +161,8 @@ defmodule AshPPlan.Stress.TokyoEdgeStressTest do
       for task <- ["admit_order", "authorize_payment", "commit_shipment"] do
         n =
           Enum.count(cps, fn {_k, cp} ->
-            is_binary(cp.label) and String.contains?(cp.label, task)
+            is_binary(cp.label) and not AshPPlan.Reactor.Durable.Key.intent_row?(cp) and
+              String.contains?(cp.label, task)
           end)
 
         assert n == 1, "honest run #{h.id}: #{task} checkpointed #{n} times (exactly-once)"
@@ -396,8 +397,19 @@ defmodule AshPPlan.Stress.TokyoEdgeStressTest do
 
     # the projection refuses the duplicated task id: no step ever runs, the run
     # terminates :failed carrying the typed reason
-    assert {:failed, %{reason: :duplicate_tasks} = reason} =
-             Engine.attempt(store, id, claimer: claimer(id), lease_ms: 10_000, store_module: Dets)
+    reason =
+      case Engine.attempt(store, id, claimer: claimer(id), lease_ms: 10_000, store_module: Dets) do
+        {:failed, %{reason: :duplicate_tasks} = reason} ->
+          reason
+
+        # with_retry re-runs this flow after a mid-storm store kill; the run already terminated
+        # :failed before the kill, so the replayed attempt reports :ended. The standing record
+        # must still carry the typed refusal.
+        :ended ->
+          %{status: :failed, error: error} = Dets.get_run(store, id)
+          assert inspect(error) =~ "duplicate_tasks"
+          %{reason: :duplicate_tasks}
+      end
 
     witness = Effects.count(@fx, :admit)
 

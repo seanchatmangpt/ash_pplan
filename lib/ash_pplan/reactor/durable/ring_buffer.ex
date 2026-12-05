@@ -259,11 +259,21 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
 
   defp do_prune(ack_seq) do
     case :ets.lookup(@table_name, @meta_key) do
-      [{@meta_key, _head, old_ack}] ->
+      [{@meta_key, head, old_ack}] ->
+        # The ack watermark may never pass the live head: a watermark above head would
+        # turn every later prune of freshly pushed sequences into a silent no-op.
+        ack_seq = min(ack_seq, head)
+
         if ack_seq > old_ack do
-          for s <- old_ack..ack_seq do
-            :ets.delete(@table_name, s)
-          end
+          # Single select_delete over integer keys in old_ack..ack_seq (inclusive).
+          # The meta row is a 3-tuple keyed by an atom: it fails both the 6-tuple
+          # head and the is_integer guard, so it survives.
+          col = :"$1"
+
+          :ets.select_delete(@table_name, [
+            {{col, :_, :_, :_, :_, :_},
+             [{:is_integer, col}, {:>=, col, old_ack}, {:"=<", col, ack_seq}], [true]}
+          ])
 
           # Advance ack watermark monotonically without overwriting the live
           # decentralized head counter in slot 2.

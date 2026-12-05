@@ -287,6 +287,7 @@ defmodule AshPPlan.Reactor.Durable.DetsCrashCourtTest do
           raise("reopen stalled through DETS repair past deadline")
         end
 
+        # SLEEP-CLASS: POLL-STEP
         Process.sleep(50)
         open_repaired(path, deadline)
 
@@ -313,6 +314,7 @@ defmodule AshPPlan.Reactor.Durable.DetsCrashCourtTest do
         flunk("burst stalled: no write acknowledged within 10s")
       end
 
+      # SLEEP-CLASS: POLL-STEP
       Process.sleep(10)
       wait_for_ack(deadline)
     end

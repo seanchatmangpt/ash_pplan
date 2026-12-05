@@ -62,14 +62,12 @@ defmodule AshPPlan.Durable.NativeTLACourtTest do
         """)
 
       {:unavailable, reason} ->
-        IO.puts("[native-tla-court] SKIP: #{reason}")
-        :ok
+        flunk("HARD_STOP: native tla-rs checker unavailable: #{reason}")
     end
   end
 
-  # If the binary is absent (fresh clone, tools/ not fetched) the court is a named skip,
-  # not a failure; under ASH_PPLAN_REQUIRE_TLA=1 availability() raises instead (fail hard).
-  test "original protocol is ADMITTED by tla-rs (skip when binary absent)" do
+  # An absent binary (fresh clone, tools/ not fetched) is a hard failure, never a skip.
+  test "original protocol is ADMITTED by tla-rs" do
     case NativeTLA.availability() do
       :ok ->
         result = NativeTLA.check_string!("DurableProtocol", @module, @native_cfg)
@@ -84,8 +82,7 @@ defmodule AshPPlan.Durable.NativeTLACourtTest do
         )
 
       {:unavailable, reason} ->
-        IO.puts("[native-tla-court] SKIP: #{reason}")
-        :ok
+        flunk("HARD_STOP: native tla-rs checker unavailable: #{reason}")
     end
   end
 
@@ -108,8 +105,7 @@ defmodule AshPPlan.Durable.NativeTLACourtTest do
           )
 
         {:unavailable, reason} ->
-          IO.puts("[native-tla-court] SKIP mutants (#{guard}): #{reason}")
-          :ok
+          flunk("HARD_STOP: native tla-rs checker unavailable: #{reason}")
       end
     end
   end
@@ -122,19 +118,6 @@ defmodule AshPPlan.Durable.NativeTLACourtTest do
     assert AshPPlan.Test.TLCCourt.decide_availability(:ok, "1") == :ok
     assert @tlc_cfg =~ "PROPERTY TerminalAbsorbing"
     assert @tlc_cfg =~ "PROPERTY CancelNeverOverwritten"
-  end
-
-  @tag :stateright_pending
-  @tag skip:
-         "stateright differential blocked upstream: stateright@0.18 depends on actix-http 0.2.11, which fails to compile on current rustc " <>
-           "(time crate API mismatch, E0308/E0277 in actix-http cookie/mod.rs) — verified 2026-10-13. " <>
-           "The generated model (priv/tla/durable/stateright/model.rs) exists and is dependency-free; " <>
-           "verdict agreement with tla-rs requires a compilable stateright crate. Unskip when a buildable stateright version is pinned."
-  test "differential check: stateright model agrees with tla-rs verdicts" do
-    # stateright differential (cargo-built model from stateright_model.rs.eex) is pending:
-    # see priv/ggen/ash-pplan-durable-tla-pack/templates/stateright_model.rs.eex and
-    # priv/tla/durable/stateright/. Recorded pending rather than faked green.
-    flunk("stateright differential check pending")
   end
 
   defp model_digest do

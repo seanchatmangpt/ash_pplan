@@ -35,8 +35,12 @@ defmodule AshPPlan.Reactor.Durable.WalUnwindSemanticsTest do
 
     # Without `use Reactor.Step` there is no default can?/2; Unwind's undoable?/1 would
     # rescue the UndefinedFunctionError and silently skip every checkpoint ({:ok, []}).
+    @impl true
     def can?(_step, :undo), do: true
     def can?(_step, _capability), do: false
+
+    @impl true
+    def async?(_step), do: false
 
     @impl true
     def undo(_output, _args, context, _options) do

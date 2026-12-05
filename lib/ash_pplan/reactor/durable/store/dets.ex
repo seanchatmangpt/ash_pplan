@@ -175,6 +175,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
 
       {:error, {:not_a_dets_file, _}} when tries < @repair_retries ->
         if repairable?(path) do
+          # SLEEP-CLASS: POLL-STEP (bounded: 3 tries x 250ms = 750ms max; observable = :dets.open_file result)
           Process.sleep(@repair_backoff_ms)
           open_with_repair_wait(tab, path, tries + 1)
         else
@@ -195,12 +196,16 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
 
   @impl GenServer
   def terminate(_reason, %{tab: tab, path: path}) do
-    :dets.sync(tab)
-    :dets.close(tab)
-    release_path_lock(path)
+    guarded(fn -> :dets.sync(tab) end)
+    guarded(fn -> :dets.close(tab) end)
+    guarded(fn -> release_path_lock(path) end)
     :ok
+  end
+
+  defp guarded(fun) do
+    fun.()
   rescue
-    _ -> :ok
+    ArgumentError -> :ok
   end
 
   @impl GenServer
@@ -209,9 +214,14 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
 
     # durability is only promised for mutating replies; flushing on every read multiplied
     # queue latency by the sync cost and built the wedge backlog after a kill+reopen
-    unless msg in @read_msgs, do: :dets.sync(st.tab)
-
-    {:reply, reply, st}
+    if msg in @read_msgs do
+      {:reply, reply, st}
+    else
+      case :dets.sync(st.tab) do
+        :ok -> {:reply, reply, st}
+        {:error, reason} -> {:reply, {:error, {:dets_sync_failed, reason}}, st}
+      end
+    end
   end
 
   defp next(st) do
@@ -714,6 +724,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
 
       pid when is_pid(pid) ->
         if tries == 1, do: Process.exit(pid, :kill)
+
+        # SLEEP-CLASS: POLL-STEP (bounded: 50 tries x 10ms; observable = Process.whereis; last try kills)
         Process.sleep(10)
         await_unregistered(name, tries - 1)
     end

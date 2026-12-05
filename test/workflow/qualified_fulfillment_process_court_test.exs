@@ -113,7 +113,7 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
        %{store: store, effects: effects} = t do
     collab = collab()
     id = "proc-ok"
-    :ok = start(t, collab, id, %{await_human_release: [block_ms: 60_000]})
+    :ok = start(t, collab, id, %{await_human_release: [block_ms: 30_000]})
 
     parent = self()
     victim = spawn(fn -> send(parent, {:attempt, Engine.attempt(store, id)}) end)
