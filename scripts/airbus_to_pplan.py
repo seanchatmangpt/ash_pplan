@@ -43,8 +43,12 @@ def atom_fluent_names(expr):
             f = getattr(a, "fluent", None)
             if f is not None:
                 names.add(f.name)
-    except Exception:
-        pass
+    except Exception as ex:
+        print(
+            "WARN atom_fluent_names(%s): %s: %s"
+            % (type(expr).__name__, type(ex).__name__, ex),
+            file=sys.stderr,
+        )
     return names
 
 
@@ -67,12 +71,10 @@ def duration_bounds(dur):
         try:
             return int(v)
         except (TypeError, ValueError):
-            pass
-        try:
-            return float(v)
-        except (TypeError, ValueError):
-            pass
-        return str(v)
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                return str(v)
 
     lower = getattr(dur, "lower", None)
     upper = getattr(dur, "upper", None)

@@ -10,29 +10,20 @@ Exposes deliberation primitives from the Airbus planning stack:
 - Closed-world policy reachability and deadlock witness extraction
 """
 
+import importlib.util
 import json
 import os
 import socket
-import sys
 import threading
 import traceback
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Tuple
 
 SOCKET_PATH = os.environ.get("ORACLE_SOCKET_PATH", "/tmp/airbus_oracle.sock")
 TCP_PORT = int(os.environ.get("ORACLE_TCP_PORT", "0"))
 
 # Check for external planning frameworks
-try:
-    import skdecide
-    HAS_SKDECIDE = True
-except ImportError:
-    HAS_SKDECIDE = False
-
-try:
-    import unified_planning
-    HAS_UP = True
-except ImportError:
-    HAS_UP = False
+HAS_SKDECIDE = importlib.util.find_spec("skdecide") is not None
+HAS_UP = importlib.util.find_spec("unified_planning") is not None
 
 
 class FONDReferenceSolver:
@@ -393,8 +384,11 @@ def run_server():
     if os.path.exists(SOCKET_PATH):
         try:
             os.unlink(SOCKET_PATH)
-        except OSError:
-            pass
+        except OSError as ex:
+            print(
+                f"[Airbus Oracle Daemon] Warning: failed to unlink {SOCKET_PATH}: {ex}",
+                flush=True,
+            )
 
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(SOCKET_PATH)

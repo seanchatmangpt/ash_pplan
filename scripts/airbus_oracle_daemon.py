@@ -2,6 +2,7 @@
 """Airbus oracle daemon: unix-socket reference solver over Unified Planning."""
 
 import argparse
+import importlib
 import json
 import os
 import socket
@@ -81,10 +82,7 @@ def solve(domain_text, problem_text):
         out["detail"] = str(ex)
         return out
     import unified_planning.shortcuts as us
-    from unified_planning.exceptions import (
-        UPNoSuitableEngineAvailableException,
-        UPUsageError,
-    )
+    from unified_planning.exceptions import UPNoSuitableEngineAvailableException
     try:
         with us.OneshotPlanner(problem_kind=problem.kind) as planner:
             res = planner.solve(problem)
@@ -257,9 +255,13 @@ def run_selftest(dom_text, prob_text):
     return 1
 
 
+def _warmup_unified_planning():
+    importlib.import_module("unified_planning")
+    importlib.import_module("unified_planning.shortcuts")
+
+
 def serve(sock_path):
-    import unified_planning  # noqa: F401
-    import unified_planning.shortcuts  # noqa: F401
+    _warmup_unified_planning()
     if os.path.exists(sock_path):
         os.unlink(sock_path)
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -292,13 +294,25 @@ def serve(sock_path):
                 err = {"result": error_result(
                     "solve_failed", "daemon: " + type(ex).__name__ + ": " + str(ex))}
                 conn.sendall((json.dumps(err) + "\n").encode("utf-8"))
-            except Exception:
-                pass
+            except Exception as send_ex:
+                sys.stderr.write(
+                    "airbus-oracle failed to send error response: "
+                    + type(send_ex).__name__
+                    + ": "
+                    + str(send_ex)
+                    + "\n"
+                )
         finally:
             try:
                 conn.close()
-            except Exception:
-                pass
+            except Exception as close_ex:
+                sys.stderr.write(
+                    "airbus-oracle failed to close client socket: "
+                    + type(close_ex).__name__
+                    + ": "
+                    + str(close_ex)
+                    + "\n"
+                )
 
 
 def main():
@@ -310,8 +324,7 @@ def main():
     parser.add_argument("--engines", action="store_true")
     args = parser.parse_args()
     if args.engines:
-        import unified_planning  # noqa: F401
-        import unified_planning.shortcuts  # noqa: F401
+        _warmup_unified_planning()
         print(engines_line())
         return 0
     if args.selftest:
@@ -319,8 +332,7 @@ def main():
         dom_text = BUNDLED_DOMAIN if dom_arg == "-" else read_text(dom_arg)
         prob_text = BUNDLED_PROBLEM if prob_arg == "-" else read_text(prob_arg)
         return run_selftest(dom_text, prob_text)
-    import unified_planning  # noqa: F401
-    import unified_planning.shortcuts  # noqa: F401
+    _warmup_unified_planning()
     serve(SOCKET_PATH)
     return 0
 
