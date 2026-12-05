@@ -277,7 +277,11 @@ defmodule AshPPlan.MarketplaceSim.LifecycleLive do
   end
 
   def handle_event("select_step", %{"id" => id}, socket) do
-    {:noreply, assign(socket, :active_step_id, id)}
+    if Enum.any?(@steps, &(&1.id == id)) do
+      {:noreply, assign(socket, :active_step_id, id)}
+    else
+      {:noreply, socket}
+    end
   end
 
   # Server-side bounds for the simulator inputs. The HTML min/max attributes
@@ -286,7 +290,8 @@ defmodule AshPPlan.MarketplaceSim.LifecycleLive do
   @deal_bounds {50_000, 5_000_000}
   @rate_bounds {0, 100}
 
-  def handle_event("update_simulator", %{"sim" => params}, socket) do
+  def handle_event("update_simulator", %{"sim" => params}, socket)
+      when is_map(params) do
     pool = clamp_int(params["commit_pool"], @pool_bounds, 5_000_000)
     deal = clamp_int(params["deal_size"], @deal_bounds, 400_000)
     rate = clamp_int(params["organic_rate"], @rate_bounds, 70)
@@ -303,8 +308,8 @@ defmodule AshPPlan.MarketplaceSim.LifecycleLive do
     {:noreply, assign(socket, :ontology_search, @ttl_text)}
   end
 
-  def handle_event("search_ontology", %{"q" => q}, socket) do
-    needle = String.downcase(q)
+  def handle_event("search_ontology", %{"q" => q}, socket) when is_binary(q) do
+    needle = q |> String.slice(0, 200) |> String.downcase()
 
     filtered =
       @ttl_text
@@ -317,6 +322,9 @@ defmodule AshPPlan.MarketplaceSim.LifecycleLive do
 
     {:noreply, assign(socket, :ontology_search, filtered)}
   end
+
+  # Refuse any unrecognised event or malformed payload without raising.
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   # Strict server-side parse + clamp: rejects non-numeric tails ("12abc"
   # previously truncated to 12), clamps out-of-range values (0, negatives and
@@ -336,8 +344,7 @@ defmodule AshPPlan.MarketplaceSim.LifecycleLive do
   def clamp_int(value, {min, max}, _default) when is_integer(value),
     do: value |> max(min) |> min(max)
 
-  def clamp_int(value, bounds, default) when is_float(value),
-    do: clamp_int(trunc(value), bounds, default)
+  def clamp_int(_value, _bounds, default), do: default
 
   defp parse_whole(binary) do
     case Integer.parse(binary) do

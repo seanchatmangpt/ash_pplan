@@ -33,13 +33,59 @@ defmodule AshPPlan.MarketplaceSim.Web.LifecycleLiveCourtTest do
     {:ok, conn: build_conn()}
   end
 
-  defp wait_until(fun, tries \\ 200) do
+  # The one audited poll: deadline-bounded, re-raises the last assertion error.
+  defp wait_until(fun, budget_ms \\ 5_000) do
+    deadline = System.monotonic_time(:millisecond) + budget_ms
+    poll(fun, deadline)
+  end
+
+  defp poll(fun, deadline) do
     fun.()
   rescue
-    ExUnit.AssertionError ->
-      if tries <= 1, do: raise("condition not met within timeout")
-      Process.sleep(10)
-      wait_until(fun, tries - 1)
+    error in ExUnit.AssertionError ->
+      if System.monotonic_time(:millisecond) >= deadline do
+        reraise error, __STACKTRACE__
+      else
+        receive do
+        after
+          10 -> poll(fun, deadline)
+        end
+      end
+  end
+
+  # A durable run must reach its confirm gate in a plain process, outside any
+  # LiveView. If the engine itself hangs (polluted global state from an earlier
+  # module in the full run), this fails in 15s naming the engine rather than
+  # as an opaque 60s GenServer.call timeout inside render_submit.
+  defp assert_engine_parks_on_gate! do
+    task =
+      Task.async(fn ->
+        {:ok, store} = AshPPlan.Reactor.Durable.Store.Ets.start_link()
+        run_id = "preflight-#{System.unique_integer([:positive])}"
+
+        result =
+          AshPPlan.Examples.Runners.OntologyOnly.run_durable(%{}, store: store, run_id: run_id)
+
+        GenServer.stop(store, :normal)
+        result
+      end)
+
+    case Task.yield(task, 15_000) || Task.shutdown(task, :brutal_kill) do
+      {:ok, {:ok, _state}} ->
+        :ok
+
+      {:ok, other} ->
+        flunk("durable engine preflight returned #{inspect(other)}, expected {:ok, state}")
+
+      nil ->
+        flunk(
+          "durable engine preflight: OntologyOnly.run_durable did not return in 15s " <>
+            "(engine hangs outside the LiveView; global state polluted by an earlier module)"
+        )
+
+      {:exit, reason} ->
+        flunk("durable engine preflight exited: #{inspect(reason)}")
+    end
   end
 
   # ===========================================================================
@@ -139,6 +185,11 @@ defmodule AshPPlan.MarketplaceSim.Web.LifecycleLiveCourtTest do
   # ===========================================================================
 
   describe "fleet dashboard" do
+    setup do
+      assert_engine_parks_on_gate!()
+      :ok
+    end
+
     test "anti-vacuity: an untouched dashboard shows an empty stream and no runs", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/dashboard")
 

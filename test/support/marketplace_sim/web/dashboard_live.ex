@@ -37,13 +37,23 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
 
   @runner AshPPlan.Examples.Runners.OntologyOnly
   @events_kept 50
+  @terminate_timeout_ms 1_000
+  @max_runs 200
 
   # -- lifecycle ----------------------------------------------------------------
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, store} = Ets.start_link()
-    {:ok, watcher} = start_telemetry_watcher(self())
+    # The static (disconnected) render must not start a store or attach
+    # telemetry: only the connected LiveView process owns those resources.
+    {store, watcher} =
+      if connected?(socket) do
+        {:ok, store} = Ets.start_link()
+        {:ok, watcher} = start_telemetry_watcher(self())
+        {store, watcher}
+      else
+        {nil, nil}
+      end
 
     {:ok,
      socket
@@ -52,6 +62,7 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
      |> assign(:events, [])
      |> assign(:runs, [])
      |> assign(:durable_states, %{})
+     |> assign(:run_order, [])
      |> assign(:active_run_id, nil)
      |> assign(:capabilities, AshPPlan.Workflow.CapabilityCatalog.all())
      |> assign(:providers, AshPPlan.Test.Examples.ProviderIndex.modules())
@@ -68,6 +79,9 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
 
     # Unlinked spawn: the watcher must survive its owner's crash long enough
     # to detach — linking it here would reproduce the leak it exists to fix.
+    parent = self()
+    attach_ref = make_ref()
+
     watcher =
       spawn(fn ->
         ref = Process.monitor(lv_pid)
@@ -80,17 +94,36 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
             lv_pid
           )
 
+        send(parent, {:attached, attach_ref})
+
         receive do
           {:DOWN, ^ref, :process, ^lv_pid, _reason} ->
             :telemetry.detach(handler)
 
-          {:stop, ^ref} ->
+          {:stop, _terminate_ref} ->
             Process.demonitor(ref, [:flush])
             :telemetry.detach(handler)
         end
       end)
 
-    {:ok, watcher}
+    # Attach ack: no caller proceeds until the handler is live, so no early
+    # event can be missed. Bounded; a watcher that died before attaching
+    # surfaces as an error rather than a hang.
+    mon = Process.monitor(watcher)
+
+    receive do
+      {:attached, ^attach_ref} ->
+        Process.demonitor(mon, [:flush])
+        {:ok, watcher}
+
+      {:DOWN, ^mon, :process, ^watcher, reason} ->
+        {:error, {:watcher_died, reason}}
+    after
+      @terminate_timeout_ms ->
+        Process.demonitor(mon, [:flush])
+        Process.exit(watcher, :kill)
+        {:error, :attach_timeout}
+    end
   end
 
   @impl true
@@ -99,8 +132,13 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
       ref = Process.monitor(watcher)
       send(watcher, {:stop, ref})
 
+      # Bounded: a wedged watcher must not deadlock the terminating LiveView.
       receive do
         {:DOWN, ^ref, :process, ^watcher, _} -> :ok
+      after
+        @terminate_timeout_ms ->
+          Process.demonitor(ref, [:flush])
+          :ok
       end
     end
 
@@ -119,27 +157,15 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
 
   @impl true
   def handle_event("start_run", %{"run" => %{"run_id" => run_id}}, socket)
-      when is_binary(run_id) and run_id != "" do
+      when is_binary(run_id) do
     run_id = String.trim(run_id)
-    socket = assign(socket, :active_run_id, run_id)
 
-    # REAL durable run through the durable engine over the dashboard's own ETS
-    # store: parks on the `confirm` gate, emitting step telemetry en route.
-    case @runner.run_durable(%{}, store: socket.assigns.store, run_id: run_id) do
-      {:ok, state} ->
-        {:noreply,
-         socket
-         |> assign(:durable_states, Map.put(socket.assigns.durable_states, run_id, state))
-         |> refresh()}
-
-      {:error, err} ->
-        {:noreply,
-         socket
-         |> put_flash(
-           :error,
-           "Run #{run_id} failed to start: #{err[:reason] || inspect(err)}"
-         )
-         |> refresh()}
+    if run_id != "" and Regex.match?(~r/^[A-Za-z0-9_-]{1,64}$/, run_id) and
+         socket.assigns.store != nil do
+      start_run(socket, run_id)
+    else
+      {:noreply,
+       put_flash(socket, :error, "Run ID must be 1-64 characters of letters, digits, _ or -.")}
     end
   end
 
@@ -152,25 +178,81 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
          |> refresh()}
 
       {:ok, state} ->
-        {:ok, explained} = Runtime.explain(state)
-        waiting = explained.durable.waiting_on
+        signal_confirm(socket, run_id, state)
+    end
+  end
 
-        case waiting do
-          [wait] ->
-            {:ok, _resumed} = @runner.resume(state, signal: {wait, %{approved: true}})
-            {:noreply, refresh(socket)}
+  def handle_event(_event, _params, socket) do
+    {:noreply, put_flash(socket, :error, "Malformed request ignored.")}
+  end
 
-          [] ->
-            {:noreply, put_flash(socket, :error, "Run #{run_id} is not waiting on any gate.")}
+  defp start_run(socket, run_id) do
+    socket = assign(socket, :active_run_id, run_id)
 
-          ambiguous ->
-            {:noreply,
-             put_flash(
-               socket,
-               :error,
-               "Run #{run_id} waits on #{length(ambiguous)} gates; signal them individually."
-             )}
-        end
+    # REAL durable run through the durable engine over the dashboard's own ETS
+    # store: parks on the `confirm` gate, emitting step telemetry en route.
+    case @runner.run_durable(%{}, store: socket.assigns.store, run_id: run_id) do
+      {:ok, state} ->
+        {:noreply,
+         socket
+         |> track_run(run_id, state)
+         |> refresh()}
+
+      {:error, err} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :error,
+           "Run #{run_id} failed to start: #{run_error_reason(err)}"
+         )
+         |> refresh()}
+    end
+  end
+
+  # Oldest-first eviction keeps tracked runs and durable_states at @max_runs.
+  defp track_run(socket, run_id, state) do
+    order = Enum.reject(socket.assigns.run_order, &(&1 == run_id)) ++ [run_id]
+    {evicted, kept} = Enum.split(order, max(length(order) - @max_runs, 0))
+
+    socket
+    |> assign(:run_order, kept)
+    |> assign(
+      :durable_states,
+      socket.assigns.durable_states |> Map.put(run_id, state) |> Map.drop(evicted)
+    )
+  end
+
+  defp signal_confirm(socket, run_id, state) do
+    with {:ok, explained} <- Runtime.explain(state) do
+      waiting = explained.durable.waiting_on
+
+      case waiting do
+        [wait] ->
+          case @runner.resume(state, signal: {wait, %{approved: true}}) do
+            {:ok, _resumed} ->
+              {:noreply, refresh(socket)}
+
+            other ->
+              {:noreply,
+               socket
+               |> put_flash(:error, "Run #{run_id} resume refused: #{inspect(other)}")
+               |> refresh()}
+          end
+
+        [] ->
+          {:noreply, put_flash(socket, :error, "Run #{run_id} is not waiting on any gate.")}
+
+        ambiguous ->
+          {:noreply,
+           put_flash(
+             socket,
+             :error,
+             "Run #{run_id} waits on #{length(ambiguous)} gates; signal them individually."
+           )}
+      end
+    else
+      other ->
+        {:noreply, put_flash(socket, :error, "Run #{run_id} explain refused: #{inspect(other)}")}
     end
   end
 
@@ -183,8 +265,6 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
 
   @impl true
   def handle_info({__MODULE__, :telemetry, event_name, metadata}, socket) do
-    _activity = metadata[:event] && metadata[:event].activity
-
     with [phase | rest] <- Enum.reverse(event_name),
          [prefix | _] <- rest do
       # Explicit run_id attribution: only events carrying their own run_id
@@ -281,7 +361,7 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
             <.badge color={
               cond do
                 run.status == :completed -> "success"
-                run.halted_on -> "warning"
+                run.halted_on != nil -> "warning"
                 true -> "danger"
               end
             } size="xs">
@@ -290,9 +370,9 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
             <span class="text-slate-500">{run.plan}</span>
             <span>waiters: {run.waiter_count}</span>
             <span>tape: {run.tape_length}</span>
-            <span :if={run.halted_on}>halted on: {run.halted_on}</span>
+            <span :if={run.halted_on != nil}>halted on: {run.halted_on}</span>
             <button
-              :if={run.halted_on and run.waiter_count == 1}
+              :if={run.halted_on != nil and run.waiter_count == 1}
               phx-click="signal_confirm"
               phx-value-run_id={run.run_id}
               class="pc-button pc-button--sm"
@@ -373,12 +453,16 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
     """
   end
 
+  defp refresh(%{assigns: %{store: nil}} = socket), do: socket
+
   defp refresh(socket) do
     store = socket.assigns.store
+    tracked = MapSet.new(socket.assigns.run_order)
 
     runs =
       store
       |> Ets.list_runs()
+      |> Enum.filter(&MapSet.member?(tracked, &1.id))
       |> Enum.map(fn run ->
         waiters = store |> Ets.waiters(run.id) |> List.wrap()
         _checkpoints = store |> Ets.checkpoints(run.id) |> List.wrap()
@@ -389,7 +473,7 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
           run_id: run.id,
           status: run.status,
           plan: run.plan_iri,
-          halted_on: waiters != [] && hd(waiters).name,
+          halted_on: halted_on(waiters),
           waiter_count: length(waiters),
           tape_length: length(standing),
           standing: Enum.map(standing, &"#{&1.label}")
@@ -399,6 +483,13 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
 
     assign(socket, :runs, runs)
   end
+
+  defp run_error_reason(%{reason: reason}) when reason != nil, do: inspect(reason)
+  defp run_error_reason(err), do: inspect(err)
+
+  # nil when nothing is parked, else the first waiter's name (never `false`).
+  defp halted_on([]), do: nil
+  defp halted_on([first | _]), do: first.name
 
   defp handler_id(pid), do: "mp_dash_#{inspect(pid)}"
 end

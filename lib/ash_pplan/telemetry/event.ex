@@ -85,7 +85,7 @@ defmodule AshPPlan.Telemetry.Event do
   @typedoc "Broadcast payload envelope."
   @type event :: %{
           required(:topic) => topic(),
-          required(:type) => type(),
+          required(:type) => AshPPlan.Telemetry.Emit.Event.type(),
           required(:run_id) => term() | nil,
           required(:seq) => pos_integer(),
           required(:data) => struct(),
@@ -131,15 +131,15 @@ defmodule AshPPlan.Telemetry.Event do
   Build the broadcast envelope for a typed event struct under `topic`, stamped
   with the topic's monotonic `seq` and the current wall-clock time.
   """
-  @spec to_event(t(), topic(), pos_integer()) :: event()
+  @spec to_event(AshPPlan.Telemetry.Emit.Event.t(), topic(), pos_integer()) :: event()
   def to_event(%struct_module{} = data, topic, seq)
       when is_integer(seq) and seq >= 1 do
     _ = struct_module
 
     %{
       topic: topic,
-      type: type_of(data),
-      run_id: run_id_of(data),
+      type: AshPPlan.Telemetry.Emit.Event.type_of(data),
+      run_id: AshPPlan.Telemetry.Emit.Event.run_id_of(data),
       seq: seq,
       data: data,
       emitted_at: DateTime.utc_now()
