@@ -27,13 +27,13 @@ In your app's `mix.exs`:
 ```elixir
 defp deps do
   [
-    {:ash_pplan, "~> 26.11"}
+    {:ash_pplan, "~> 26.12"}
   ]
 end
 ```
 
-`ash_pplan` v26.11.10 compiles against this Ash ecosystem set (`mix.exs`,
-`deps/0` in this repository): `ash ~> 3.33 and >= 3.33.11`,
+`ash_pplan` v26.12.1 compiles against this Ash ecosystem set (`mix.exs`,
+`deps/0` in this repository): `ash ~> 3.0 and >= 3.38.0`,
 `reactor ~> 1.0`, `spark ~> 2.7`, `ash_state_machine ~> 0.2.13`,
 `ash_oban ~> 0.9`. If your app already uses Ash, keep your existing versions
 and let the resolver reconcile; if you start fresh, the four `{:ash, ...}`,
@@ -66,7 +66,7 @@ persistent lifecycle legality, AshOban/Oban own background delivery.
 
 | Capability | Entry point (verified path) |
 |---|---|
-| Manufactured plan/projection catalogs | `lib/ash_pplan/catalog/plan_catalog.ex`, ``lib/ash_pplan/catalog/projection_catalog.ex`` |
+| Manufactured plan/projection catalogs | `lib/ash_pplan/catalog/plan_catalog.ex`, `lib/ash_pplan/catalog/projection_catalog.ex` |
 | Plan compilation to Reactor | `lib/ash_pplan/compiler.ex` (`AshPPlan.Compiler`) |
 | Execution with receipt | `AshPPlan.execute/5` (`lib/ash_pplan.ex`) |
 | Ash generic-action boundary | `lib/ash_pplan/action/run.ex` (`AshPPlan.Action.Run`) |
@@ -82,7 +82,7 @@ source (`lib/ash_pplan.ex`, `projections/0`, `plans/0`):
 
 ```elixir
 AshPPlan.version()
-#=> "26.11.10"
+#=> "26.12.1"
 
 AshPPlan.plans()
 #=> [%{iri: "https://w3id.org/ash-pplan#SubscriptionRenewal", label: "Subscription renewal",

@@ -1,4 +1,4 @@
-# ash_pplan documentation index (v26.11.10)
+# ash_pplan documentation index (v26.12.1)
 
 The primary entry point for documentation is the Diátaxis map:
 [docs/diataxis/README.md](diataxis/README.md) — tutorials (learn),
@@ -10,7 +10,12 @@ Start there; the quadrants link every documentation page. Pages are also wired i
 
 ---
 
-## Current Release: v26.11.10
+## Current Release: v26.12.1
+
+- **Stateright Differential Retirement**: [docs/jira/v26.12.1/stateright-differential-retired.md](jira/v26.12.1/stateright-differential-retired.md)
+- **Code Alignment Snapshot**: [docs/jira/v26.11.17/code-alignment.md](jira/v26.11.17/code-alignment.md)
+
+### Prior Release Baseline (v26.11.10)
 
 - **Release Epic**: [docs/jira/v26.11.10/EPIC-RELEASE-v26.11.10.md](jira/v26.11.10/EPIC-RELEASE-v26.11.10.md) — milestone scope, closed work items, and acceptance criteria.
 - **Swarm Review Synthesis**: [docs/jira/v26.11.10/SWARM-REVIEW-SYNTHESIS.md](jira/v26.11.10/SWARM-REVIEW-SYNTHESIS.md) — cross-perspective architectural synthesis across 10 expert evaluations (Score: 196.0/200.0, 98% approval).

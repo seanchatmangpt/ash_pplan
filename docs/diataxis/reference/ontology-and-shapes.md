@@ -16,24 +16,24 @@ gaps section below). The executable profile today is `ontology/shapes.ttl` +
 `bin/conform-falsify` (25 counterexamples; 12 shape-level with weakening
 flips).
 
-Observed this session: `priv/ggen/ash-pplan-pack/ontology.ttl` is a symlink
-(`-> ../../../ontology.ttl`, checked with `ls -l`) and
-`priv/ggen/ash-pplan-workflow-pack/ontology.ttl` is the same symlink. The other
-four packs own local ontology files (see "Pack graph map").
+`priv/ggen/ash-pplan-pack/ontology.ttl` and `priv/ggen/ash-pplan-workflow-pack/ontology.ttl`
+are real byte-copies (`GENERATED-PROVENANCE` 4-line header + canonical root
+`ontology.ttl` bytes; symlinks are refused by `ggen_igniter >= 26.10.1` and
+checked by `./bin/conform`).
 
 ## Source files
 
 | file | role |
 |---|---|
-| `ontology.ttl` | Canonical graph. Sole semantic source (1468 lines as of `owl:versionInfo "26.11.10"`, `ontology.ttl:17`; re-verified 2026-11-10). |
+| `ontology.ttl` | Canonical graph. Sole semantic source (2353 lines as of `owl:versionInfo "26.12.1"`, `ontology.ttl:18`; `dcterms:modified "2026-12-02"`). |
 | `ontology/shapes.ttl` | Admitted SHACL conformance profile for `ontology.ttl`. |
 | `ontology/capability_pack.ttl` | SHACL shape mirroring `AshPPlan.CapabilityPack.validate/1`. |
 | `ontology/fond_policy.ttl` | FOND capability/authority individuals (separate namespace; see gaps). |
 | `ontology/fond_tla.ttl` | FOND/TLA differential-court vocabulary (classes, properties, individuals). |
 | `ontology/fond_tla_shapes.ttl` | SHACL shapes for the FOND/TLA court vocabulary. |
 | `ggen.toml` | ggen project config: `source = "ontology.ttl"`, `templates.dir = "priv/ggen/ash-pplan-pack/templates"` (`ggen.toml:4-8`). |
-| `priv/ggen/ash-pplan-pack/` | Main pack: symlinked ontology, 3 SPARQL gates, 2 EEx templates. |
-| `priv/ggen/ash-pplan-workflow-pack/` | Workflow pack: symlinked ontology, 11 SPARQL gates, 8 EEx templates. |
+| `priv/ggen/ash-pplan-pack/` | Main pack: provenance-headed byte-copy of root `ontology.ttl`, 3 SPARQL gates, 3 templates. |
+| `priv/ggen/ash-pplan-workflow-pack/` | Workflow pack: provenance-headed byte-copy of root `ontology.ttl`, 15 SPARQL gates, 11 templates. |
 
 ## Prefixes (`ontology.ttl:1-8`)
 
@@ -334,20 +334,18 @@ output.
 
 | pack | ontology source | gates | templates |
 |---|---|---|---|
-| `ash-pplan-pack` | symlink → root `ontology.ttl` | 3 | 2 |
-| `ash-pplan-workflow-pack` | symlink → root `ontology.ttl` | 11 | 8 |
+| `ash-pplan-pack` | provenance-headed copy of root `ontology.ttl` | 3 | 3 |
+| `ash-pplan-workflow-pack` | provenance-headed copy of root `ontology.ttl` | 15 | 11 |
 | `ash-pplan-durable-chaos-pack` | local file `ontology.ttl` (2496 B) | 2 (`010_invariants`, `020_kill_phases`) | 2 (`.exs.eex`) |
 | `ash-pplan-durable-tla-pack` | local file `ontology.ttl` (12083 B) | 5 (statuses, transitions, actions, guards, properties) | 4 (`.tla`, `.cfg`, `.rs`, `.exs`) |
 | `ash-pplan-standing-pack` | local file `ontology.ttl` (3589 B) | 7 (fields, layers, standings, ceilings, chain, canon, phases) | 2 + `qualification-receipt.schema.json` |
 | `ash-pplan-store-conformance-pack` | local file `ontology.ttl` (12863 B) | 3 (callbacks, laws, covers) | 1 |
 
-The symlink law (`AGENTS.md`, Manufacture): `priv/ggen/ash-pplan-pack/ontology.ttl`
-must remain a symlink to the root ontology; the ontology is never copied into
-the pack. Observed 2026-10-01 the symlink was present for both packs that
-consume the canonical graph; VIOLATED as of 2026-11-07 (both are drifted
-regular copies — see the re-check note at the top of this page). The four
-durable/standing/store packs carry their own sub-ontologies and are outside
-that law's scope as written.
+Per `AGENTS.md` and `./bin/conform`, copy packs (`ash-pplan-pack`,
+`ash-pplan-workflow-pack`, etc.) must equal a 4-line `GENERATED-PROVENANCE`
+header plus the canonical root `ontology.ttl` bytes verbatim (symlinks are
+refused by `ggen_igniter >= 26.10.1`); overlay packs carry their own sub-ontologies
+and are SHA-256 pinned in `./bin/conform`.
 
 ## Gaps and stale references observed
 

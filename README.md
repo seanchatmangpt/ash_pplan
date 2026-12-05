@@ -110,8 +110,9 @@ AshPPlan.Reactor.Durable.Store.Dets.get_run(restarted, "rel-1")  #=> the run is 
 ### Limits
 
 - The ETS store (`Store.Ets`) is single node and non-persistent: a node restart loses every run.
-  `Store.Dets` persists to one local file, still single node. These are the only shipped stores; a
-  clustered backend means implementing the `AshPPlan.Reactor.Durable.Store` behaviour.
+  `Store.Dets` persists to one local file, still single node. `Store.Wal` is a write-ahead-log store
+  (see the durable store row above). ETS, DETS and WAL are the only shipped stores; a clustered
+  backend means implementing the `AshPPlan.Reactor.Durable.Store` behaviour.
 - `Store.Dets` syncs the DETS file on every mutating call (`:dets.sync/1` after each write), so
   durability is synchronous — a stop, crash or `kill` loses nothing a caller was told succeeded, at
   the cost of write throughput.
@@ -138,13 +139,15 @@ AshPPlan.Reactor.Durable.Store.Dets.get_run(restarted, "rel-1")  #=> the run is 
   `docs/how-to/run-a-cscb-benchmark.md` in that repo — a measured status-quo-vs-pack benchmark
   arc with a courted verdict and signed receipt.
 
-## Contract (v26.11.10)
+## Contract (v26.12.1)
 
 1. `ontology.ttl` remains the semantic source of truth.
 2. `priv/ggen/ash-pplan-pack/ontology.ttl` is a regular file (real-file copy, not a symlink — the
-   pack-digest court refuses symlinks escaping the pack root), kept in sync with the canonical
-   repo-root `ontology.ttl`; the copies can drift without a sync check, so ggen_igniter drift onto
-   a second ontology is bounded only by that manual sync, not enforced mechanically today.
+   pack-digest court refuses symlinks escaping the pack root), carries a
+   `GENERATED-PROVENANCE` header and differs from the canonical repo-root `ontology.ttl` by that
+   header only (kept in sync manually); the copies can drift without a sync check, so
+   ggen_igniter drift onto a second ontology is bounded only by that manual sync, not enforced
+   mechanically today.
 3. `ggen_igniter` manufactures the runtime projection catalog and executable P-PLAN plan catalog.
 4. `AshPPlan.Compiler` validates admitted topology before building a Reactor.
 5. Executable behavior is explicitly bound by semantic step IRI to existing `Reactor.Step`
@@ -440,8 +443,9 @@ AshPPlan.Reactor.Durable.Engine.attempt(store, run.id)
 
 Parts:
 
-- `Engine`: `start/2` (idempotent by run id), `attempt/3` (claim with lease, replay, guarded status
-  transitions), `signal/4`, `wake/2`, `cancel/2`, `runnable?/3`, `runnable/2`.
+- `Engine`: `start/3` (idempotent by run id), `attempt/3` (claim with lease, replay, guarded status
+  transitions), `signal/5`, `wake/3`, `cancel/3`, `runnable?/4`, `runnable/3` (trailing `opts`
+  optional on each).
 - `Run`: rebuilds the Reactor from the record's model and bindings, wraps every step in
   `Checkpointed`, and runs it.
 - `Unwind`: newest-first undo of checkpointed steps on cancel or failure.
@@ -574,8 +578,8 @@ outputs, is `test/support/marketplace_sim/lifecycle_plan.ttl`. See
   (covered by the marketplace_sim courts above).
 - COP playground (Tactical Common Operating Picture): live run/step view over
   the durable ledger — launch: `bin/playground` (default port 4200); sources in
-  `lib/ash_pplan/playground/` (engine bridge, scenario runner, telemetry
-  broadcaster) and `test/support/playground/` (Phoenix endpoint/LiveView).
+  `test/support/playground/` (engine bridge, scenario runner, telemetry
+  broadcaster, Phoenix endpoint/LiveView).
   Status: in development — not yet part of the stable public surface.
 - Protocol court: TLA+ / Stateright / Elixir transition surfaces all rendered
   from one protocol-court pack ontology — manufacture:

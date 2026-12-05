@@ -1,8 +1,8 @@
 # ECO-PROVIDER-QUALIFICATION — Root-Cause Report (ZD11 cross-product court, 837 pairs)
 
 **Lane**: read-only diagnosis. **Date**: 2026-10-04.
-**Scope**: `CapabilityCatalog.all/0` (31 capabilities) × `AshPPlan.Test.Examples.ProviderIndex.modules/0`
-(11 shipped + 16 example providers = 27) = 837 pairs; 4 succeeded, 833 typed-refused, 0 crashes.
+**Scope**: `CapabilityCatalog.all/0` (31 capabilities at snapshot; 32 in v26.12.1) × `AshPPlan.Test.Examples.ProviderIndex.modules/0`
+(11 shipped + 16 example providers = 27 at snapshot) = 837 pairs; 4 succeeded, 833 typed-refused, 0 crashes.
 Court: `test/workflow/cross_product_e2e_court_test.exs`.
 
 ---

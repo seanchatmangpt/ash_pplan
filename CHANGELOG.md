@@ -1,5 +1,34 @@
 # Changelog
 
+## 26.12.1 (2026-12-02)
+
+### Highlights & Release Qualifications
+
+- **POWL 2.0 Spark extension (`AshPPlan.POWL.Extension`)**: separable Workflow-Net validation and
+  reversible Saga enforcement for Reactor and AshPPlan workflows.
+  - `AshPPlan.POWL.Verifiers.VerifySeparability` and
+    `AshPPlan.POWL.Verifiers.VerifySagaCompleteness` compile-time verifiers.
+  - `AshPPlan.POWL.Transformers.GenerateModel` persists `%AshPPlan.POWL.Dsl.Model{}` as `:powl_model`.
+  - `AshPPlan.POWL.Info` introspection (`model/1`, `powl_kind/1`, `powl_reversible?/1`, `violations/1`).
+- **`AshPPlan.Steps.ReversibleHandler`**: Reactor step pairing a forward handler with an optional
+  inverse (`compensate/4` with `:retry_predicate`/`:max_retries`; `undo/4` fails closed with
+  `:missing_undo_handler` when no `:inverse` is set).
+- **Compiler inverse wiring**: a step `:inverse` compiles to `ReversibleHandler`, with an `async?`
+  option (default `false`) and a `:missing_inverse_handler` compile error.
+- **`AshPPlan.POWL.Dsl.Check`**: pure `separability/3` and `saga/2` check functions.
+- Known: Reactor 1.0.8 undoes oldest-first on failure.
+
+## 26.11.16 (2026-11-17)
+
+### Highlights & Release Qualifications
+
+- **Canonical WorkOrder & Multimodal Intake Ontology (`v26.11.16`)**:
+  - Updated `ontology.ttl` (`owl:versionInfo "26.11.16"`) and SHACL shapes (`ontology/shapes.ttl`) with `WorkOrderLifecycle`, `MultimodalIntake`, `ExceptionResolution`, `ThreeMonkeys`, and `p-plan:Variable` input contracts (`nte_cents`, `quote_minutes`, `trade`, `client_id`, `provider_id`, `site_id`, `tenant_id`, `provenance`).
+  - Added `AshPPlan.Catalog.InputAdmission` runtime court and `AshPPlan.Providers.GcpPubSub` provider projection.
+- **Security & Court Hardening**:
+  - Fixed `AshPPlan.CapabilityPack.load/1` to use `String.to_existing_atom/1` instead of `String.to_atom/1`, refusing unknown string values with `{:error, {:unknown_string_value, s}}` without minting atoms.
+  - Aligned `bin/gate --fast` exclusion list, `ReleaseContractTest` path dependency assertions (`vendor/reactor_process`, `../pm4exunit`), and hardened FOND/Oban/ExecutionReceipt/Capability test contracts.
+
 ## 26.11.10 (2026-11-10)
 
 ### Highlights & Release Qualifications

@@ -1,6 +1,6 @@
 # Public API
 
-ash_pplan v26.11.10 — "P-PLAN/PROV-O control plane over Ash, AshStateMachine, Reactor and AshOban"
+ash_pplan v26.12.1 — "P-PLAN/PROV-O control plane over Ash, AshStateMachine, Reactor and AshOban"
 (`mix.exs`).
 
 Orientation: `AshPPlan` (`lib/ash_pplan.ex`) is the facade most consumers need. The
@@ -31,7 +31,7 @@ Catalog and ontology access:
 | `plans/0` | list | Every manufactured P-PLAN plan (`AshPPlan.Catalog.Plan.all/0`). |
 | `plan/1` | value or nil | Lookup by plan IRI. |
 
-FOUND policy helpers (all validate or construct only — never execute):
+FOND policy helpers (all validate or construct only — never execute):
 
 | Function | Delegates to | Notes |
 |---|---|---|
