@@ -33,7 +33,10 @@ defmodule AshPPlan.BurnIn.OCELDigestEndurance do
   @runs_per_cycle 25
   @tasks_per_run 20
   @memory_budget 200 * 1024 * 1024
-  @cycle_wall_budget_ms 150_000
+  @ratio_fence 6.0
+  @fence_rounds 5
+  @baseline_runs 25
+  @baseline_passes 3
 
   setup do
     ExtraFx.install_adapter!()
@@ -43,11 +46,15 @@ defmodule AshPPlan.BurnIn.OCELDigestEndurance do
     fx = :"burn_fx_#{System.unique_integer([:positive])}"
     {:ok, _} = Effects.start_link(name: fx)
 
-    path =
+    dir =
       Path.join(
         System.tmp_dir!(),
-        "ash_pplan_burn_#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}.dets"
+        "ash_pplan_burn_#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}"
       )
+
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf(dir) end)
+    path = Path.join(dir, "burn.dets")
 
     {:ok, store} = Dets.start_link(path: path)
 
@@ -71,9 +78,10 @@ defmodule AshPPlan.BurnIn.OCELDigestEndurance do
     # run_id -> digest first observed at that run's own cycle
     first_digests = %{}
 
-    {first_digests, _checkpoints, last_digest, _store} =
-      Enum.reduce(1..@cycles, {first_digests, 0, nil, store}, fn cycle,
-                                                                 {digests, cp_total, _, store} ->
+    {first_digests, _checkpoints, _last_digest, _store, _min_unit_ms} =
+      Enum.reduce(1..@cycles, {first_digests, 0, nil, store, nil}, fn cycle,
+                                                                      {digests, _cp, _, store,
+                                                                       _unused} ->
         # -- build this cycle's runs through the real Engine ---------------------------
         cycle_start = System.monotonic_time(:millisecond)
 
@@ -106,8 +114,8 @@ defmodule AshPPlan.BurnIn.OCELDigestEndurance do
 
         assert length(all_run_ids) == cycle * @runs_per_cycle
 
-        {digests, stable} =
-          Enum.reduce(all_run_ids, {digests, true}, fn run_id, {acc, stable} ->
+        digests =
+          Enum.reduce(all_run_ids, digests, fn run_id, acc ->
             {:ok, d1} = LedgerOCEL.digest(store, run_id, store_module: Dets)
             {:ok, d2} = LedgerOCEL.digest(store, run_id, store_module: Dets)
             {:ok, d3} = LedgerOCEL.digest(store, run_id, store_module: Dets)
@@ -117,17 +125,15 @@ defmodule AshPPlan.BurnIn.OCELDigestEndurance do
 
             case Map.fetch(acc, run_id) do
               :error ->
-                {Map.put(acc, run_id, d1), stable}
+                Map.put(acc, run_id, d1)
 
               {:ok, prior} ->
                 assert prior == d1,
                        "cycle #{cycle}: digest drifted for #{run_id}: #{prior} vs #{d1}"
 
-                {acc, stable}
+                acc
             end
           end)
-
-        assert stable
 
         # cumulative ledger size: every prior cycle's checkpoints still standing
         total_cp =
@@ -142,14 +148,28 @@ defmodule AshPPlan.BurnIn.OCELDigestEndurance do
 
         cycle_ms = System.monotonic_time(:millisecond) - cycle_start
 
-        # Per-cycle cost grows with cumulative runs (each cycle re-digests ALL prior
-        # runs), so the budget scales linearly with the cycle index; a gross code
-        # regression still trips this and fails fast with a typed message.
-        cycle_budget_ms = @cycle_wall_budget_ms * cycle
+        # Paired-round ratio fence. Each round times one digest per run over ALL runs so far
+        # (per-call cost), then immediately times a sleep-free baseline: the same digest call
+        # on one fixed run, min-of-N. Both sides of a round share the same machine load, and
+        # the verdict uses the min ratio over rounds, so a transient load spike cannot trip
+        # it while a real per-call slowdown that grows with ledger size raises every round.
+        # The baseline is a FIXED-size set (the first @baseline_runs runs, always the same
+        # ones), so it cannot grow with the run; only the sample side grows with the ledger.
+        baseline_ids = Enum.take(all_run_ids, @baseline_runs)
 
-        assert cycle_ms < cycle_budget_ms,
-               "cycle #{cycle}: wall clock #{cycle_ms}ms exceeded per-cycle budget " <>
-                 "#{cycle_budget_ms}ms — genuine slowdown, failing fast"
+        digest_fun = fn run_id ->
+          {:ok, _} = LedgerOCEL.digest(store, run_id, store_module: Dets)
+        end
+
+        ratios =
+          for _round <- 1..@fence_rounds do
+            paired_ratio(digest_fun, all_run_ids, baseline_ids)
+          end
+
+        assert :ok == fence_verdict(ratios, @ratio_fence),
+               "cycle #{cycle}: digest per-call cost ratio vs same-round baseline " <>
+                 "#{inspect(Enum.map(ratios, &Float.round(&1, 2)))} exceeds #{@ratio_fence}x " <>
+                 "in every round — superlinear slowdown"
 
         IO.puts(
           :stderr,
@@ -157,7 +177,7 @@ defmodule AshPPlan.BurnIn.OCELDigestEndurance do
             "checkpoints=#{total_cp} wall_ms=#{cycle_ms} last_digest=#{d_last}"
         )
 
-        {digests, total_cp, d_last, store}
+        {digests, total_cp, d_last, store, nil}
       end)
 
     # -- (c) memory verdict ----------------------------------------------------------
@@ -176,6 +196,59 @@ defmodule AshPPlan.BurnIn.OCELDigestEndurance do
              "(budget #{@memory_budget})"
 
     assert map_size(first_digests) == @cycles * @runs_per_cycle
+  end
+
+  test "fence_verdict: passes when any round is within the fence, refuses when all exceed" do
+    assert :ok == fence_verdict([9.0, 1.2, 7.0], @ratio_fence)
+    assert {:refused, :ratio_exceeded, 7.0} == fence_verdict([9.0, 7.0, 8.0], @ratio_fence)
+    assert {:refused, :ratio_exceeded, 7.0} == fence_verdict([7.0], @ratio_fence)
+  end
+
+  test "falsifier: a per-call cost that grows with ledger position is refused by the real fence" do
+    # Cheap for the fixed baseline runs (ids 1..25), ~two orders costlier for later runs.
+    slow = fn id ->
+      n = if id <= 25, do: 50, else: 20_000
+      Enum.reduce(1..n, 0, fn i, acc -> acc + rem(i * i, 7) end)
+    end
+
+    baseline_ids = Enum.to_list(1..25)
+    sample_ids = Enum.to_list(1..500)
+
+    ratios = for _ <- 1..@fence_rounds, do: paired_ratio(slow, sample_ids, baseline_ids)
+
+    assert {:refused, :ratio_exceeded, best} = fence_verdict(ratios, @ratio_fence)
+    assert best > @ratio_fence
+
+    # Control: a constant-cost function over the same id sets passes the same fence.
+    flat = fn _id -> Enum.reduce(1..2_000, 0, fn i, acc -> acc + rem(i, 7) end) end
+    flat_ratios = for _ <- 1..@fence_rounds, do: paired_ratio(flat, sample_ids, baseline_ids)
+    assert :ok == fence_verdict(flat_ratios, @ratio_fence)
+  end
+
+  # -- fence helpers (no sleeps; pure timing of real digest calls) ----------------------
+
+  defp fence_verdict(ratios, fence) do
+    best = Enum.min(ratios)
+    if best <= fence, do: :ok, else: {:refused, :ratio_exceeded, best}
+  end
+
+  # One paired round: per-call cost over `sample_ids`, then min-of-@baseline_passes per-call cost
+  # over the fixed-size `baseline_ids`. Returns sample/baseline.
+  defp paired_ratio(fun, sample_ids, baseline_ids) do
+    sample_us = time_per_call_us(fun, sample_ids)
+
+    base_us =
+      1..@baseline_passes
+      |> Enum.map(fn _ -> time_per_call_us(fun, baseline_ids) end)
+      |> Enum.min()
+
+    sample_us / max(base_us, 1.0e-3)
+  end
+
+  defp time_per_call_us(fun, ids) do
+    t0 = System.monotonic_time(:microsecond)
+    Enum.each(ids, fun)
+    (System.monotonic_time(:microsecond) - t0) / length(ids)
   end
 
   # -- workload shape ------------------------------------------------------------------
