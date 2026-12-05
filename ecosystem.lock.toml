@@ -1,5 +1,5 @@
 version = 1
-release = "v26.11.10"
+release = "v26.12.1"
 
 [ggen_ecosystem]
 repository = "https://github.com/seanchatmangpt/ggen-ecosystem"
@@ -30,13 +30,13 @@ pyshacl = "0.40.1"
 role = "executable SHACL admission of the canonical ontology"
 
 [ash]
-version_observed = "3.33.11"
-version_floor = "3.33.11"
-floor_reason = "EEF-CVE-2026-93477, EEF-CVE-2026-86338"
+version_observed = "3.39.1"
+version_floor = "3.38.0"
+floor_reason = "mix.exs requires ash >= 3.38.0; floor raised from 3.33.11 (EEF-CVE-2026-93477, EEF-CVE-2026-86338 remain excluded)"
 role = "domain state, actions, policies, actors and tenancy"
 
 [reactor]
-version_observed = "1.0.7"
+version_observed = "1.0.8"
 role = "dependency-driven execution, retry, compensation and undo"
 
 [ash_state_machine]
@@ -47,6 +47,11 @@ role = "persistent resource lifecycle legality, atomic transitions, policy prefl
 version_observed = "0.9.0"
 role = "durable background delivery, triggers, scheduled actions, actor/tenant propagation and job controls"
 
+[db_connection]
+version_observed = "2.10.3"
+version_floor = "2.10.3"
+role = "declared directly in mix.exs as >= 2.10.3"
+
 [durable_engine]
 role = "native durable ledger engine (lib/ash_pplan/reactor/durable/**), design re-implemented from mbuhot/magma (MIT)"
 reference_store = "AshPPlan.Reactor.Durable.Store.Ets (single-node, non-persistent)"
@@ -56,13 +61,19 @@ stale_reason = "CI not run on this change set; dependency digests not re-observe
 
 [dev_test_dependencies]
 bb_reactor = "0.2.4"
-bandit = "1.12.5"
-plug = "1.20.3"
+bandit = "1.15.0"
+plug = "1.20.4"
 stream_data = "1.4.0"
 stream_data_via = "ash (transitive, not declared in mix.exs)"
-ex4pm = "26.10.1"
+ex4pm = "26.11.10"
+ex4pm_transport = "path ../ex4pm, dev/test only, override: true (Ex4pm.OCEL.Writer not yet in Hex ex4pm); stale Hex entry dropped from mix.lock"
+pm4exunit_transport = "path ../pm4exunit, test only; CI checks out seanchatmangpt/pm4exunit at pm4exunit_ref"
+pm4exunit_version = "26.11.12"
+pm4exunit_ref = "71c4ed8bf799832876113c30de7e0ebc6f663e5f"
 ash_ex4pm_floor = "26.10.0"
-ash_ex4pm_transport = "hex, floor >= 26.10.0"
+ash_ex4pm_version = "26.11.10"
+ash_ex4pm_transport = "path ../ash_ex4pm, dev/test only (Hex latest 26.10.17 predates 26.11.10); CI checks out seanchatmangpt/ash_ex4pm at ash_ex4pm_ref"
+ash_ex4pm_ref = "f5484db39dfcc356b0a760f16ac43e9636d7220d"
 reactor_process = "vendor/reactor_process (in-repo path dep, dev/test only)"
 opentelemetry_api = "1.5.0"
 opentelemetry_api_scope = "optional, runtime-optional"

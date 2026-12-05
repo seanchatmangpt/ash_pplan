@@ -266,36 +266,60 @@ defmodule AshPPlan.ReleaseContractTest do
       lock = @root |> Path.join("mix.lock") |> File.read!()
       mix = @root |> Path.join("mix.exs") |> File.read!()
 
-      for dependency <- ~w(bb_reactor bandit plug stream_data ex4pm opentelemetry_api) do
+      for dependency <- ~w(bb_reactor bandit plug stream_data opentelemetry_api) do
         [_, observed] = Regex.run(~r/^#{dependency} = "([^"]+)"/m, ecosystem)
 
         assert lock =~ ~s("#{dependency}": {:hex, :#{dependency}, "#{observed}"),
                "ecosystem.lock.toml records #{dependency} #{observed}, mix.lock resolves something else"
       end
 
-      # Since the hex-pin switch (26.10.2), ash_ex4pm is consumed from Hex
-      # with a version floor; no git ref, no override.
+      [_, ex4pm_version] = Regex.run(~r/^ex4pm = "([0-9.]+)"/m, ecosystem)
+      ex4pm_dep = Enum.find(Mix.Project.config()[:deps], &(elem(&1, 0) == :ex4pm))
+      assert ex4pm_dep, "mix.exs does not declare ex4pm"
+
+      assert :ok == ash_ex4pm_floor_verdict(ex4pm_dep, ex4pm_version, @root),
+             "mix.exs ex4pm declaration does not admit the lock version #{ex4pm_version}"
+
+      # ash_ex4pm and ex4pm are sibling path deps unlocked from mix.lock in 4d82c5a
+      # (SWAP_TO_HEX_ON_RELEASE). Either transport must admit the floor the
+      # producer lock records; the comparison is against the real declaration.
       [_, ash_ex4pm_floor] =
         Regex.run(~r/^ash_ex4pm_floor = "([0-9.]+)"/m, ecosystem)
 
-      assert mix =~ ~s({:ash_ex4pm, ">= #{ash_ex4pm_floor}"),
-             "mix.exs consumes a different ash_ex4pm floor than ecosystem.lock.toml records"
+      ash_ex4pm_dep = Enum.find(Mix.Project.config()[:deps], &(elem(&1, 0) == :ash_ex4pm))
 
-      assert lock =~ ~s("ash_ex4pm": {:hex, :ash_ex4pm,)
+      assert ash_ex4pm_dep, "mix.exs does not declare ash_ex4pm"
 
-      # gettext and websock_adapter carry the only permitted overrides: both are
-      # required by the vendored petal_framework and are pinned to the lock's
-      # existing versions (see the mix.exs dep comments). Any override beyond
+      assert :ok == ash_ex4pm_floor_verdict(ash_ex4pm_dep, ash_ex4pm_floor, @root),
+             "mix.exs ash_ex4pm declaration does not admit the lock floor #{ash_ex4pm_floor}"
+
+      refute lock =~ ~s("ex4pm": {:hex,)
+      refute lock =~ ~s("ash_ex4pm": {:hex,)
+
+      # gettext and websock_adapter carry two of the three permitted overrides:
+      # both are required by the vendored petal_framework and are pinned to the
+      # lock's existing versions (see the mix.exs dep comments). The third is
+      # ex4pm, a dev/test path dep (../ex4pm) kept until Ex4pm.OCEL.Writer ships
+      # in Hex ex4pm (SWAP_TO_HEX_ON_RELEASE in mix.exs). Any override beyond
       # these two is a contract violation.
+      # A census must count code, not prose: strip Elixir comments (`#` to
+      # end of line, outside string and sigil literals) before counting, so
+      # the mix.exs comment announcing the future override drop is not
+      # counted as a fourth override.
       override_lines =
-        mix |> String.split("\n") |> Enum.filter(&String.contains?(&1, "override: true"))
+        mix
+        |> String.split("\n")
+        |> Enum.map(&strip_elixir_comment/1)
+        |> Enum.filter(&String.contains?(&1, "override: true"))
 
-      assert length(override_lines) == 2,
-             "mix.exs declares #{length(override_lines)} overrides; exactly the two documented petal_framework overrides are permitted"
+      assert length(override_lines) == 3,
+             "mix.exs declares #{length(override_lines)} overrides; exactly the two documented petal_framework overrides plus the ex4pm path override are permitted"
 
       for line <- override_lines do
         assert line =~ ~r/\{:gettext, "\~> 1\.0", override: true/ or
-                 line =~ ~r/\{:websock_adapter, "\~> 0\.6", override: true/,
+                 line =~ ~r/\{:websock_adapter, "\~> 0\.6", override: true/ or
+                 line =~
+                   ~r/\{:ex4pm, path: "\.\.\/ex4pm", only: \[:dev, :test\], override: true\}/,
                "unexpected override in mix.exs: #{line}"
       end
 
@@ -307,13 +331,50 @@ defmodule AshPPlan.ReleaseContractTest do
       refute mix =~ "petal_framework, path:"
       refute mix =~ ~s(path: "test/petal_framework")
 
-      # Path dependencies are dev/test only: the vendored reactor_process is
-      # the sole remaining path dep.
+      # Path dependencies are dev/test only: vendored reactor_process and the
+      # test-only pm4exunit conformance suite are the permitted path deps.
       assert mix =~ ~s({:reactor_process, path: "vendor/reactor_process", only: [:dev, :test]})
-      assert mix |> String.split("path:") |> length() == 2
+      assert mix =~ ~s({:pm4exunit, path: "../pm4exunit", only: :test})
+      assert mix =~ ~s({:ex4pm, path: "../ex4pm", only: [:dev, :test], override: true})
+
+      path_deps =
+        for dep <- Mix.Project.config()[:deps],
+            is_list(List.last(Tuple.to_list(dep))),
+            Keyword.has_key?(List.last(Tuple.to_list(dep)), :path),
+            do: elem(dep, 0)
+
+      assert Enum.sort(path_deps) == [:ash_ex4pm, :ex4pm, :pm4exunit, :reactor_process],
+             "path dependencies drifted from the permitted dev/test set: #{inspect(path_deps)}"
 
       # stream_data arrives through ash, so mix.exs must not declare it.
       refute mix =~ ":stream_data"
+    end
+
+    test "the ash_ex4pm floor verdict refuses declarations that do not admit the floor" do
+      tmp = Path.join(System.tmp_dir!(), "ash_ex4pm_floor_#{System.unique_integer([:positive])}")
+      File.mkdir_p!(tmp)
+      on_exit(fn -> File.rm_rf!(tmp) end)
+      File.write!(Path.join(tmp, "mix.exs"), ~s(  @version "26.10.17"\n))
+
+      assert :ok == ash_ex4pm_floor_verdict({:ash_ex4pm, ">= 26.11.10"}, "26.11.10", tmp)
+
+      assert :ok ==
+               ash_ex4pm_floor_verdict({:ash_ex4pm, ">= 26.11.10", only: :test}, "26.11.10", tmp)
+
+      assert {:refused, :hex_requirement_excludes_floor} ==
+               ash_ex4pm_floor_verdict({:ash_ex4pm, "~> 26.10.0"}, "26.11.10", tmp)
+
+      assert {:refused, :path_version_below_floor} ==
+               ash_ex4pm_floor_verdict({:ash_ex4pm, path: tmp}, "26.11.10", tmp)
+
+      assert :ok == ash_ex4pm_floor_verdict({:ash_ex4pm, path: tmp}, "26.10.17", tmp)
+
+      assert {:refused, :path_mix_exs_missing} ==
+               ash_ex4pm_floor_verdict(
+                 {:ash_ex4pm, path: Path.join(tmp, "absent")},
+                 "26.10.17",
+                 tmp
+               )
     end
 
     test "lock standing is truthfully stated with a stale_reason for every unobserved claim" do
@@ -343,7 +404,11 @@ defmodule AshPPlan.ReleaseContractTest do
 
       requirement = Version.parse_requirement!(requirement)
       [major, minor, patch] = floor |> String.split(".") |> Enum.map(&String.to_integer/1)
-      below_floor = Version.parse!("#{major}.#{minor}.#{patch - 1}")
+      # Predecessor of the floor; a zero patch borrows from the minor (3.38.0 -> 3.37.999).
+      below_floor =
+        if patch > 0,
+          do: Version.parse!("#{major}.#{minor}.#{patch - 1}"),
+          else: Version.parse!("#{major}.#{minor - 1}.999")
 
       assert Version.match?(Version.parse!(floor), requirement)
 
@@ -467,6 +532,104 @@ defmodule AshPPlan.ReleaseContractTest do
       end
     end
   end
+
+  # Compares a mix.exs dep declaration against the lock floor. A hex
+  # requirement must admit the floor; a path dep must carry a version >= floor
+  # in its own mix.exs (@version or version: literal).
+  defp ash_ex4pm_floor_verdict(dep, floor, root) do
+    opts = if is_list(List.last(Tuple.to_list(dep))), do: List.last(Tuple.to_list(dep)), else: []
+
+    case {Keyword.get(opts, :path), dep} do
+      {nil, {_name, requirement}} when is_binary(requirement) ->
+        hex_verdict(requirement, floor)
+
+      {nil, {_name, requirement, _opts}} when is_binary(requirement) ->
+        hex_verdict(requirement, floor)
+
+      {path, _} when is_binary(path) ->
+        mix_exs = path |> Path.expand(root) |> Path.join("mix.exs")
+
+        with {:ok, source} <- File.read(mix_exs),
+             [_, found] <- Regex.run(~r/version:? "([0-9.]+)"/, source) do
+          if Version.compare(found, floor) == :lt,
+            do: {:refused, :path_version_below_floor},
+            else: :ok
+        else
+          {:error, _} -> {:refused, :path_mix_exs_missing}
+          _ -> {:refused, :path_version_unreadable}
+        end
+
+      _ ->
+        {:refused, :undeclared_transport}
+    end
+  end
+
+  defp hex_verdict(requirement, floor) do
+    if Version.match?(floor, requirement),
+      do: :ok,
+      else: {:refused, :hex_requirement_excludes_floor}
+  end
+
+  # A census over source must count code, not prose. Strips an Elixir
+  # `#`-comment (to end of line) from one line while honouring double-quoted
+  # strings (with backslash escapes) and the sigil forms mix.exs uses
+  # (~r{...}, ~r'...', ~w(...)), so a `#` inside a literal is not read as a
+  # comment marker. Written for the mix.exs override census; not a general
+  # Elixir lexer (no heredocs, no char literals like ?#).
+  defp strip_elixir_comment(line) do
+    line
+    |> String.graphemes()
+    |> strip_comment_graphemes([], :code)
+    |> IO.iodata_to_binary()
+  end
+
+  defp strip_comment_graphemes([], acc, _state), do: acc
+
+  defp strip_comment_graphemes(["#" | _rest], acc, :code), do: acc
+
+  defp strip_comment_graphemes(["~", letter, delim | rest], acc, :code)
+       when letter in ?a..?z or letter in ?A..?Z do
+    close =
+      case delim do
+        "{" -> "}"
+        "[" -> "]"
+        "(" -> ")"
+        "<" -> ">"
+        other -> other
+      end
+
+    strip_comment_graphemes(rest, [acc, "~", letter, delim], {:sigil, delim, close, 0})
+  end
+
+  defp strip_comment_graphemes(["\"" | rest], acc, :code),
+    do: strip_comment_graphemes(rest, [acc, "\""], {:string})
+
+  defp strip_comment_graphemes([ch | rest], acc, :code),
+    do: strip_comment_graphemes(rest, [acc, ch], :code)
+
+  defp strip_comment_graphemes(["\\", next | rest], acc, {:string}),
+    do: strip_comment_graphemes(rest, [acc, "\\", next], {:string})
+
+  defp strip_comment_graphemes(["\"" | rest], acc, {:string}),
+    do: strip_comment_graphemes(rest, [acc, "\""], :code)
+
+  defp strip_comment_graphemes([ch | rest], acc, {:string}),
+    do: strip_comment_graphemes(rest, [acc, ch], {:string})
+
+  defp strip_comment_graphemes([ch | rest], acc, {:sigil, open, close, depth})
+       when ch == open and open != close,
+       do: strip_comment_graphemes(rest, [acc, ch], {:sigil, open, close, depth + 1})
+
+  defp strip_comment_graphemes([ch | rest], acc, {:sigil, _open, close, depth})
+       when ch == close and depth == 0,
+       do: strip_comment_graphemes(rest, [acc, ch], :code)
+
+  defp strip_comment_graphemes([ch | rest], acc, {:sigil, open, close, depth})
+       when ch == close,
+       do: strip_comment_graphemes(rest, [acc, ch], {:sigil, open, close, depth - 1})
+
+  defp strip_comment_graphemes([ch | rest], acc, {:sigil, open, close, depth}),
+    do: strip_comment_graphemes(rest, [acc, ch], {:sigil, open, close, depth})
 
   defmodule PassThrough do
     use Reactor.Step

@@ -8,6 +8,7 @@ defmodule AshPPlan.DescriptorFixtures.Domain do
     resource AshPPlan.DescriptorFixtures.MinimalLifecycle
     resource AshPPlan.DescriptorFixtures.ConfiguredLifecycle
     resource AshPPlan.DescriptorFixtures.PolicyGuardedLifecycle
+    resource AshPPlan.DescriptorFixtures.PolicyBypassGroupLifecycle
   end
 end
 

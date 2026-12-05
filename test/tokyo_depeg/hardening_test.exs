@@ -299,7 +299,7 @@ defmodule AshPPlan.TokyoDepeg.HardeningTest do
 
         results =
           1..n
-          |> Enum.map(fn i ->
+          |> Enum.map(fn _i ->
             Task.async(fn ->
               if :ets.insert_new(table, {id, self()}) do
                 {:ok, :executor}

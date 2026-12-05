@@ -1,7 +1,7 @@
 defmodule AshPPlan.MixProject do
   use Mix.Project
 
-  @version "26.11.10"
+  @version "26.12.1"
   @source_url "https://github.com/seanchatmangpt/ash_pplan"
 
   def project do
@@ -37,14 +37,48 @@ defmodule AshPPlan.MixProject do
     [preferred_envs: [check: :test]]
   end
 
-  defp elixirc_paths(:test), do: lib_paths() ++ ["test/support"]
-  defp elixirc_paths(_), do: lib_paths()
+  defp fmam_popcorn?, do: System.get_env("FMAM_POPCORN") == "1"
+
+  defp elixirc_paths(env) do
+    cond do
+      fmam_popcorn?() ->
+        (["lib/ash_pplan.ex"] ++ Path.wildcard("lib/ash_pplan/**/*.ex"))
+        |> Enum.reject(&popcorn_excluded?/1)
+
+      env == :test ->
+        lib_paths() ++ ["test/support"]
+
+      env == :prod ->
+        ["lib/ash_pplan", "lib/ash_pplan.ex"]
+
+      true ->
+        lib_paths()
+    end
+  end
+
+  defp popcorn_excluded?(path) do
+    String.starts_with?(path, "lib/ash_pplan/chicago/") or
+      path in [
+        "lib/ash_pplan/oban.ex",
+        "lib/ash_pplan/reactor/adapters/reactor_req.ex",
+        "lib/ash_pplan/reactor/adapters/reactor_file.ex",
+        "lib/ash_pplan/reactor/durable/store/wal.ex",
+        "lib/ash_pplan/reactor/durable/store/dets.ex",
+        "lib/ash_pplan/process_evidence/ash_ex4pm.ex",
+        "lib/ash_pplan/process_evidence/ex4pm.ex",
+        "lib/ash_pplan/cgap_bridge.ex",
+        "lib/ash_pplan/release_receipt.ex"
+      ]
+  end
 
   # `lib/mix` (ash_pplan.gen.workflow) does `use Igniter.Mix.Task`; igniter is dev/test-only,
-  # so a path consumer (fnox platform, v26.11.16 OI-01) compiling this repo as a dependency has
-  # no Igniter and must not compile the task. Same subtraction the hex package applies.
+  # so a path consumer (fnox platform, v26.11.16 OI-01) or `:prod` package build has no
+  # Igniter and must not compile `lib/mix`. In `:dev`/`:test`, check `deps/igniter` on disk
+  # as well as `Code.ensure_loaded?/1` because `mix.exs` evaluates before `deps.loadpaths`.
   defp lib_paths do
-    if Code.ensure_loaded?(Igniter.Mix.Task),
+    deps_dir = System.get_env("MIX_DEPS_PATH") || Path.join(__DIR__, "deps")
+
+    if Code.ensure_loaded?(Igniter.Mix.Task) or File.dir?(Path.join(deps_dir, "igniter")),
       do: ["lib"],
       else: ["lib/ash_pplan", "lib/ash_pplan.ex"]
   end
@@ -87,8 +121,24 @@ defmodule AshPPlan.MixProject do
   end
 
   defp deps do
+    if fmam_popcorn?() do
+      [
+        {:ash, "~> 3.0 and >= 3.38.0"},
+        {:db_connection, "~> 2.0 and >= 2.10.3"},
+        {:reactor, "~> 1.0"},
+        {:ash_state_machine, "~> 0.2.13"},
+        {:spark, "~> 2.7"},
+        {:jason, "~> 1.4"}
+      ]
+    else
+      full_deps()
+    end
+  end
+
+  defp full_deps do
     [
-      {:ash, "~> 3.33 and >= 3.33.11"},
+      {:ash, "~> 3.0 and >= 3.38.0"},
+      {:db_connection, "~> 2.0 and >= 2.10.3"},
       {:reactor, "~> 1.0"},
       {:reactor_req, "~> 0.1"},
       {:reactor_file, "~> 0.18"},
@@ -103,14 +153,21 @@ defmodule AshPPlan.MixProject do
       # AshPPlan.Compiler applies Reactor's own behaviour check when admitting a
       # step implementation, so spark is a direct call, not a transitive.
       {:spark, "~> 2.7"},
-      # ex4pm and ash_ex4pm both from Hex since ash_ex4pm 26.10.0; the
-      # former override is gone because ash_ex4pm ~> 26.10 declares a
-      # compatible ex4pm requirement.
-      {:ex4pm, "~> 26.10", only: [:dev, :test]},
-      {:ash_ex4pm, ">= 26.10.0", only: [:dev, :test]},
-      # Ash policies need a SAT solver; only the test suite authorizes policies.
-      {:simple_sat, "~> 0.1", only: :test},
+      # ash_ex4pm from Hex; ex4pm from the sibling path (../ex4pm) with an
+      # override so it wins over the Hex ex4pm that ash_ex4pm requires.
+      # SWAP_TO_HEX_ON_RELEASE: Ex4pm.OCEL.Writer not in Hex ex4pm; path until release;
+      # drop override: true with the path
+      {:ex4pm, path: "../ex4pm", only: [:dev, :test], override: true},
+      # SWAP_TO_HEX_ON_RELEASE: {:ash_ex4pm, ">= 26.11.10", only: [:dev, :test]}
+      # Local path until 26.11.10 is published to Hex (Hex latest is 26.10.17).
+      # CI checks out seanchatmangpt/ash_ex4pm at the ref in ecosystem.lock.toml
+      # (ash_ex4pm_ref); the lock and ci.yml agree on that pin.
+      {:ash_ex4pm, path: "../ash_ex4pm", only: [:dev, :test]},
+      # Ash policies need a SAT solver; lib/ash_pplan/vsm/* uses Ash.Policy.Authorizer
+      # in :dev/:prod as well as :test, so simple_sat cannot be test-only.
+      {:simple_sat, "~> 0.1"},
       # Process-conformance assertions over the traces ash_pplan emits (test/pm4exunit/).
+      # SWAP_TO_HEX_ON_RELEASE: {:pm4exunit, "~> 26.11", only: :test}
       {:pm4exunit, path: "../pm4exunit", only: :test},
       # ggen_igniter from Hex. The to:-substitution fix (per-row path rendering) lives
       # in the 26.9.31-class; the previous pin was a git ref to v26.9.31 (identical tree
@@ -130,11 +187,11 @@ defmodule AshPPlan.MixProject do
       # Phoenix.LiveViewTest element/DOM helpers need an HTML parser.
       {:lazy_html, "~> 0.1", only: [:dev, :test]},
       # petal_components pins gettext ~> 0.26 while cinder (via ash_admin) pins
-      # ~> 1.0 — override to the lock's 1.x; petal_components uses the stable
+      # ~> 1.0 — override to the lock's 1.x (transitive requirer: petal_components ~> 2.8); petal_components uses the stable
       # dgettext surface, which 1.x keeps.
       {:gettext, "~> 1.0", override: true, only: [:dev, :test]},
       # petal_components pins websock_adapter ~> 0.5.7 while phoenix (via bandit)
-      # is on 0.6 — override to the lock's 0.6 line; the adapter API surface
+      # is on 0.6 (transitive requirer: petal_components ~> 2.8) — override to the lock's 0.6 line; the adapter API surface
       # petal_components touches is stable across 0.5/0.6.
       {:websock_adapter, "~> 0.6", override: true, only: [:dev, :test]},
       {:phoenix_live_view, "~> 1.0", only: [:dev, :test]},

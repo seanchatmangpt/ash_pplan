@@ -67,7 +67,7 @@ defmodule AshPPlan.Stress.TokyoPipelineStressTest do
        %{path: path} do
     t0 = System.monotonic_time(:millisecond)
 
-    {cycle_digest_maps, {digests, seq_high_water}} =
+    {_cycle_digest_maps, {digests, seq_high_water}} =
       Enum.map_reduce(1..@cycles, {%{}, 0}, fn cycle, {digests, seq_hi} ->
         {cycle_digests, ms, new_hi} = run_cycle(path, cycle, seq_hi)
 
@@ -87,7 +87,10 @@ defmodule AshPPlan.Stress.TokyoPipelineStressTest do
     on_exit(fn -> Process.exit(store, :kill) end)
 
     all_runs = Dets.list_runs(store)
-    assert length(all_runs) == @cycles * @concurrency, "expected all runs present post-restart"
+
+    assert length(all_runs) == @cycles * @concurrency,
+           "final reopen after cycle #{@cycles}: found #{length(all_runs)} runs, " <>
+             "expected #{@cycles * @concurrency} (acked writes lost)"
 
     for run <- all_runs do
       assert run.status == :completed, "run #{run.id} not terminal post-restart: #{run.status}"
@@ -123,9 +126,17 @@ defmodule AshPPlan.Stress.TokyoPipelineStressTest do
 
   defp run_cycle(path, cycle, prior_seq_hi) do
     {:ok, store} = Dets.start_link(path: path, name: @store_name)
+
+    # per-reopen court: every acked write from prior cycles survived the hard kill
+    reopened = length(Dets.list_runs(store))
+
+    assert reopened == (cycle - 1) * @concurrency,
+           "cycle #{cycle}: reopen found #{reopened} runs, expected #{(cycle - 1) * @concurrency} " <>
+             "(acked writes lost across the kill before cycle #{cycle})"
+
     # FONDFixture decodes the mode with String.to_existing_atom/1; make sure the
     # mode atoms are live in this VM before the first fixture load.
-    for mode <- ~w(strong strong_cyclic), do: String.to_atom(mode)
+    _ = [:strong, :strong_cyclic]
 
     fixture = FONDFixture.load(Path.join(@fixtures_dir, @fixture))
     {:ok, domain} = FOND.new(fixture.transitions, fixture.goals)
@@ -183,7 +194,13 @@ defmodule AshPPlan.Stress.TokyoPipelineStressTest do
     assert {:ok, _rec} = Engine.start(store, attrs, store_module: Dets)
     assert {:parked, :waiting} = Engine.attempt(store, id, store_module: Dets)
 
-    assert map_size(Dets.checkpoints(store, id)) == 2
+    step_checkpoints =
+      store
+      |> Dets.checkpoints(id)
+      |> Map.values()
+      |> Enum.reject(&AshPPlan.Reactor.Durable.Key.intent_row?/1)
+
+    assert length(step_checkpoints) == 2
 
     # signal layer: deliver once, consumed exactly once by the resuming attempt
     assert is_nil(Dets.pending_signal(store, id, @signal))

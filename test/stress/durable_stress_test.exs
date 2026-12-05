@@ -384,7 +384,7 @@ defmodule AshPPlan.Reactor.Durable.StressTest do
 
           assert until(fn -> Ets.get_waiter(store, id, "go") != nil end, 10_000)
           {:ok, _} = Ets.deliver_signal(store, id, "go", {:payload, i})
-          assert {:ok, {:payload, i}} = Task.await(task, 30_000)
+          assert {:ok, {:payload, ^i}} = Task.await(task, 30_000)
           assert Ets.get_waiter(store, id, "go") == nil
           assert Ets.pending_signal(store, id, "go") == nil
           :ok

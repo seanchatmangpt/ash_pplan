@@ -23,26 +23,45 @@ defmodule AshPPlan.Playground.PlaygroundLive do
       tactical_radar_kpis: 1
     ]
 
-  alias AshPPlan.Playground.{CadCommandBar, EngineBridge, ScenarioRunner, TelemetryBroadcaster}
-  alias AshPPlan.Reactor.Durable.Store.Ets
+  alias AshPPlan.Playground.{
+    CadCommandBar,
+    EngineBridge,
+    ScenarioRunner,
+    TelemetryBroadcaster,
+    WalStore
+  }
+
+  alias AshPPlan.Reactor.Durable.Store.Wal
+  alias AshPPlan.Telemetry.Broadcaster, as: AshBroadcaster
+
+  @wal_telemetry_topic "wal:telemetry"
+  @tape_cap 200
+  @nte_max 2000
+  @label_max_bytes 64
+  @scenarios %{
+    "nominal" => :nominal,
+    "sub_hazard_drift" => :sub_hazard_drift,
+    "margin_breach" => :margin_breach,
+    "contingency_detour" => :contingency_detour
+  }
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, store} = Ets.start_link()
+    {store, wal_path, owns_store?} = open_or_attach_wal()
     scenario = :sub_hazard_drift
     incident = ScenarioRunner.default_incident(scenario)
     units = ScenarioRunner.default_units()
     incidents = ScenarioRunner.multi_incident_roster()
 
-    # Pre-seed the scenario in the durable store
+    # Pre-seed the scenario in the durable WAL store
     {:ok, _record} = EngineBridge.start_scenario(store, scenario, incident.run_id)
-    tape = EngineBridge.get_run_tape(store, incident.run_id)
+    tape = run_tape(store, incident.run_id)
 
     if connected?(socket) do
-      # Subscribe to COP topics — delivery is pubsub-agnostic (:pg groups,
-      # see AshPPlan.Playground.TelemetryBroadcaster).
+      # Subscribe to COP topics (:pg groups) and live Store.Wal Broadcaster
       TelemetryBroadcaster.subscribe(TelemetryBroadcaster.topic_telemetry())
       TelemetryBroadcaster.subscribe(TelemetryBroadcaster.topic_incidents())
+      subscribe_wal_telemetry(incident.run_id)
     end
 
     initial_logs = [
@@ -57,14 +76,16 @@ defmodule AshPPlan.Playground.PlaygroundLive do
         id: "INIT-2",
         timestamp: DateTime.utc_now() |> DateTime.to_iso8601(),
         level: "TELEMETRY",
-        subsystem: "BMS_SYNC",
-        message: "Modbus RTU poll synchronized: 100% telemetry fidelity verified."
+        subsystem: "STORE_WAL",
+        message: "Durable Store.Wal mounted at #{wal_path} (#{length(tape)} checkpoints)."
       }
     ]
 
     {:ok,
      socket
      |> assign(:store, store)
+     |> assign(:wal_path, wal_path)
+     |> assign(:owns_store?, owns_store?)
      |> assign(:selected_scenario, scenario)
      |> assign(:incident, incident)
      |> assign(:units, units)
@@ -72,17 +93,24 @@ defmodule AshPPlan.Playground.PlaygroundLive do
      |> assign(:incidents, incidents)
      |> assign(:selected_incident_id, "INC-0921")
      |> assign(:logs, initial_logs)
+     |> assign(:recent_telemetry_keys, [])
      |> assign(:tick_count, 0)
      |> assign(:last_status_msg, nil)}
   end
 
   @impl true
   def terminate(_reason, socket) do
-    if store = socket.assigns[:store] do
-      try do
-        GenServer.stop(store, :normal)
-      catch
-        :exit, _ -> :ok
+    if socket.assigns[:owns_store?] do
+      if store = socket.assigns[:store] do
+        try do
+          Wal.close(store)
+        catch
+          :exit, _ -> :ok
+        end
+      end
+
+      if wal_path = socket.assigns[:wal_path] do
+        File.rm(wal_path)
       end
     end
 
@@ -285,11 +313,24 @@ defmodule AshPPlan.Playground.PlaygroundLive do
   # -- Event Handlers ----------------------------------------------------------
 
   @impl true
+  def handle_event(event, _params, %{assigns: %{store: nil}} = socket)
+      when event in [
+             "select_incident",
+             "adjust_nte",
+             "select_scenario",
+             "quick_signal",
+             "emit_engine_signal"
+           ] do
+    {:noreply, refuse(socket, "REFUSED: store unavailable after failed crash recovery.")}
+  end
+
   def handle_event("select_incident", %{"incident_id" => inc_id}, socket) do
     # Find incident in roster
     selected = Enum.find(socket.assigns.incidents, fn i -> i.id == inc_id end)
 
     if selected do
+      store = active_store(socket)
+
       incident = %{
         socket.assigns.incident
         | run_id: "RUN-" <> selected.id,
@@ -301,10 +342,15 @@ defmodule AshPPlan.Playground.PlaygroundLive do
           sla_runway_minutes: selected.sla_remaining_min
       }
 
+      if connected?(socket), do: subscribe_run_topic(incident.run_id)
+      tape = run_tape(store, incident.run_id)
+
       {:noreply,
        socket
+       |> assign(:store, store)
        |> assign(:selected_incident_id, inc_id)
        |> assign(:incident, incident)
+       |> assign(:tape, tape)
        |> assign(:last_status_msg, "Switched active incident to #{inc_id} (#{selected.title})")}
     else
       {:noreply, socket}
@@ -312,84 +358,72 @@ defmodule AshPPlan.Playground.PlaygroundLive do
   end
 
   def handle_event("adjust_nte", %{"nte" => nte_str}, socket) do
-    nte = String.to_integer(nte_str)
-    incident = %{socket.assigns.incident | client_nte: nte}
-    quote_val = incident.sub_quote
+    case Integer.parse(to_string(nte_str)) do
+      {nte, ""} when nte >= 0 and nte <= @nte_max ->
+        adjust_nte(nte, socket)
 
-    # Evaluate margin invariant
-    case EngineBridge.bump_nte(
-           socket.assigns.store,
-           incident.run_id,
-           nte,
-           quote_val,
-           incident.floor_pct
-         ) do
-      {:ok, _result} ->
-        steps = advance_step_status(incident.steps, "diagnose", :completed)
-        incident = %{incident | steps: steps}
-        tape = EngineBridge.get_run_tape(socket.assigns.store, incident.run_id)
+      {nte, ""} when nte > @nte_max ->
+        {:noreply, refuse(socket, "REFUSED: NTE exceeds $#{@nte_max} ceiling.")}
 
-        {:noreply,
-         socket
-         |> assign(:incident, incident)
-         |> assign(:tape, tape)
-         |> assign(:last_status_msg, "NTE BUMP COMMITTED: $#{nte}")}
-
-      {:error, {:refusal, :margin_invariant_breach, _details}} ->
-        steps = advance_step_status(incident.steps, "diagnose", :blocked)
-        incident = %{incident | steps: steps}
-
-        {:noreply,
-         socket
-         |> assign(:incident, incident)
-         |> assign(:last_status_msg, "REFUSED: Margin below 22% floor!")}
+      _ ->
+        {:noreply, refuse(socket, "REFUSED: NTE must be a non-negative integer.")}
     end
   end
 
   def handle_event("select_scenario", %{"scenario" => scenario_str}, socket) do
-    scenario = String.to_existing_atom(scenario_str)
-    incident = ScenarioRunner.default_incident(scenario)
-    {:ok, _record} = EngineBridge.start_scenario(socket.assigns.store, scenario, incident.run_id)
-    tape = EngineBridge.get_run_tape(socket.assigns.store, incident.run_id)
-
-    {:noreply,
-     socket
-     |> assign(:selected_scenario, scenario)
-     |> assign(:incident, incident)
-     |> assign(:tape, tape)
-     |> assign(:last_status_msg, "Switched scenario: #{scenario}")}
+    case Map.fetch(@scenarios, scenario_str) do
+      {:ok, scenario} -> select_scenario(scenario, socket)
+      :error -> {:noreply, refuse(socket, "REFUSED: Unknown scenario.")}
+    end
   end
 
   def handle_event("quick_signal", %{"action" => "confirmed_driving"}, socket) do
+    store = active_store(socket)
     run_id = socket.assigns.incident.run_id
 
     # Emit signal extending hazard timer and returning step to active
-    {:ok, _} =
-      EngineBridge.resume_gate(socket.assigns.store, run_id, :gate_approved, %{
-        status: :confirmed_driving,
-        extend_minutes: 15
-      })
+    case EngineBridge.resume_gate(store, run_id, :gate_approved, %{
+           status: :confirmed_driving,
+           extend_minutes: 15
+         }) do
+      {:ok, _} ->
+        steps = advance_step_status(socket.assigns.incident.steps, "ack", :completed)
+        steps = advance_step_status(steps, "arrive", :active)
+        incident = %{socket.assigns.incident | hazard_z: 1.2, steps: steps}
+        tape = run_tape(store, run_id)
 
-    steps = advance_step_status(socket.assigns.incident.steps, "ack", :completed)
-    steps = advance_step_status(steps, "arrive", :active)
-    incident = %{socket.assigns.incident | hazard_z: 1.2, steps: steps}
+        {:noreply,
+         socket
+         |> assign(:store, store)
+         |> assign(:incident, incident)
+         |> assign(:tape, tape)
+         |> assign(:last_status_msg, "Confirmed driving. Hazard timer reset.")}
 
-    {:noreply,
-     socket
-     |> assign(:incident, incident)
-     |> assign(:last_status_msg, "Confirmed driving. Hazard timer reset.")}
+      {:error, reason} ->
+        {:noreply, refuse(socket, "Signal error: #{inspect(reason)}")}
+    end
   end
 
   def handle_event("quick_signal", %{"action" => "emergency_detour"}, socket) do
+    store = active_store(socket)
     run_id = socket.assigns.incident.run_id
-    {:ok, _} = EngineBridge.synthesize_detour(socket.assigns.store, run_id)
-    incident = ScenarioRunner.default_incident(:contingency_detour)
 
-    {:noreply,
-     socket
-     |> assign(:selected_scenario, :contingency_detour)
-     |> assign(:incident, incident)
-     |> assign(:last_status_msg, "FOND Detour activated. Re-routed to Tier-2 vendor.")}
+    case EngineBridge.synthesize_detour(store, run_id) do
+      {:ok, _} ->
+        incident = ScenarioRunner.default_incident(:contingency_detour)
+        tape = run_tape(store, run_id)
+
+        {:noreply,
+         socket
+         |> assign(:store, store)
+         |> assign(:selected_scenario, :contingency_detour)
+         |> assign(:incident, incident)
+         |> assign(:tape, tape)
+         |> assign(:last_status_msg, "FOND Detour activated. Re-routed to Tier-2 vendor.")}
+
+      {:error, reason} ->
+        {:noreply, refuse(socket, "Detour error: #{inspect(reason)}")}
+    end
   end
 
   def handle_event("quick_signal", %{"action" => "queue_secondary"}, socket) do
@@ -401,14 +435,38 @@ defmodule AshPPlan.Playground.PlaygroundLive do
         %{"run_id" => run_id, "label" => label, "payload" => payload},
         socket
       ) do
-    case EngineBridge.resume_gate(socket.assigns.store, run_id, label, payload) do
+    cond do
+      run_id != socket.assigns.incident.run_id ->
+        {:noreply, refuse(socket, "Signal refused: run_id is not the selected incident's run.")}
+
+      not is_binary(label) or byte_size(label) > @label_max_bytes ->
+        {:noreply, refuse(socket, "Signal refused: label must be a string of at most 64 bytes.")}
+
+      not is_map(payload) ->
+        {:noreply, refuse(socket, "Signal refused: payload must be a map.")}
+
+      true ->
+        emit_engine_signal(socket, run_id, label, payload)
+    end
+  end
+
+  def handle_event(event, _params, socket)
+      when event in ["select_incident", "adjust_nte", "quick_signal", "emit_engine_signal"] do
+    {:noreply, refuse(socket, "REFUSED: malformed parameters for #{event}.")}
+  end
+
+  defp emit_engine_signal(socket, run_id, label, payload) do
+    store = active_store(socket)
+
+    case EngineBridge.resume_gate(store, run_id, label, payload) do
       {:ok, _} ->
         steps = advance_step_status(socket.assigns.incident.steps, to_string(label), :completed)
         incident = %{socket.assigns.incident | steps: steps}
-        tape = EngineBridge.get_run_tape(socket.assigns.store, run_id)
+        tape = run_tape(store, run_id)
 
         {:noreply,
          socket
+         |> assign(:store, store)
          |> assign(:incident, incident)
          |> assign(:tape, tape)
          |> assign(:last_status_msg, "Signal #{label} processed.")}
@@ -418,16 +476,88 @@ defmodule AshPPlan.Playground.PlaygroundLive do
     end
   end
 
+  defp refuse(socket, msg) do
+    socket
+    |> put_flash(:error, msg)
+    |> assign(:last_status_msg, msg)
+  end
+
+  defp run_tape(store, run_id) do
+    store |> EngineBridge.get_run_tape(run_id) |> Enum.take(@tape_cap)
+  end
+
+  defp select_scenario(scenario, socket) do
+    store = active_store(socket)
+    incident = ScenarioRunner.default_incident(scenario)
+
+    {:ok, _record} = EngineBridge.start_scenario(store, scenario, incident.run_id)
+    if connected?(socket), do: subscribe_run_topic(incident.run_id)
+    tape = run_tape(store, incident.run_id)
+
+    {:noreply,
+     socket
+     |> assign(:store, store)
+     |> assign(:selected_scenario, scenario)
+     |> assign(:incident, incident)
+     |> assign(:tape, tape)
+     |> assign(:last_status_msg, "Switched scenario: #{scenario}")}
+  end
+
+  defp adjust_nte(nte, socket) do
+    store = active_store(socket)
+    incident = %{socket.assigns.incident | client_nte: nte}
+    quote_val = incident.sub_quote
+
+    # Evaluate margin invariant
+    case EngineBridge.bump_nte(
+           store,
+           incident.run_id,
+           nte,
+           quote_val,
+           incident.floor_pct
+         ) do
+      {:ok, _result} ->
+        steps = advance_step_status(incident.steps, "diagnose", :completed)
+        incident = %{incident | steps: steps}
+        tape = run_tape(store, incident.run_id)
+
+        {:noreply,
+         socket
+         |> assign(:store, store)
+         |> assign(:incident, incident)
+         |> assign(:tape, tape)
+         |> assign(:last_status_msg, "NTE BUMP COMMITTED: $#{nte}")}
+
+      {:error, {:refusal, :margin_invariant_breach, _details}} ->
+        steps = advance_step_status(incident.steps, "diagnose", :blocked)
+        incident = %{incident | steps: steps}
+
+        {:noreply,
+         socket
+         |> assign(:store, store)
+         |> assign(:incident, incident)
+         |> assign(:last_status_msg, "REFUSED: Margin below 22% floor!")}
+
+      {:error, reason} ->
+        {:noreply, refuse(socket, "REFUSED: NTE bump failed: #{inspect(reason)}")}
+    end
+  end
+
   # -- CAD Actions -------------------------------------------------------------
 
   @impl true
+  def handle_info({:cad_action, :bump_nte, _wo_id, _}, %{assigns: %{store: nil}} = socket) do
+    {:noreply, refuse(socket, "REFUSED: store unavailable after failed crash recovery.")}
+  end
+
   def handle_info({:cad_action, :bump_nte, wo_id, %{nte: amount}}, socket) do
     # Target wo_id mapped to active run_id
+    store = active_store(socket)
     run_id = socket.assigns.incident.run_id
     quote_val = socket.assigns.incident.sub_quote
 
     case EngineBridge.bump_nte(
-           socket.assigns.store,
+           store,
            run_id,
            amount,
            quote_val,
@@ -436,10 +566,11 @@ defmodule AshPPlan.Playground.PlaygroundLive do
       {:ok, _} ->
         steps = advance_step_status(socket.assigns.incident.steps, "diagnose", :completed)
         incident = %{socket.assigns.incident | client_nte: amount, steps: steps}
-        tape = EngineBridge.get_run_tape(socket.assigns.store, run_id)
+        tape = run_tape(store, run_id)
 
         {:noreply,
          socket
+         |> assign(:store, store)
          |> assign(:incident, incident)
          |> assign(:tape, tape)
          |> assign(:last_status_msg, "CAD: NTE updated to $#{amount} for #{wo_id}")}
@@ -450,8 +581,12 @@ defmodule AshPPlan.Playground.PlaygroundLive do
 
         {:noreply,
          socket
+         |> assign(:store, store)
          |> assign(:incident, incident)
          |> assign(:last_status_msg, "CAD REFUSAL: NTE $#{amount} breaches 22% margin floor!")}
+
+      {:error, reason} ->
+        {:noreply, refuse(socket, "CAD REFUSAL: NTE bump failed: #{inspect(reason)}")}
     end
   end
 
@@ -469,24 +604,40 @@ defmodule AshPPlan.Playground.PlaygroundLive do
   end
 
   def handle_info({:cad_action, :crash, _, _}, socket) do
-    # Simulates crash by stopping store and restarting it from persistence
-    if store = socket.assigns[:store] do
-      GenServer.stop(store, :normal)
+    # Real WAL crash/recovery: close the store and reopen from the .wal file on disk.
+    reopened =
+      if socket.assigns[:owns_store?] do
+        :ok = Wal.close(socket.assigns.store)
+        Wal.open(socket.assigns.wal_path)
+      else
+        WalStore.reopen!()
+      end
+
+    case reopened do
+      {:ok, reopened_store} ->
+        tape = run_tape(reopened_store, socket.assigns.incident.run_id)
+
+        {:noreply,
+         socket
+         |> assign(:store, reopened_store)
+         |> assign(:tape, tape)
+         |> assign(
+           :last_status_msg,
+           "CRASH RECOVERY: Store.Wal closed and reopened (#{length(tape)} checkpoints preserved)."
+         )
+         |> push_event("telemetry_update", %{
+           event: "wal_reopened",
+           wal_path: socket.assigns.wal_path,
+           checkpoints: length(tape)
+         })}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:store, nil)
+         |> assign(:tape, [])
+         |> refuse("Crash recovery failed: #{inspect(reason)}; store unavailable.")}
     end
-
-    {:ok, new_store} = Ets.start_link()
-
-    {:ok, _} =
-      EngineBridge.start_scenario(
-        new_store,
-        socket.assigns.selected_scenario,
-        socket.assigns.incident.run_id
-      )
-
-    {:noreply,
-     socket
-     |> assign(:store, new_store)
-     |> assign(:last_status_msg, "CRASH SIMULATED: Store restarted, run state recovered intact.")}
   end
 
   # -- Telemetry Updates -------------------------------------------------------
@@ -533,7 +684,7 @@ defmodule AshPPlan.Playground.PlaygroundLive do
   end
 
   def handle_info({:checkpoint_committed, cp}, socket) do
-    tape = [cp | socket.assigns.tape]
+    tape = Enum.take([cp | socket.assigns.tape], @tape_cap)
 
     {:noreply,
      socket
@@ -541,9 +692,137 @@ defmodule AshPPlan.Playground.PlaygroundLive do
      |> push_event("tape_append", cp)}
   end
 
+  def handle_info({:ash_pplan_telemetry, event}, socket) do
+    dedup_key = {event.type, event.data}
+    recent = socket.assigns[:recent_telemetry_keys] || []
+
+    if dedup_key in recent do
+      {:noreply, socket}
+    else
+      updated_recent = [dedup_key | Enum.take(recent, 31)]
+      log = format_wal_telemetry_log(event)
+      updated_logs = [log | Enum.take(socket.assigns.logs, 34)]
+      store = active_store(socket)
+
+      tape =
+        if store != nil and event.run_id == socket.assigns.incident.run_id and
+             event.type in [:wal_frame_committed, :checkpoint_committed] do
+          run_tape(store, socket.assigns.incident.run_id)
+        else
+          socket.assigns.tape
+        end
+
+      {:noreply,
+       socket
+       |> assign(:store, store)
+       |> assign(:tape, tape)
+       |> assign(:logs, updated_logs)
+       |> assign(:recent_telemetry_keys, updated_recent)
+       |> push_event("telemetry_update", %{
+         topic: to_string(event.topic),
+         type: event.type,
+         run_id: event.run_id && to_string(event.run_id),
+         seq: event.seq,
+         log: log
+       })}
+    end
+  end
+
   def handle_info(_other, socket), do: {:noreply, socket}
 
   # -- Helpers -----------------------------------------------------------------
+
+  defp open_or_attach_wal do
+    case WalStore.get() do
+      %Wal{} = shared_wal ->
+        {shared_wal, shared_wal.path, false}
+
+      nil ->
+        path =
+          Path.join(
+            System.tmp_dir!(),
+            "ash_pplan_playground_live_#{System.unique_integer([:positive])}.wal"
+          )
+
+        {:ok, wal} = Wal.open(path)
+        {wal, path, true}
+    end
+  end
+
+  defp active_store(socket) do
+    if socket.assigns[:owns_store?] do
+      socket.assigns.store
+    else
+      WalStore.get() || socket.assigns.store
+    end
+  end
+
+  defp subscribe_wal_telemetry(run_id) do
+    if Process.whereis(AshBroadcaster) do
+      AshBroadcaster.subscribe(AshBroadcaster, @wal_telemetry_topic)
+      subscribe_run_topic(run_id)
+    end
+  end
+
+  defp subscribe_run_topic(run_id) when is_binary(run_id) do
+    if Process.whereis(AshBroadcaster) do
+      AshBroadcaster.subscribe(AshBroadcaster, run_id)
+    end
+  end
+
+  defp subscribe_run_topic(_), do: :ok
+
+  defp format_wal_telemetry_log(%{
+         type: type,
+         run_id: run_id,
+         seq: seq,
+         data: data,
+         emitted_at: emitted_at
+       }) do
+    {level, subsystem, message} =
+      case data do
+        %AshPPlan.Telemetry.Emit.Event.WalFrameCommitted{op: op, step_key: step_key, status: st} ->
+          detail =
+            [
+              if(step_key, do: "step=#{step_key}"),
+              if(st, do: "status=#{st}")
+            ]
+            |> Enum.reject(&is_nil/1)
+            |> Enum.join(" ")
+
+          {"TELEMETRY", "STORE_WAL",
+           "[#{run_id}] WAL #{op} (seq=#{data.seq || seq})#{if detail != "", do: " " <> detail, else: ""}"}
+
+        %AshPPlan.Telemetry.Emit.Event.WalIntegrity{store: path, error: err} ->
+          {"ALERT", "STORE_WAL", "WAL integrity error on #{path}: #{inspect(err)}"}
+
+        %AshPPlan.Telemetry.Emit.Event.InvariantRefused{invariant: inv, detail: detail} ->
+          {"ALERT", "HEALTH_GATE",
+           "[#{run_id}] Invariant refused #{inspect(inv)}: #{inspect(detail)}"}
+
+        %AshPPlan.Telemetry.Event.HazardTripped{hazard: hazard, detail: detail} ->
+          {"ALERT", "HAZARD_GUARD",
+           "[#{run_id}] Hazard tripped #{inspect(hazard)}: #{inspect(detail)}"}
+
+        %AshPPlan.Telemetry.Event.RunStatusChanged{from: from, to: to} ->
+          {"TELEMETRY", "DURABLE_ENGINE", "[#{run_id}] Status #{from} -> #{to}"}
+
+        %AshPPlan.Telemetry.Event.CheckpointCommitted{step_count: count} ->
+          {"TELEMETRY", "DURABLE_ENGINE",
+           "[#{run_id}] Checkpoint committed (steps=#{inspect(count)})"}
+
+        _ ->
+          {"INFO", "WAL_TELEMETRY", "[#{run_id || "fleet"}] #{type} (seq=#{seq})"}
+      end
+
+    %{
+      id: "WAL-#{seq}-#{System.unique_integer([:positive])}",
+      timestamp: DateTime.to_iso8601(emitted_at),
+      level: level,
+      subsystem: subsystem,
+      message: message
+    }
+  end
 
   defp advance_step_status(steps, step_id, new_status) do
     Enum.map(steps, fn step ->

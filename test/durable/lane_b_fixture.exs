@@ -15,8 +15,6 @@ defmodule AshPPlan.Durable.LaneBFx do
   alias AshPPlan.Test.Effects
   alias AshPPlan.Workflow.Model
 
-  require ExUnit.Assertions
-
   defmodule Effect do
     @moduledoc false
     use Reactor.Step

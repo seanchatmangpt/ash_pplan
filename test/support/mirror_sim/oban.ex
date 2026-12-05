@@ -163,8 +163,6 @@ defmodule AshPPlan.MirrorSim.Oban do
   defp result(conn, {:error, %{reason: reason} = err}),
     do: Json.refuse(conn, reason, jsonable(Map.delete(err, :reason)) |> Json.encode!())
 
-  defp result(conn, {:error, other}), do: Json.refuse(conn, "error", inspect(other, limit: 20))
-
   # Names resolve only against the resource's real activations (no atom minting).
   defp activation_name(resource, name) when is_binary(name) do
     case AshPPlan.Oban.activations(resource) do

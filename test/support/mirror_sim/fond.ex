@@ -647,9 +647,6 @@ defmodule AshPPlan.MirrorSim.Fond do
   defp error_tag(err) when is_tuple(err) and tuple_size(err) > 0 and is_atom(elem(err, 0)),
     do: elem(err, 0)
 
-  defp error_tag(%{reason: r}) when is_atom(r), do: r
-  defp error_tag(_), do: :error
-
   # ---------------------------------------------------------------------------
   # Session
   # ---------------------------------------------------------------------------
