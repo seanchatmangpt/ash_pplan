@@ -36,6 +36,11 @@ defmodule AshPPlan.Standing.Receipt do
   @safe_ceilings ["CONSTRUCT", "OBSERVE", "SELECT"]
   @do_ceilings ["DO"]
 
+  # Compile-time field string -> atom map; runtime never mints atoms from field names.
+  @field_atoms (for {name, _, keys} <- @fields, s <- [name | keys], into: %{} do
+                  {s, String.to_atom(s)}
+                end)
+
   @type t :: %__MODULE__{
           identity: map() | nil,
           authority: map() | nil,
@@ -68,10 +73,12 @@ defmodule AshPPlan.Standing.Receipt do
   @doc "Build a receipt from a map (atom or string keys); unknown keys are ignored."
   @spec new(map()) :: t()
   def new(attrs) when is_map(attrs) do
-    struct(__MODULE__, for(f <- fields(), do: {String.to_atom(f), fetch(attrs, f)}))
+    struct(__MODULE__, for(f <- fields(), do: {atom_of(f), fetch(attrs, f)}))
   end
 
-  defp fetch(attrs, f), do: Map.get(attrs, String.to_atom(f), Map.get(attrs, f))
+  defp atom_of(name), do: Map.fetch!(@field_atoms, name)
+
+  defp fetch(attrs, f), do: Map.get(attrs, atom_of(f), Map.get(attrs, f))
 
   @doc """
   Validate the five-field shape. `:ok` or `{:error, %{broken_term: term, field: name, reason: r}}`
@@ -80,7 +87,7 @@ defmodule AshPPlan.Standing.Receipt do
   @spec validate(t()) :: :ok | {:error, map()}
   def validate(%__MODULE__{} = r) do
     Enum.find_value(@fields, :ok, fn {name, term, keys} ->
-      value = Map.fetch!(r, String.to_atom(name))
+      value = Map.fetch!(r, atom_of(name))
 
       case check(name, value, keys) do
         :ok -> nil
@@ -101,7 +108,7 @@ defmodule AshPPlan.Standing.Receipt do
   defp check(name, _value, _keys), do: {:error, {:not_a_map, name}}
 
   defp present?(map, key),
-    do: Map.get(map, String.to_atom(key), Map.get(map, key)) not in [nil, ""]
+    do: Map.get(map, atom_of(key), Map.get(map, key)) not in [nil, ""]
 
   defp get(map, key), do: Map.get(map, key, Map.get(map, to_string(key)))
 
@@ -138,7 +145,7 @@ defmodule AshPPlan.Standing.Receipt do
   @doc "String-keyed map in the shape of the DfCM receipt schema (open top level)."
   @spec to_map(t()) :: map()
   def to_map(%__MODULE__{} = r) do
-    for f <- fields(), into: %{}, do: {f, jsonable(Map.fetch!(r, String.to_atom(f)))}
+    for f <- fields(), into: %{}, do: {f, jsonable(Map.fetch!(r, atom_of(f)))}
   end
 
   defp jsonable(nil), do: nil

@@ -71,9 +71,15 @@ defmodule AshPPlan.Standing.LadderDigestWorkTest do
     was_alive = Node.alive?()
     node_name = :"ladder_digest_work_#{:erlang.unique_integer([:positive])}@127.0.0.1"
 
-    case was_alive do
-      true -> :ok
-      false -> {:ok, _} = Node.start(node_name)
+    unless was_alive do
+      # Distribution needs a running epmd; `epmd -daemon` is idempotent.
+      {_out, 0} = System.cmd("epmd", ["-daemon"], stderr_to_stdout: true)
+      {:ok, _} = Node.start(node_name, :longnames)
+      assert Node.alive?(), "Node.start/2 returned ok but the node is not alive"
+
+      on_exit(fn ->
+        if Node.alive?(), do: :net_kernel.stop()
+      end)
     end
 
     probe_name = String.to_atom("ladder_digest_probe_#{:erlang.unique_integer([:positive])}")
@@ -84,10 +90,6 @@ defmodule AshPPlan.Standing.LadderDigestWorkTest do
     calls = :rpc.call(node, AshPPlan.Test.TraceProbe, :count_digests, [run, opts()])
 
     :peer.stop(peer)
-
-    if not was_alive and Node.alive?() do
-      :net_kernel.stop()
-    end
 
     # 2n+1 entries hashed at build (seal included) + 2n+1 recomputed by the
     # ladder's independent Chain.verify/1 (Standing.ledger_digest/2 does both):

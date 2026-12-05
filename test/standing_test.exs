@@ -135,7 +135,7 @@ defmodule AshPPlan.StandingTest do
     assert receipt.consequence.observed == %{shipments: 1}
     assert receipt.replay.ledger_digest =~ ~r/^[0-9a-f]{64}$/
     assert receipt.replay.evidence.ocel2_sha256 =~ ~r/^sha256:[0-9a-f]{64}$/
-    assert receipt.replay.evidence.ex4pm in ["valid", "invalid", "unsupported"]
+    assert receipt.replay.evidence.ex4pm in ["valid", "invalid", "unsupported", "error"]
     assert receipt.standing.value == "ALIVE"
     refute Map.has_key?(receipt.standing, :broken_term)
 

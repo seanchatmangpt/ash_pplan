@@ -22,6 +22,7 @@ defmodule AshPPlan.Standing.Chain do
     "pending_ref",
     "seal"
   ]
+  @field_atoms Map.new(@fields, &{&1, String.to_atom(&1)})
   @phases ["pending", "outcome"]
   @standings [
     "ALIVE",
@@ -56,7 +57,7 @@ defmodule AshPPlan.Standing.Chain do
   @doc "Canonical text of an entry: policy fields in order, one `name=value` per line."
   def canonical(e) do
     Enum.map_join(@fields, "\n", fn f ->
-      v = e |> Map.fetch!(String.to_atom(f)) |> to_string()
+      v = e |> Map.fetch!(Map.fetch!(@field_atoms, f)) |> to_string()
       if String.contains?(v, "\n"), do: raise(ArgumentError, "LF in field #{f}")
       f <> "=" <> v
     end)

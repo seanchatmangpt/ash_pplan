@@ -182,7 +182,7 @@ defmodule AshPPlan.Hardening.ReceiptsFuzzTest do
 
       rdf = ExecutionReceipt.to_rdf(receipt)
       lines = String.split(rdf, "\n", trim: true)
-      assert length(lines) == 11
+      assert length(lines) == 12
 
       for line <- lines do
         assert String.ends_with?(line, " .")

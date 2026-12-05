@@ -31,6 +31,8 @@ defmodule AshPPlan.Standing do
   caller names a lower one, and a `DO` ceiling is refused by the receipt validator.
   """
 
+  require Logger
+
   alias AshPPlan.ProcessEvidence
   alias AshPPlan.ProcessEvidence.AshEx4pm
   alias AshPPlan.Standing.{Cached, Chain, Ladder, Receipt}
@@ -491,6 +493,9 @@ defmodule AshPPlan.Standing do
               "sha256:" <> (:crypto.hash(:sha256, json) |> Base.encode16(case: :lower))
           }
 
+        {:error, {:malformed_events, e}} ->
+          %{ocel2_error: Exception.message(e)}
+
         _ ->
           %{}
       end
@@ -503,7 +508,8 @@ defmodule AshPPlan.Standing do
   defp safe_export(events) do
     ProcessEvidence.export(events, :ocel2_json)
   rescue
-    _ -> {:error, :malformed_events}
+    e in [ArgumentError, KeyError, FunctionClauseError, Protocol.UndefinedError] ->
+      {:error, {:malformed_events, e}}
   end
 
   defp ex4pm_status(events) do
@@ -517,7 +523,15 @@ defmodule AshPPlan.Standing do
         "unsupported"
       end
     rescue
-      _ -> "invalid"
+      UndefinedFunctionError ->
+        "unsupported"
+
+      e in [FunctionClauseError, ArgumentError, KeyError] ->
+        Logger.warning(
+          "ex4pm validation raised #{inspect(e.__struct__)}: #{Exception.message(e)}"
+        )
+
+        "error"
     end
   end
 end

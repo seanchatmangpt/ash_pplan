@@ -44,6 +44,7 @@ defmodule AshPPlan.Standing.Chain do
   @algorithm "<%= policy["algorithm"] %>"
   @genesis "<%= policy["genesis"] %>"
   @fields <%= inspect(canon) %>
+  @field_atoms Map.new(@fields, &{&1, String.to_atom(&1)})
   @phases <%= inspect(phases) %>
   @standings <%= inspect(names) %>
   @neutral "<%= neutral %>"
@@ -68,7 +69,7 @@ defmodule AshPPlan.Standing.Chain do
   @doc "Canonical text of an entry: policy fields in order, one `name=value` per line."
   def canonical(e) do
     Enum.map_join(@fields, "\n", fn f ->
-      v = e |> Map.fetch!(String.to_atom(f)) |> to_string()
+      v = e |> Map.fetch!(Map.fetch!(@field_atoms, f)) |> to_string()
       if String.contains?(v, "\n"), do: raise(ArgumentError, "LF in field #{f}")
       f <> "=" <> v
     end)

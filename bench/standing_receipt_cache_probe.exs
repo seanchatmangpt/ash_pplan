@@ -15,6 +15,7 @@ defmodule StandingReceiptCacheProbe do
   @moduledoc false
 
   alias AshPPlan.ProcessEvidence
+  alias AshPPlan.ProcessEvidence.AshEx4pm
   alias AshPPlan.Standing
   alias AshPPlan.Standing.Chain
 
@@ -136,11 +137,8 @@ defmodule StandingReceiptCacheProbe do
 
   defp ex4pm_status(events) do
     try do
-      mod =
-        AshPPlan.ProcessEvidence.AshEx4pm
-
-      if Code.ensure_loaded?(mod) and mod.available?() do
-        case mod.validate(events) do
+      if Code.ensure_loaded?(AshEx4pm) and AshEx4pm.available?() do
+        case AshEx4pm.validate(events) do
           {:ok, _} -> "valid"
           _ -> "invalid"
         end
@@ -148,7 +146,8 @@ defmodule StandingReceiptCacheProbe do
         "unsupported"
       end
     rescue
-      _ -> "invalid"
+      UndefinedFunctionError -> "unsupported"
+      _e in [FunctionClauseError, ArgumentError, KeyError] -> "error"
     end
   end
 
