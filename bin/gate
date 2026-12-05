@@ -97,7 +97,7 @@ skip() {
   skipped+=("$1")
 }
 
-GENERATED_DIRS=(lib/ash_pplan/catalog lib/ash_pplan/providers lib/ash_pplan/workflow/capability_catalog.ex planning/examples test/courts test/support/examples priv/tla)
+GENERATED_DIRS=(lib/ash_pplan/catalog lib/ash_pplan/providers lib/ash_pplan/workflow/capability_catalog.ex planning/examples test/courts test/support/examples priv/tla lib/ash_pplan/standing lib/ash_pplan/runtime_contract lib/ash_pplan/reactor/durable/compensations lib/ash_pplan/reactor/telemetry_middleware.ex test/support/durable/store_conformance.ex test/durable/chaos priv/ggen/generated/protocol-court)
 
 generated_unchanged() {
   ./bin/manufacture >/dev/null 2>&1 &&
@@ -107,6 +107,8 @@ generated_unchanged() {
     ./bin/manufacture-durable-tla >/dev/null 2>&1 &&
     ./bin/manufacture-durable-chaos >/dev/null 2>&1 &&
     ./bin/manufacture-standing >/dev/null 2>&1 &&
+    ./bin/manufacture-runtime-contract >/dev/null 2>&1 &&
+    ./bin/manufacture-protocol-court >/dev/null 2>&1 &&
     git diff --exit-code -- "${GENERATED_DIRS[@]}" &&
     test -z "$(git status --porcelain -- "${GENERATED_DIRS[@]}")"
 }
