@@ -133,7 +133,7 @@ defmodule AshPPlan.Workflow.DslVerifiersCourtTest do
           "dependency cycle among tasks"
         )
 
-      assert msg =~ "a" and msg =~ "b"
+      assert msg =~ "dependency cycle among tasks: [:a, :b]"
     end
 
     test "self-loop is refused" do
@@ -169,7 +169,9 @@ defmodule AshPPlan.Workflow.DslVerifiersCourtTest do
           "dependency cycle among tasks"
         )
 
-      assert msg =~ "c"
+      # Control pairing: the two-node cycle above names exactly [:a, :b]; the
+      # downstream task :c appears here only because of the Kahn residual.
+      assert msg =~ "dependency cycle among tasks: [:a, :b, :c]"
     end
 
     test "control: diamond DAG compiles" do

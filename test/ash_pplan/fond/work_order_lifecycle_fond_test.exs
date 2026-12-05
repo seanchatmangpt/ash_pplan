@@ -16,7 +16,7 @@ defmodule AshPPlan.FOND.WorkOrderLifecycleFONDTest do
   use ExUnit.Case, async: true
 
   alias AshPPlan.FOND
-  alias AshPPlan.Test.TLCCourt
+  alias AshPPlan.Test.{TLCCourt, TLAReader}
   alias AshPPlan.Test.WorkOrderLifecycleFOND, as: Lifecycle
 
   @initial :intake
@@ -220,26 +220,58 @@ defmodule AshPPlan.FOND.WorkOrderLifecycleFONDTest do
     end
   end
 
+  describe "TLAReader independent liveness & deadlock cross-check" do
+    test "TLAReader admits :strong_cyclic and refuses :strong, stalled, and deadlocked graphs" do
+      domain = Lifecycle.domain()
+      {:ok, policy} = AshPPlan.synthesize_policy(domain, @initial, :strong_cyclic)
+
+      {:ok, cyclic} = FOND.to_tla(domain, policy, @initial, :strong_cyclic)
+      assert %{verdict: :admitted, kind: :no_error} = TLAReader.check!(cyclic)
+
+      {:ok, strong} = FOND.to_tla(domain, policy, @initial, :strong)
+      assert %{verdict: :refused, kind: :liveness} = TLAReader.check!(strong)
+
+      mutated_stalls = Lifecycle.mutations().bidding_stalls
+      stalled_policy = Map.put(policy, :exception, :stall)
+      {:ok, stalled} = FOND.to_tla(mutated_stalls, stalled_policy, @initial, :strong_cyclic)
+      assert %{verdict: :refused, kind: :liveness} = TLAReader.check!(stalled)
+
+      mutated_removed = Lifecycle.mutations().bidding_removed
+      removed_policy = Map.delete(policy, :exception)
+      {:ok, deadlocked} = FOND.to_tla(mutated_removed, removed_policy, @initial, :strong_cyclic)
+      assert %{verdict: :refused, kind: :deadlock} = TLAReader.check!(deadlocked)
+    end
+  end
+
   describe "TLC differential court (tla2tools 1.7.4, real java subprocess)" do
     case TLCCourt.availability() do
       :ok -> @describetag :tlc
       {:unavailable, reason} -> @describetag skip: "TLC court unavailable: " <> reason
     end
 
-    test "TLC agrees: strong_cyclic admitted, strong refused, bidding-stall refused" do
+    test "TLC agrees: strong_cyclic admitted, strong refused, bidding-stall and deadlock refused" do
       domain = Lifecycle.domain()
       {:ok, policy} = AshPPlan.synthesize_policy(domain, @initial, :strong_cyclic)
 
       {:ok, cyclic} = FOND.to_tla(domain, policy, @initial, :strong_cyclic)
-      assert %{verdict: :admitted} = TLCCourt.check!(cyclic)
+      assert %{verdict: :admitted, kind: :no_error} = TLCCourt.check!(cyclic)
+      assert TLAReader.check!(cyclic).verdict == :admitted
 
       {:ok, strong} = FOND.to_tla(domain, policy, @initial, :strong)
-      assert %{verdict: :refused} = TLCCourt.check!(strong)
+      assert %{verdict: :refused, kind: :liveness} = TLCCourt.check!(strong)
+      assert TLAReader.check!(strong).verdict == :refused
 
       mutated = Lifecycle.mutations().bidding_stalls
       stalled_policy = Map.put(policy, :exception, :stall)
       {:ok, stalled} = FOND.to_tla(mutated, stalled_policy, @initial, :strong_cyclic)
-      assert %{verdict: :refused} = TLCCourt.check!(stalled)
+      assert %{verdict: :refused, kind: :liveness} = TLCCourt.check!(stalled)
+      assert TLAReader.check!(stalled).verdict == :refused
+
+      removed = Lifecycle.mutations().bidding_removed
+      removed_policy = Map.delete(policy, :exception)
+      {:ok, deadlocked} = FOND.to_tla(removed, removed_policy, @initial, :strong_cyclic)
+      assert %{verdict: :refused, kind: :deadlock} = TLCCourt.check!(deadlocked)
+      assert TLAReader.check!(deadlocked).verdict == :refused
     end
   end
 

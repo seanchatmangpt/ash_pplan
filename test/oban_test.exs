@@ -48,9 +48,14 @@ defmodule AshPPlan.ObanTest do
     assert descriptor.authority.list_tenants == ["one", "two"]
     assert descriptor.authority.use_tenant_from_record?
     assert descriptor.failure.on_error == :mark_failed
-    assert descriptor.batching.size == 100
-    assert descriptor.batching.automatic_partitions == [:actor, :tenant_when_multitenant]
-    assert descriptor.batching.bulk_execution == [:update, :destroy]
+
+    if AshOban.Info.pro?() do
+      assert descriptor.batching.size == 100
+      assert descriptor.batching.automatic_partitions == [:actor, :tenant_when_multitenant]
+      assert descriptor.batching.bulk_execution == [:update, :destroy]
+    else
+      assert descriptor.batching == nil
+    end
   end
 
   test "describes scheduled actions without manufacturing trigger semantics" do

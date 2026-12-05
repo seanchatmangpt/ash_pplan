@@ -60,14 +60,26 @@ defmodule AshPPlan.Test.TLCCourt do
   def observe_availability do
     cond do
       System.find_executable("java") == nil ->
-        {:unavailable, "java executable not on PATH"}
+        {:unavailable,
+         "java executable not on PATH (TLC runs as a java subprocess); " <>
+           "remedy: install a JRE/JDK and ensure `java` is on PATH"}
 
       not File.regular?(jar_path()) ->
-        {:unavailable, "tla2tools #{@jar_version} jar absent at #{jar_path()}"}
+        {:unavailable,
+         "tla2tools #{@jar_version} jar absent at #{jar_path()} (path source: #{jar_source()}); " <>
+           "expected sha256 #{@jar_sha256} (@jar_sha256 in #{inspect(__MODULE__)}); " <>
+           "remedy: place the pinned tla2tools.jar at that path, or set " <>
+           "ASH_PPLAN_TLA2TOOLS_JAR to the jar's absolute path"}
 
       true ->
         :ok
     end
+  end
+
+  defp jar_source do
+    if System.get_env("ASH_PPLAN_TLA2TOOLS_JAR"),
+      do: "ASH_PPLAN_TLA2TOOLS_JAR",
+      else: "default ~/.cache/autofde-lab/tla2tools/#{@jar_version}/tla2tools.jar"
   end
 
   @doc "Verifies the pinned digest; raises on mismatch."
@@ -106,6 +118,7 @@ defmodule AshPPlan.Test.TLCCourt do
           [
             "-XX:+UseSerialGC",
             "-Xmx256m",
+            "-Djava.io.tmpdir=" <> dir,
             "-cp",
             jar_path(),
             "tlc2.TLC",

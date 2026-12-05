@@ -37,16 +37,20 @@ defmodule AshPPlan.CapabilityPack do
   defp do_load(attrs) do
     case attrs do
       %{id: id, capabilities: caps} when is_list(caps) ->
-        pack = %__MODULE__{
-          id: to_string(id),
-          version: Map.get(attrs, :version, "0.0.0"),
-          capabilities: Enum.map(caps, &to_string/1),
-          properties: attrs |> Map.get(:properties, []) |> Enum.map(&to_atom/1),
-          evidence: attrs |> Map.get(:evidence, []) |> Enum.map(&to_atom/1),
-          authority: attrs |> Map.get(:authority, :construct) |> to_atom()
-        }
+        with {:ok, properties} <- safe_to_atom_list(Map.get(attrs, :properties, [])),
+             {:ok, evidence} <- safe_to_atom_list(Map.get(attrs, :evidence, [])),
+             {:ok, authority} <- attrs |> Map.get(:authority, :construct) |> safe_to_atom() do
+          pack = %__MODULE__{
+            id: to_string(id),
+            version: Map.get(attrs, :version, "0.0.0"),
+            capabilities: Enum.map(caps, &to_string/1),
+            properties: properties,
+            evidence: evidence,
+            authority: authority
+          }
 
-        with :ok <- validate(pack), do: {:ok, pack}
+          with :ok <- validate(pack), do: {:ok, pack}
+        end
 
       _ ->
         {:error, %{reason: :invalid_pack, detail: :missing_id_or_capabilities}}
@@ -80,13 +84,39 @@ defmodule AshPPlan.CapabilityPack do
   def validate(_), do: {:error, %{reason: :invalid_pack, detail: :not_a_pack}}
 
   defp to_key(k) when is_atom(k), do: k
-  defp to_key(k) when is_binary(k), do: String.to_atom(k)
+
+  defp to_key(k) when is_binary(k) do
+    String.to_existing_atom(k)
+  rescue
+    ArgumentError -> k
+  end
 
   # Non-string/atom keys never map to `:id`/`:capabilities`; pass them through so
   # `load/1` refuses with a typed `:missing_id_or_capabilities` instead of raising.
   defp to_key(other), do: other
 
-  defp to_atom(a) when is_atom(a), do: a
-  defp to_atom(s) when is_binary(s), do: String.to_atom(s)
-  defp to_atom(other), do: other
+  defp safe_to_atom(a) when is_atom(a), do: {:ok, a}
+
+  defp safe_to_atom(s) when is_binary(s) do
+    {:ok, String.to_existing_atom(s)}
+  rescue
+    ArgumentError -> {:error, {:unknown_string_value, s}}
+  end
+
+  defp safe_to_atom(other), do: {:ok, other}
+
+  defp safe_to_atom_list(list) when is_list(list) do
+    Enum.reduce_while(list, {:ok, []}, fn item, {:ok, acc} ->
+      case safe_to_atom(item) do
+        {:ok, val} -> {:cont, {:ok, [val | acc]}}
+        {:error, _} = err -> {:halt, err}
+      end
+    end)
+    |> case do
+      {:ok, items} -> {:ok, Enum.reverse(items)}
+      {:error, _} = err -> err
+    end
+  end
+
+  defp safe_to_atom_list(_), do: {:error, %{reason: :invalid_pack, detail: :invalid_list_field}}
 end

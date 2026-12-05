@@ -14,13 +14,13 @@ defmodule AshPPlan.Workflow.Project.HDDL do
 
   alias AshPPlan.Workflow.{Model, Subject}
 
-  @typedoc "A term: a ground constant (binary) or a `{:var, name}` variable."
-  @type hddl_term :: binary() | {:var, atom()}
+  @typedoc "A term: a ground constant (binary) or a `{:var, name}` variable (name is a binary)."
+  @type hddl_term :: binary() | {:var, binary()}
 
   @typedoc """
   A fact: a bare binary (zero-argument predicate, e.g. `"t_plan"` after `d-`
   stripping) or a tuple `{pred, arg, ...}` of `hddl_term`s
-  (e.g. `{"released", {:var, :p}, {:var, :r}}`).
+  (e.g. `{"released", {:var, "p"}, {:var, "r"}}`).
   """
   @type fact :: binary() | tuple()
 
@@ -89,7 +89,6 @@ defmodule AshPPlan.Workflow.Project.HDDL do
     parse_forms(text)
   catch
     :hddl_bad_form ->
-      IO.inspect(__STACKTRACE__, label: "DEBUG_BAD_FORM")
       {:error, %{reason: :hddl_parse_error}}
 
     {:unsupported_precondition, form} ->
@@ -319,7 +318,8 @@ defmodule AshPPlan.Workflow.Project.HDDL do
   defp strip_d_prefix("d-" <> name) when name != "", do: name
   defp strip_d_prefix(pred), do: pred
 
-  defp normalize_term("?" <> name) when name != "", do: {:var, String.to_atom(name)}
+  # Variable names stay binaries: parsed text is input, and input never mints atoms.
+  defp normalize_term("?" <> name) when name != "", do: {:var, name}
   defp normalize_term(t) when is_binary(t), do: t
   defp normalize_term(_), do: throw(:hddl_bad_form)
 

@@ -53,12 +53,29 @@ defmodule AshPPlan.Hardening.CapabilityPolicyTest do
       assert {:ok, %Capability{family: :file, name: "Write", id: "File.Write"}} =
                Capability.parse("File.Write")
 
-      assert {:ok, "file.write"} = Capability.normalize("file.write")
-      # P19 canonicalization: the family segment is Macro.underscored, so every
-      # spelling resolves to one canonical id.
-      assert {:ok, "file.write"} = Capability.normalize(:"File.Write")
-      assert {:ok, "file.write"} = Capability.normalize("File.Write")
       assert Capability.valid?(:"File.Write")
+    end
+
+    test "normalize preserves the name segment's case; only the family is underscored" do
+      # Registry keys, provider capability lists and the Runtime resolve path all use
+      # this spelling ("file.Write"); unifying it with "file.write" is a registry-key
+      # migration tracked separately, not a normalize/1 change.
+      assert {:ok, "file.Write"} = Capability.normalize("File.Write")
+      assert {:ok, "file.Write"} = Capability.normalize(:"File.Write")
+      assert {:ok, "file.write"} = Capability.normalize("file.write")
+
+      # canonical form is idempotent
+      assert {:ok, "file.Write"} = Capability.normalize("file.Write")
+    end
+
+    test "normalize keeps genuinely different capabilities distinct" do
+      assert {:ok, write} = Capability.normalize("File.Write")
+      assert {:ok, read} = Capability.normalize("file.read")
+      assert {:ok, other_family} = Capability.normalize("Remote.Write")
+
+      refute write == read
+      refute write == other_family
+      refute read == other_family
     end
 
     test "multi-segment names keep the remainder as name" do

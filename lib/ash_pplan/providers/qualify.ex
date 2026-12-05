@@ -26,7 +26,9 @@ defmodule AshPPlan.Providers.Qualify do
              is_list(properties) and
              is_list(evidence) and is_list(authorities) do
     capability = Map.get(requirement, :capability)
-    authority = Map.get(requirement, :authority) || Map.get(context, :authority)
+    # Absent authority defaults to :construct, matching Resolver.check_authority/2:
+    # nil never skips the ceiling.
+    authority = Map.get(requirement, :authority) || Map.get(context, :authority) || :construct
 
     cond do
       not canon_member?(capability, capabilities) ->
@@ -38,7 +40,7 @@ defmodule AshPPlan.Providers.Qualify do
       (missing = List.wrap(Map.get(requirement, :evidence, [])) -- evidence) != [] ->
         {:error, {:missing_evidence, missing}}
 
-      authority != nil and authority not in authorities ->
+      authority not in authorities ->
         {:error, {:authority_exceeds_ceiling, authority}}
 
       true ->
@@ -112,7 +114,7 @@ defmodule AshPPlan.Providers.Qualify do
             {:error, {:invalid_options, requirement_options}}
         end
 
-      {:ok, malformed} ->
+      {_key, malformed} ->
         {:error, {:invalid_binding_entry, {capability, malformed}}}
 
       :error ->

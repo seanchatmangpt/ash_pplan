@@ -364,6 +364,8 @@ defmodule AshPPlan.StateMachine do
         _other ->
           false
       end)
+    else
+      false
     end
   end
 

@@ -72,6 +72,14 @@ defmodule AshPPlan.Workflow.HDDLCourtTest do
     assert {:error, %{reason: :precondition_diverges}} = HDDL.court(m, text)
   end
 
+  test "variable names parse as binaries and never mint atoms (V2611-098)" do
+    name = "hddl_forged_var_#{System.unique_integer([:positive])}"
+    text = "(define (problem p) (:domain d) (:init (pred ?#{name})))"
+
+    assert {:ok, %{init: [{"pred", {:var, ^name}}]}} = HDDL.parse(text)
+    assert_raise ArgumentError, fn -> String.to_existing_atom(name) end
+  end
+
   test "garbage is a typed parse error" do
     assert {:error, %{reason: :hddl_parse_error}} = HDDL.parse("(define (domain")
   end

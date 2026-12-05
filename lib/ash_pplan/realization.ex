@@ -29,17 +29,50 @@ defmodule AshPPlan.Realization do
   @doc "Canonical operation id for a capability id: `File.Write` -> `:file_write`."
   @spec op_for(String.t()) :: atom()
   def op_for(capability) when is_binary(capability) do
-    capability |> String.downcase() |> String.replace(".", "_") |> String.to_atom()
+    if well_formed?(capability) do
+      capability |> op_name() |> String.to_atom()
+    else
+      raise ArgumentError, "malformed capability id: #{inspect(capability, limit: 40)}"
+    end
   end
+
+  @doc """
+  Like `op_for/1` for untrusted capability strings: never mints an atom. Returns
+  `{:error, {:unknown_capability, cap}}` unless the op atom already exists (declared by an
+  adapter or provider), and `{:error, {:malformed_capability, cap}}` for ill-formed ids.
+  """
+  @spec fetch_op(term()) :: {:ok, atom()} | {:error, term()}
+  def fetch_op(capability) when is_binary(capability) do
+    if well_formed?(capability) do
+      {:ok, capability |> op_name() |> String.to_existing_atom()}
+    else
+      {:error, {:malformed_capability, String.slice(capability, 0, 40)}}
+    end
+  rescue
+    ArgumentError -> {:error, {:unknown_capability, capability}}
+  end
+
+  def fetch_op(other), do: {:error, {:malformed_capability, other}}
+
+  defp op_name(capability), do: capability |> String.downcase() |> String.replace(".", "_")
+
+  defp well_formed?(capability),
+    do: byte_size(capability) <= 128 and Regex.match?(~r/\A[A-Za-z][A-Za-z0-9_.]*\z/, capability)
 
   @doc "Check the binding shape; returns `:ok` or `{:error, reason}`."
   @spec validate(t()) :: :ok | {:error, term()}
   def validate(%__MODULE__{capability: cap, binding: %{adapter: adapter, op: op}})
       when is_binary(cap) and is_atom(op) do
     cond do
-      adapter not in adapters() -> {:error, {:invalid_binding, {:unknown_adapter, adapter}}}
-      op != op_for(cap) -> {:error, {:invalid_binding, {:op_mismatch, op, op_for(cap)}}}
-      true -> :ok
+      adapter not in adapters() ->
+        {:error, {:invalid_binding, {:unknown_adapter, adapter}}}
+
+      true ->
+        case fetch_op(cap) do
+          {:ok, ^op} -> :ok
+          {:ok, expected} -> {:error, {:invalid_binding, {:op_mismatch, op, expected}}}
+          {:error, _} = e -> e
+        end
     end
   end
 

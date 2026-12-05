@@ -60,6 +60,29 @@ defmodule AshPPlan.Capability do
     end
   end
 
+  @doc """
+  Fully lowercase canonical id: like `normalize/1` but the name segment is also
+  downcased, so `"File.Write"` and `"file.Write"` and `"file.write"` all yield
+  `"file.write"`. `normalize/1` is unchanged and remains case-preserving on the name.
+
+  ## Examples
+
+      iex> AshPPlan.Capability.normalize_canonical("File.Write")
+      {:ok, "file.write"}
+
+      iex> AshPPlan.Capability.normalize_canonical("file.Write")
+      {:ok, "file.write"}
+
+      iex> match?({:error, _}, AshPPlan.Capability.normalize_canonical("nope"))
+      true
+  """
+  @spec normalize_canonical(id() | atom() | t()) :: {:ok, id()} | {:error, map()}
+  def normalize_canonical(value) do
+    with {:ok, id} <- normalize(value) do
+      {:ok, String.downcase(id)}
+    end
+  end
+
   defp family_atom(family) do
     snake = Macro.underscore(family)
 

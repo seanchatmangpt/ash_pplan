@@ -78,21 +78,31 @@ defmodule AshPPlan.FONDHardenH4Test do
       assert {:error, {:horizon_exceeded, 4, _}} = PolicySupervisor.replace_domain(s, other)
     end
 
-    test "a failed reconstruction (unsolvable new domain) does not consume the budget" do
+    test "a failed reconstruction (unsolvable new domain) consumes the budget" do
       {:ok, domain} = looping_domain()
-      {:ok, s} = PolicySupervisor.start(domain, :pending, :strong_cyclic, horizon: 1)
+      {:ok, s} = PolicySupervisor.start(domain, :pending, :strong_cyclic, horizon: 2)
 
-      # a domain where :pending cannot reach a goal refuses the synthesis
+      # a domain where :pending cannot reach a goal refuses the synthesis and
+      # burns an attempt from the epistemic horizon
       {:ok, dead} = FOND.new(%{pending: %{fail: [:dead]}, dead: %{}}, [:done])
 
-      assert {:error, {:unsolvable, :strong_cyclic, _}} =
+      assert {:error, {:synthesis_failed, {:unsolvable, :strong_cyclic, _}, burned}} =
                PolicySupervisor.replace_domain(s, dead)
 
-      # the budget is intact: the real reconstruction still fits
+      assert burned.attempts == 1
+      refute PolicySupervisor.horizon_exceeded?(burned)
+
+      # the remaining budget accommodates a valid reconstruction and exhausts at horizon 2
       {:ok, other} = solvable_domain()
-      assert {:ok, s1} = PolicySupervisor.replace_domain(s, other)
-      assert s1.attempts == 1
-      assert PolicySupervisor.horizon_exceeded?(s1)
+      assert {:ok, s2} = PolicySupervisor.replace_domain(burned, other)
+      assert s2.attempts == 2
+      assert PolicySupervisor.horizon_exceeded?(s2)
+
+      assert {:error, {:horizon_exceeded, 2, _}} = PolicySupervisor.replace_domain(s2, other)
+
+      # on horizon 1, even a single failed reconstruction exhausts the budget
+      {:ok, s_one} = PolicySupervisor.start(domain, :pending, :strong_cyclic, horizon: 1)
+      assert {:error, {:horizon_exceeded, 1, _}} = PolicySupervisor.replace_domain(s_one, dead)
     end
 
     test "exhaustion outranks the shape of the replacement" do
@@ -181,11 +191,18 @@ defmodule AshPPlan.FONDHardenH4Test do
       assert native_ce.class == :deadlock
       assert checker_ce.class == :deadlock
 
-      # a bare-tuple checker result classifies as a typed unclassifiable,
-      # it never crashes the court path
-      assert {:ok, %{counterexamples: [_, tuple_ce]}} =
+      # an untyped refusal (`nil` reason) never agrees with a typed one:
+      # Differential.compare/3 returns a typed :differential_mismatch, while
+      # Counterexample.from_checker/2 still classifies the bare tuple cleanly
+      assert {:error,
+              %{
+                reason: :differential_mismatch,
+                native_verdict: :refused,
+                independent_verdict: :refused
+              }} =
                Differential.compare(subject, {:error, %{reason: :deadlock}}, {:error, :whatever})
 
+      tuple_ce = Counterexample.from_checker(subject, {:error, :whatever})
       assert tuple_ce.class == :unclassifiable_checker_result
     end
   end
