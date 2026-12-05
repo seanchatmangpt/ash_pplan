@@ -48,7 +48,7 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
 
     @impl true
     def run(_args, _ctx, opts) do
-      Process.sleep(:rand.uniform(3))
+      for _ <- 1..:rand.uniform(3), do: :erlang.yield()
       {:ok, Keyword.fetch!(opts, :effect)}
     end
 
@@ -75,6 +75,12 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
 
     File.rm(path)
     File.rm(path <> ".lock")
+
+    if :ets.whereis(@recovery_tab) == :undefined do
+      :ets.new(@recovery_tab, [:named_table, :public, :set])
+    else
+      :ets.delete_all_objects(@recovery_tab)
+    end
 
     {:ok, dets} = Dets.start_link(path: path)
 
@@ -123,11 +129,7 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
         )
 
         killed = pt().dets
-
-        if is_pid(killed) and Process.alive?(killed) do
-          Process.exit(killed, :kill)
-          wait_until(fn -> not Process.alive?(killed) end, 10_000)
-        end
+        kill_and_await_down!(killed, 10_000)
 
         # the reopened store needs a parent that outlives this task: an unlink-then-exit from
         # the killer can deliver the killer's :normal exit signal to the store AFTER unlink/1
@@ -241,9 +243,7 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
           loop(w, seen + 1, mine2)
 
         :retry ->
-          # never hot-spin: a retry round hits the store with terminal? fetches, and a tight
-          # loop here starves the acked-op pipeline the killer's gate waits on
-          Process.sleep(1)
+          await_store_progress(dets!())
           loop(w, seen, mine)
       end
     end
@@ -312,53 +312,57 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
     end
   end
 
+  defp await_store_progress(old_store) do
+    if is_pid(old_store) and not Process.alive?(old_store) and not pt().killer_done do
+      wait_until(fn -> dets!() != old_store or pt().killer_done end, 30_000)
+    else
+      :erlang.yield()
+    end
+  end
+
   defp recover_store do
     unless :ets.insert_new(@recovery_tab, {:lock, System.unique_integer([:positive])}) do
-      # another recovery is in flight; it will swap pt().dets when it lands
-      Process.sleep(100)
+      # another recovery is in flight; wait until it clears the lock and swaps pt().dets
+      wait_until(fn -> :ets.lookup(@recovery_tab, :lock) == [] end, 30_000)
     else
       try do
         old = pt().dets
+        kill_and_await_down!(old, 10_000)
 
-        if is_pid(old) and Process.alive?(old) do
-          Process.exit(old, :kill)
-          wait_until(fn -> not Process.alive?(old) end, 10_000)
-          # grace so the dead owner's path lock is observed stale by the next opener
-          Process.sleep(100)
-        end
+        unless is_pid(dets!()) and Process.alive?(dets!()) and not wedged?(dets!()) do
+          me = self()
 
-        me = self()
+          keeper =
+            spawn(fn ->
+              receive do
+                {:open, path} ->
+                  res = Dets.start_link(path: path)
 
-        keeper =
-          spawn(fn ->
+                  case res do
+                    {:ok, pid} ->
+                      send(me, {:reopened, pid})
+
+                      receive do
+                        :done -> GenServer.stop(pid)
+                      end
+
+                    error ->
+                      send(me, {:reopen_failed, error})
+                  end
+              end
+            end)
+
+          send(keeper, {:open, pt().path})
+
+          reopened =
             receive do
-              {:open, path} ->
-                res = Dets.start_link(path: path)
-
-                case res do
-                  {:ok, pid} ->
-                    send(me, {:reopened, pid})
-
-                    receive do
-                      :done -> GenServer.stop(pid)
-                    end
-
-                  error ->
-                    send(me, {:reopen_failed, error})
-                end
+              {:reopened, pid} -> pid
+            after
+              30_000 -> flunk("RECOVERY_REFUSED{:reopen_timeout}")
             end
-          end)
 
-        send(keeper, {:open, pt().path})
-
-        reopened =
-          receive do
-            {:reopened, pid} -> pid
-          after
-            30_000 -> flunk("RECOVERY_REFUSED{:reopen_timeout}")
-          end
-
-        put_pt(dets: reopened, keepers: [keeper | pt().keepers])
+          put_pt(dets: reopened, keepers: [keeper | pt().keepers])
+        end
       after
         :ets.delete(@recovery_tab, :lock)
       end
@@ -448,7 +452,7 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
       end)
     end)
 
-    drain_passes(runs, 60)
+    drain_passes(runs, System.monotonic_time(:millisecond) + 15_000, 60)
 
     bounded_sweep("terminal? scan", fn store ->
       stuck = Enum.filter(runs, &(not terminal?(store, &1)))
@@ -514,9 +518,7 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
     end
   end
 
-  defp drain_passes(_runs, 0), do: :ok
-
-  defp drain_passes(runs, remaining) do
+  defp drain_passes(runs, deadline, min_passes) do
     {done, _} =
       bounded_op("drain pass", fn store ->
         nonterminal = Enum.filter(runs, &(not terminal?(store, &1)))
@@ -532,11 +534,16 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
         nonterminal == []
       end)
 
-    if done do
-      :ok
-    else
-      Process.sleep(50)
-      drain_passes(runs, remaining - 1)
+    cond do
+      done ->
+        :ok
+
+      min_passes <= 0 and System.monotonic_time(:millisecond) > deadline ->
+        :ok
+
+      true ->
+        :erlang.yield()
+        drain_passes(runs, deadline, max(min_passes - 1, 0))
     end
   end
 
@@ -659,19 +666,24 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
   defp wait_barrier(t0) do
     deadline = System.monotonic_time(:millisecond) + @barrier_deadline_ms
 
-    wait_barrier_loop(t0, deadline)
+    wait_barrier_loop(t0, deadline, 0)
   end
 
-  defp wait_barrier_loop(t0, deadline) do
+  defp wait_barrier_loop(t0, deadline, last_logged_ops) do
     ops = ops_done()
 
-    if rem(ops, 100) == 0 and ops > 0 do
-      elapsed = System.monotonic_time(:millisecond) - t0
+    last_logged_ops =
+      if rem(ops, 100) == 0 and ops > 0 and ops != last_logged_ops do
+        elapsed = System.monotonic_time(:millisecond) - t0
 
-      IO.puts(
-        "[storm] ops=#{ops} runs=#{run_count()} ready=#{ready_count()} #{div(elapsed, 1000)}s"
-      )
-    end
+        IO.puts(
+          "[storm] ops=#{ops} runs=#{run_count()} ready=#{ready_count()} #{div(elapsed, 1000)}s"
+        )
+
+        ops
+      else
+        last_logged_ops
+      end
 
     cond do
       barrier_open?() ->
@@ -684,8 +696,8 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
         )
 
       true ->
-        Process.sleep(50)
-        wait_barrier_loop(t0, deadline)
+        :erlang.yield()
+        wait_barrier_loop(t0, deadline, last_logged_ops)
     end
   end
 
@@ -706,6 +718,23 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
 
   defp put_pt(kvs), do: :persistent_term.put(@pt, Map.merge(pt(), Map.new(kvs)))
 
+  defp kill_and_await_down!(pid, timeout_ms) when is_pid(pid) do
+    if Process.alive?(pid) do
+      ref = Process.monitor(pid)
+      Process.exit(pid, :kill)
+
+      receive do
+        {:DOWN, ^ref, :process, ^pid, _} -> :ok
+      after
+        timeout_ms -> flunk("process #{inspect(pid)} did not exit within #{timeout_ms}ms")
+      end
+    else
+      :ok
+    end
+  end
+
+  defp kill_and_await_down!(_other, _timeout_ms), do: :ok
+
   defp wait_until(fun, ms) do
     wait_until_loop(fun, System.monotonic_time(:millisecond) + ms)
   end
@@ -715,7 +744,7 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
       :ok
     else
       if System.monotonic_time(:millisecond) > deadline, do: flunk("wait_until timed out")
-      Process.sleep(50)
+      :erlang.yield()
       wait_until_loop(fun, deadline)
     end
   end

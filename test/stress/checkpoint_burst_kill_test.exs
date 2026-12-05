@@ -45,7 +45,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
 
   @writers 8
   @rounds 12
-  @round_interval_ms 250
+  @round_sync_timeout_ms 10_000
   @reopen_budget_ms 30_000
   @barrier_deadline_ms 120_000
   @steps 5
@@ -169,7 +169,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
             IO.puts("[cbk] barrier open (all writers ready, >=1 acked op)")
           end
 
-          Process.sleep(@round_interval_ms)
+          wait_write_window!(round)
           kill_and_reopen(round)
         end
 
@@ -215,9 +215,9 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
 
   # -- killer ------------------------------------------------------------------------------------
 
-  # Retry open with backoff inside the budget; a mid-sync kill can transiently leave the file
-  # unopenable. Reports the FIRST transient failure observed so the court keeps the evidence.
-  defp reopen_with_retry(me, round, path, remaining, first_error \\ nil) do
+  # Retry open with yield inside the monotonic budget; a mid-sync kill can transiently leave the
+  # file unopenable. Reports the FIRST transient failure observed so the court keeps the evidence.
+  defp reopen_with_retry(me, round, path, deadline, first_error \\ nil) do
     res =
       try do
         Dets.start_link(path: path)
@@ -240,9 +240,9 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
         end
 
       {:error, reason} = other ->
-        if remaining > 0 do
-          Process.sleep(50)
-          reopen_with_retry(me, round, path, remaining - 50, first_error || reason)
+        if System.monotonic_time(:millisecond) < deadline do
+          :erlang.yield()
+          reopen_with_retry(me, round, path, deadline, first_error || reason)
         else
           send(me, {:reopen_failed, round, first_error || other})
         end
@@ -252,19 +252,60 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
     end
   end
 
-  # One kill/reopen round. After the barrier-gated first kill, kills fire on the wall clock
-  # under full write load, so they land inside the checkpoint write path (insert + sync)
-  # rather than between ops.
+  defp wait_write_window!(_round) do
+    store = dets!()
+    base_attempts = attempt_acks()
+    base_red = store_reductions(store)
+    min_attempts = base_attempts + @writers
+    deadline = System.monotonic_time(:millisecond) + @round_sync_timeout_ms
+    do_wait_write_window(store, min_attempts, base_red, deadline)
+  end
+
+  defp do_wait_write_window(store, min_attempts, base_red, deadline) do
+    cond do
+      System.monotonic_time(:millisecond) > deadline ->
+        :ok
+
+      attempt_acks() >= min_attempts and in_flight_writes() > 0 and
+          store_reductions(store) > base_red ->
+        :ok
+
+      true ->
+        :erlang.yield()
+        do_wait_write_window(store, min_attempts, base_red, deadline)
+    end
+  end
+
+  defp attempt_acks do
+    Agent.get(log_name(), fn s -> s.counts.attempt end)
+  end
+
+  defp in_flight_writes do
+    case :ets.lookup(@keeper_tab, :in_flight) do
+      [{:in_flight, n}] -> n
+      [] -> 0
+    end
+  end
+
+  defp store_reductions(pid) when is_pid(pid) do
+    case Process.info(pid, :reductions) do
+      {:reductions, r} -> r
+      nil -> 0
+    end
+  end
+
+  defp store_reductions(_), do: 0
+
+  # One kill/reopen round. After the barrier-gated first kill, kills fire once fresh writes
+  # have landed and writers are actively in flight, so they land inside the checkpoint write
+  # path (insert + sync) rather than between ops.
   defp kill_and_reopen(round) do
     old = dets!()
     pre_max = Agent.get(log_name(), & &1.max_seq)
     now_ms = System.monotonic_time(:millisecond)
     put_pt(last_kill_at: now_ms)
 
-    if is_pid(old) and Process.alive?(old) do
-      Process.exit(old, :kill)
-      wait_until(fn -> not Process.alive?(old) end, 10_000)
-    end
+    kill_and_await_down!(old, 10_000)
 
     # Reopen under an unlinked keeper: the keeper's link must not tear the reopened store
     # down with the killer task, and the reopen timing IS the zombie-lock assertion.
@@ -282,8 +323,13 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
           {:open, path} ->
             # A kill inside the write path can transiently leave the file unopenable
             # ({:not_a_dets_file, ...}) while the dead owner's tail flush settles; a real
-            # supervisor retries. Retry with backoff inside the zombie-lock budget.
-            reopen_with_retry(me, round, path, @reopen_budget_ms)
+            # supervisor retries. Retry inside the zombie-lock budget.
+            reopen_with_retry(
+              me,
+              round,
+              path,
+              System.monotonic_time(:millisecond) + @reopen_budget_ms
+            )
         end
       end)
 
@@ -305,7 +351,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
 
         {:reopen_failed, ^round, {:error, {:path_in_use, _}}} ->
           tab = AshPPlan.Reactor.Durable.Store.Dets.PathLock
-          Process.sleep(200)
+          :erlang.yield()
 
           slots =
             case :ets.whereis(tab) do
@@ -460,7 +506,16 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
       log_untyped(:raised, inspect(e, limit: 15), w)
   catch
     :throw, {:store_exit, reason} ->
-      if store_exit?(reason), do: log_kill_exit(), else: log_untyped(:store_exit, reason, w)
+      if store_exit?(reason) do
+        log_kill_exit()
+
+        wait_until(
+          fn -> (is_pid(dets!()) and Process.alive?(dets!())) or pt().rounds_done >= @rounds end,
+          @reopen_budget_ms
+        )
+      else
+        log_untyped(:store_exit, reason, w)
+      end
   end
 
   defp drive(_id, n) when n >= 2 * @steps + 3, do: log_untyped(:no_progress, :no_progress, 0)
@@ -500,12 +555,16 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
   defp bounded(label, timeout_ms, fun) do
     task =
       Task.async(fn ->
+        :ets.update_counter(@keeper_tab, :in_flight, 1, {:in_flight, 0})
+
         try do
           {:ok, fun.()}
         rescue
           e -> {:raised, e}
         catch
           :exit, e -> {:exit_caught, e}
+        after
+          :ets.update_counter(@keeper_tab, :in_flight, -1, {:in_flight, 0})
         end
       end)
 
@@ -521,6 +580,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
 
       nil ->
         Task.shutdown(task, :brutal_kill)
+        :ets.update_counter(@keeper_tab, :in_flight, -1, {:in_flight, 0})
         IO.puts(:stderr, "[cbk-wedge] #{label} exceeded #{timeout_ms}ms")
         :timeout
     end
@@ -543,15 +603,13 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
   # which the recovery swaps atomically. Mirrors the killer's keeper-open path.
   defp recover_store do
     unless :ets.insert_new(@recovery_tab, {:lock, System.unique_integer([:positive])}) do
-      Process.sleep(100)
+      wait_until(fn -> :ets.lookup(@recovery_tab, :lock) == [] end, @reopen_budget_ms)
     else
       try do
         old = dets!()
 
         if is_pid(old) and Process.alive?(old) and wedged?(old) do
-          Process.exit(old, :kill)
-          wait_until(fn -> not Process.alive?(old) end, 10_000)
-          Process.sleep(100)
+          kill_and_await_down!(old, 10_000)
         end
 
         unless is_pid(dets!()) and Process.alive?(dets!()) and not wedged?(dets!()) do
@@ -733,9 +791,10 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
     end
   end
 
-  defp drain(_runs, 0), do: flunk("DRAIN_REFUSED{runs never reached terminal status}")
+  defp drain(runs, passes),
+    do: drain(runs, passes, System.monotonic_time(:millisecond) + 15_000)
 
-  defp drain(runs, passes) do
+  defp drain(runs, min_passes, deadline) do
     {store, {all_terminal, _remaining}} =
       bounded_sweep(dets!(), "drain pass", fn store ->
         remaining = Enum.filter(runs, &(not Status.terminal?(fetch_status(store, &1))))
@@ -751,12 +810,17 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
         {store, {remaining == [], remaining}}
       end)
 
-    if all_terminal do
-      put_pt(dets: store)
-      :ok
-    else
-      Process.sleep(50)
-      drain(runs, passes - 1)
+    cond do
+      all_terminal ->
+        put_pt(dets: store)
+        :ok
+
+      min_passes <= 1 and System.monotonic_time(:millisecond) > deadline ->
+        flunk("DRAIN_REFUSED{runs never reached terminal status}")
+
+      true ->
+        :erlang.yield()
+        drain(runs, max(min_passes - 1, 1), deadline)
     end
   end
 
@@ -885,7 +949,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
         )
 
       true ->
-        Process.sleep(50)
+        :erlang.yield()
         wait_barrier_loop(deadline)
     end
   end
@@ -912,6 +976,23 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
 
   defp put_pt(kvs), do: :persistent_term.put(@pt, Map.merge(pt(), Map.new(kvs)))
 
+  defp kill_and_await_down!(pid, timeout_ms) when is_pid(pid) do
+    if Process.alive?(pid) do
+      ref = Process.monitor(pid)
+      Process.exit(pid, :kill)
+
+      receive do
+        {:DOWN, ^ref, :process, ^pid, _} -> :ok
+      after
+        timeout_ms -> flunk("process #{inspect(pid)} did not exit within #{timeout_ms}ms")
+      end
+    else
+      :ok
+    end
+  end
+
+  defp kill_and_await_down!(_other, _timeout_ms), do: :ok
+
   defp wait_until(fun, ms) do
     wait_until_loop(fun, System.monotonic_time(:millisecond) + ms)
   end
@@ -921,7 +1002,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
       :ok
     else
       if System.monotonic_time(:millisecond) > deadline, do: flunk("wait_until timed out")
-      Process.sleep(5)
+      :erlang.yield()
       wait_until_loop(fun, deadline)
     end
   end

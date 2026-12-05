@@ -97,23 +97,16 @@ defmodule AshPPlan.Stress.TokyoEdgeStressTest do
         wait_until(120_000, fn -> Effects.count(@fx, :admit) >= @kill_threshold end)
 
         pid = Process.whereis(@store) || raise "store gone before the kill"
+        ref = Process.monitor(pid)
         Process.exit(pid, :kill)
 
-        reopened =
-          Enum.reduce_while(1..80, :none, fn _n, _acc ->
-            case Dets.start_link(path: path, name: @store) do
-              {:ok, _} ->
-                {:halt, :ok}
+        receive do
+          {:DOWN, ^ref, :process, ^pid, _} -> :ok
+        after
+          10_000 -> raise "store did not exit after kill"
+        end
 
-              {:error, {:already_started, ^pid}} ->
-                # the kill signal is asynchronous; the dying process still holds the name
-                Process.sleep(25)
-                {:cont, :retrying}
-
-              other ->
-                {:halt, {:error, other}}
-            end
-          end)
+        reopened = reopen_with_deadline!(path, pid, System.monotonic_time(:millisecond) + 10_000)
 
         :ok = reopened
         Process.unlink(Process.whereis(@store))
@@ -489,85 +482,139 @@ defmodule AshPPlan.Stress.TokyoEdgeStressTest do
   defp claimer(id), do: "storm-" <> id
 
   # The store may be mid kill+reopen; wait (bounded) for it to come back.
-  defp store!(tries \\ 400)
+  defp store!(timeout_ms \\ 10_000) do
+    do_store!(System.monotonic_time(:millisecond) + timeout_ms)
+  end
 
-  defp store!(tries) when tries > 0 do
+  defp do_store!(deadline) do
     case Process.whereis(@store) do
       nil ->
-        Process.sleep(25)
-        store!(tries - 1)
+        if System.monotonic_time(:millisecond) > deadline do
+          flunk("store #{@store} never came back")
+        else
+          :erlang.yield()
+          do_store!(deadline)
+        end
 
       pid ->
         pid
     end
   end
 
-  defp store!(_tries), do: flunk("store #{@store} never came back")
-
   # The store may already be down (the killer task's :shutdown unlink takes the store
   # with it after Task.await) — then the quiescent kill already happened.
   defp kill_quiescent! do
     case Process.whereis(@store) do
-      nil -> :already_down
-      pid -> Process.exit(pid, :kill)
+      nil ->
+        :already_down
+
+      pid ->
+        ref = Process.monitor(pid)
+        Process.exit(pid, :kill)
+
+        receive do
+          {:DOWN, ^ref, :process, ^pid, _} -> :ok
+        after
+          10_000 -> flunk("store #{@store} did not exit after quiescent kill")
+        end
     end
   end
 
-  # Reopen the store on the same path, waiting out the asynchronous name deregistration
+  defp reopen_with_deadline!(path, dead_pid, deadline) do
+    case Dets.start_link(path: path, name: @store) do
+      {:ok, _} ->
+        :ok
+
+      {:error, {:already_started, ^dead_pid}} ->
+        if System.monotonic_time(:millisecond) > deadline do
+          {:error, {:already_started, dead_pid}}
+        else
+          :erlang.yield()
+          reopen_with_deadline!(path, dead_pid, deadline)
+        end
+
+      other ->
+        {:error, other}
+    end
+  end
+
+  # Reopen the store on the same path, waiting out asynchronous name deregistration
   # and any path-lock takeover after a hard kill.
-  defp reopen!(path) do
-    Enum.reduce_while(1..80, :none, fn _n, _acc ->
-      case Dets.start_link(path: path, name: @store) do
-        {:ok, pid} ->
-          {:halt, pid}
+  defp reopen!(path, timeout_ms \\ 10_000) do
+    do_reopen!(path, System.monotonic_time(:millisecond) + timeout_ms)
+  end
 
-        {:error, {:already_started, pid}} ->
-          # accept only a store that is alive AND stable across a poll — not one
-          # still deregistering after the kill we just sent
-          if Process.alive?(pid) and Process.whereis(@store) == pid do
-            Process.sleep(25)
+  defp do_reopen!(path, deadline) do
+    case Dets.start_link(path: path, name: @store) do
+      {:ok, pid} ->
+        pid
 
-            if Process.alive?(pid) and Process.whereis(@store) == pid do
-              {:halt, pid}
-            else
-              Process.sleep(25)
-              {:cont, :retrying}
-            end
-          else
-            Process.sleep(25)
-            {:cont, :retrying}
-          end
+      {:error, {:already_started, pid}} ->
+        if live_store?(pid) do
+          pid
+        else
+          retry_reopen!(path, deadline, {:already_started, pid})
+        end
 
-        _ ->
-          Process.sleep(25)
-          {:cont, :retrying}
+      other ->
+        retry_reopen!(path, deadline, other)
+    end
+  end
+
+  defp retry_reopen!(path, deadline, reason) do
+    if System.monotonic_time(:millisecond) > deadline do
+      flunk("reopen! failed before deadline: #{inspect(reason)}")
+    else
+      :erlang.yield()
+      do_reopen!(path, deadline)
+    end
+  end
+
+  defp live_store?(pid) do
+    if Process.alive?(pid) and Process.whereis(@store) == pid do
+      try do
+        _ = :sys.get_state(pid, 1_000)
+        Process.alive?(pid) and Process.whereis(@store) == pid
+      catch
+        :exit, _ -> false
       end
-    end)
+    else
+      false
+    end
   end
 
   # Retry on :exit only — a killed store surfaces as a caller exit (untrappable kill
   # mid GenServer.call). Idempotent by id + checkpointed replay: a retried flow resumes
   # from whatever was durably acknowledged. ExUnit assertions are NOT retried.
-  defp with_retry(fun, tries \\ 200)
-
-  defp with_retry(fun, tries) when tries > 0 do
-    fun.()
-  catch
-    :exit, _reason ->
-      Process.sleep(25)
-      with_retry(fun, tries - 1)
+  defp with_retry(fun, timeout_ms \\ 15_000) do
+    do_with_retry(fun, System.monotonic_time(:millisecond) + timeout_ms)
   end
 
-  defp with_retry(fun, _tries), do: fun.()
+  defp do_with_retry(fun, deadline) do
+    fun.()
+  catch
+    :exit, reason ->
+      if System.monotonic_time(:millisecond) < deadline do
+        :erlang.yield()
+        do_with_retry(fun, deadline)
+      else
+        exit(reason)
+      end
+  end
 
   defp wait_until(timeout, pred) do
+    wait_until_deadline(System.monotonic_time(:millisecond) + timeout, pred)
+  end
+
+  defp wait_until_deadline(deadline, pred) do
     if pred.() do
       :ok
     else
-      if timeout <= 0, do: raise("condition not met within timeout")
+      if System.monotonic_time(:millisecond) > deadline,
+        do: raise("condition not met within timeout")
 
-      Process.sleep(5)
-      wait_until(timeout - 5, pred)
+      :erlang.yield()
+      wait_until_deadline(deadline, pred)
     end
   end
 end

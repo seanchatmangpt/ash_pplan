@@ -204,9 +204,14 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
     Enum.map(readers, &Task.yield(&1, 65_000))
 
     # -- phase 2: mid-flight kill while writes land, readers straddle -------------------------
+    parent = self()
+    base_red = store_reductions(store)
+
     writers2 =
       for w <- 1..@mixed_writers do
         Task.async(fn ->
+          send(parent, {:phase2_entered, :writer, w})
+
           try do
             Enum.map(1..@mixed_writes_per_writer, fn i ->
               Dets.record(store, run_id, "step2-#{w}-#{i}", "step", {:out, w, i}, %{i: i})
@@ -220,6 +225,8 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
     readers2 =
       for r <- 1..@mixed_readers do
         Task.async(fn ->
+          send(parent, {:phase2_entered, :reader, r})
+
           try do
             if rem(r, 2) == 0,
               do: {:digest, LedgerOCEL.digest(store, run_id, store_module: Dets)},
@@ -236,9 +243,9 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
         end)
       end
 
-    Process.sleep(25)
-    Process.exit(store, :kill)
-    wait_until(fn -> not Process.alive?(store) end, 10_000)
+    await_entered!(:phase2_entered, @mixed_writers + @mixed_readers, 10_000)
+    await_store_activity!(store, base_red, 5_000)
+    kill_and_await_down!(store, 10_000)
 
     {keeper, reopened} = open_under_keeper(path)
 
@@ -483,11 +490,16 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
     # -- 3. concurrent export/digest readers, then a mid-read hard kill ----------------------
     # Barrier kill: fires only once every reader is spawned AND the acked ledger is non-empty
     # (the baseline map above). A state barrier, not a wall-clock race.
+    parent = self()
+    base_red = store_reductions(store)
+
     readers =
       for r <- 1..@concurrent_readers do
         run_id = Enum.at(run_ids, rem(r * 23, length(run_ids)))
 
         Task.async(fn ->
+          send(parent, {:round_reader_entered, round, r})
+
           try do
             case rem(r, 2) do
               0 -> {:digest, LedgerOCEL.digest(store, run_id, store_module: Dets)}
@@ -509,11 +521,9 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
 
     assert map_size(baseline) > 0, "kill fired with an empty acked ledger (vacuous kill)"
 
-    # give the readers time to get INSIDE Engine.fetch/standing before the kill lands
-    Process.sleep(25)
-
-    Process.exit(store, :kill)
-    wait_until(fn -> not Process.alive?(store) end, 10_000)
+    await_entered!(:round_reader_entered, @concurrent_readers, 10_000)
+    await_store_activity!(store, base_red, 5_000)
+    kill_and_await_down!(store, 10_000)
 
     # -- 4. typed-only concurrent outcomes ---------------------------------------------------
     results =
@@ -709,12 +719,7 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
   # -- wedge recovery: kill + keeper-owned reopen on the same path ------------------------------
 
   defp recover_store(store, path) do
-    if is_pid(store) and Process.alive?(store) do
-      Process.exit(store, :kill)
-      wait_until(fn -> not Process.alive?(store) end, 10_000)
-      # grace so the dead owner's path lock is observed stale by the next opener
-      Process.sleep(100)
-    end
+    kill_and_await_down!(store, 10_000)
 
     {keeper, pid} = open_under_keeper(path)
     put_current_owner(keeper, pid)
@@ -773,17 +778,66 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
     Process.get(@path_key) || flunk("DRAIN_REFUSED{:no_path}: no path registered for recovery")
   end
 
-  defp wait_until(fun, ms) do
-    wait_until_loop(fun, System.monotonic_time(:millisecond) + ms)
+  defp await_entered!(tag, count, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    do_await_entered!(tag, count, deadline)
   end
 
-  defp wait_until_loop(fun, deadline) do
-    if fun.() do
-      :ok
-    else
-      if System.monotonic_time(:millisecond) > deadline, do: flunk("wait_until timed out")
-      Process.sleep(5)
-      wait_until_loop(fun, deadline)
+  defp do_await_entered!(_tag, 0, _deadline), do: :ok
+
+  defp do_await_entered!(tag, remaining, deadline) do
+    wait_ms = max(deadline - System.monotonic_time(:millisecond), 0)
+
+    receive do
+      {^tag, _, _} -> do_await_entered!(tag, remaining - 1, deadline)
+    after
+      wait_ms -> flunk("timed out waiting for #{tag} (#{remaining} remaining)")
     end
   end
+
+  defp await_store_activity!(store, base_red, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    do_await_store_activity!(store, base_red, deadline)
+  end
+
+  defp do_await_store_activity!(store, base_red, deadline) do
+    cond do
+      not Process.alive?(store) ->
+        :ok
+
+      store_reductions(store) > base_red ->
+        :ok
+
+      System.monotonic_time(:millisecond) > deadline ->
+        :ok
+
+      true ->
+        :erlang.yield()
+        do_await_store_activity!(store, base_red, deadline)
+    end
+  end
+
+  defp store_reductions(pid) when is_pid(pid) do
+    case Process.info(pid, :reductions) do
+      {:reductions, r} -> r
+      nil -> 0
+    end
+  end
+
+  defp kill_and_await_down!(pid, timeout_ms) when is_pid(pid) do
+    if Process.alive?(pid) do
+      ref = Process.monitor(pid)
+      Process.exit(pid, :kill)
+
+      receive do
+        {:DOWN, ^ref, :process, ^pid, _} -> :ok
+      after
+        timeout_ms -> flunk("process #{inspect(pid)} did not exit within #{timeout_ms}ms")
+      end
+    else
+      :ok
+    end
+  end
+
+  defp kill_and_await_down!(_other, _timeout_ms), do: :ok
 end
