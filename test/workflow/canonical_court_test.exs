@@ -33,7 +33,7 @@ defmodule AshPPlan.Workflow.CanonicalCourtTest do
     end
 
     test "negative control: a double-record store doubles the standing tape" do
-      {:ok, inner} = Ets.start_link()
+      {:ok, _inner} = Ets.start_link()
 
       # Real broken implementation: `record/6` writes the checkpoint AND a shadow copy, so the
       # standing tape doubles and the exactly-once court's `length(tape) == 4` must flip.
@@ -470,12 +470,39 @@ defmodule AshPPlan.Workflow.CanonicalCourtTest do
       {:ok, _} = Engine.start(store, CanonicalExample.attrs(id))
       {:parked, :waiting} = Engine.attempt(store, id)
 
-      # The victim attempt parks at the gate; we kill it mid-flight (a real crash, not a
-      # simulated one), leaving its claim held by a dead process.
+      # No existing test support offers an effect that blocks inside drive on a controllable
+      # message (Engine.attempt claims, drives and releases in an `after`, and a parked run
+      # returns in microseconds). So the victim takes the claim directly through the Ets store
+      # claim API and then blocks forever: a real process holding a real claim, then killed.
       {victim, mon} =
-        spawn_monitor(fn -> Engine.attempt(store, id, store_module: Ets) end)
+        spawn_monitor(fn ->
+          {:ok, _} = Ets.claim(store, id, self(), 30_000, Clock.now())
 
-      Process.sleep(50)
+          receive do
+            :never_sent -> :ok
+          end
+        end)
+
+      # Bounded observable poll: the victim holds the run's claim.
+      poll_deadline = System.monotonic_time(:millisecond) + 5_000
+
+      wait_claimed = fn wait ->
+        cond do
+          Engine.fetch(store, id).claimed_by != nil ->
+            :ok
+
+          System.monotonic_time(:millisecond) > poll_deadline ->
+            flunk("victim attempt never reached the gate (no claim observed)")
+
+          true ->
+            receive do
+            after
+              1 -> wait.(wait)
+            end
+        end
+      end
+
+      wait_claimed.(wait_claimed)
       Process.exit(victim, :kill)
 
       receive do
@@ -484,8 +511,12 @@ defmodule AshPPlan.Workflow.CanonicalCourtTest do
         5_000 -> flunk("victim did not die")
       end
 
-      # The victim's claim is held by a dead process: lapse the lease on the test clock,
-      # signal again and converge.
+      # The claim is provably still held by the dead victim, so a takeover before the lease
+      # lapses is refused.
+      assert Engine.fetch(store, id).claimed_by == victim
+      assert Engine.attempt(store, id, store_module: Ets) == :taken
+
+      # Lapse the lease on the test clock, signal again and converge.
       Clock.advance(3_600_000)
       {:ok, _} = Engine.signal(store, id, DurableFx.signal_name(), :approved)
       Testing.drain(store, store_module: Ets, max_rounds: 10)

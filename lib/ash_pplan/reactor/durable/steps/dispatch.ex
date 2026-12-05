@@ -33,6 +33,13 @@ defmodule AshPPlan.Reactor.Durable.Steps.Dispatch do
 
   @impl true
   def run(arguments, context, options) do
+    case AshPPlan.Reactor.Durable.StatutoryGate.admit(arguments, context, options) do
+      :ok -> run_gated(arguments, context, options)
+      {:error, _} = refused -> refused
+    end
+  end
+
+  defp run_gated(arguments, context, options) do
     :ok = Await.assert_own_step!(context)
     %{store: store, run_id: parent_id} = context.durable
     mod = Await.store_module(context)
@@ -62,7 +69,10 @@ defmodule AshPPlan.Reactor.Durable.Steps.Dispatch do
          false <- Status.terminal?(child.status) do
       case Engine.cancel(store, child.id, store_module: mod) do
         {:ok, _} -> :ok
-        {:error, _} -> :ok
+        # The child ended (or is rolling back) between the read and the cancel: goal already held.
+        {:error, :not_cancellable} -> :ok
+        {:error, :no_such_run} -> :ok
+        {:error, _} = error -> error
       end
     else
       _ -> :ok
