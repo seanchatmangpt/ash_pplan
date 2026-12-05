@@ -16,35 +16,80 @@ defmodule AshPPlan.Reactor.Durable.SettleFsmTest do
   Code.require_file("lane_b_fixture.exs", __DIR__)
 
   alias AshPPlan.Durable.LaneBFx
+  alias AshPPlan.Realization
   alias AshPPlan.Reactor.Durable.{Clock, Engine, Status, Store.Ets, Testing}
+
+  defmodule HoldStep do
+    @moduledoc false
+    use Reactor.Step
+
+    @impl true
+    def run(_arguments, _context, options) do
+      gate = Keyword.fetch!(options, :gate)
+      test_pid = Agent.get(gate, & &1)
+      effect = Keyword.fetch!(options, :effect)
+      send(test_pid, {:step_entered, effect, self()})
+
+      receive do
+        {:release_step, ^effect} -> :ok
+      after
+        5_000 -> raise "timed out waiting for {:release_step, #{inspect(effect)}}"
+      end
+
+      case AshPPlan.Test.Effects.run(Keyword.fetch!(options, :effects), effect) do
+        {:ok, n} -> {:ok, {effect, n}}
+        {:error, _} = err -> err
+      end
+    end
+  end
+
+  defmodule HoldAdapter do
+    @moduledoc false
+    @behaviour AshPPlan.Reactor.Adapter
+
+    @impl true
+    def id, do: :settle_fsm_hold
+    @impl true
+    def available?, do: true
+    @impl true
+    def ops, do: [:verification_check]
+
+    @impl true
+    def step(op, options) do
+      AshPPlan.Reactor.Adapter.resolve(
+        __MODULE__,
+        %{verification_check: {HoldStep, []}},
+        op,
+        options
+      )
+    end
+  end
 
   setup do
     LaneBFx.install_adapter!()
+    previous = Application.get_env(:ash_pplan, :extra_adapters, %{})
+
+    Application.put_env(
+      :ash_pplan,
+      :extra_adapters,
+      Map.put(Map.new(previous), :settle_fsm_hold, HoldAdapter)
+    )
+
+    on_exit(fn -> Application.put_env(:ash_pplan, :extra_adapters, previous) end)
+
     Clock.use_test_clock()
     on_exit(&Clock.reset/0)
     name = :"fx_#{System.unique_integer([:positive])}"
+    gate = :"gate_#{System.unique_integer([:positive])}"
     {:ok, _} = AshPPlan.Test.Effects.start_link(name: name)
+    {:ok, _} = Agent.start_link(fn -> nil end, name: gate)
     {:ok, store} = Ets.start_link()
-    {:ok, store: store, fx: name}
+    {:ok, store: store, fx: name, gate: gate}
   end
 
   defp start(store, id, fx, opts \\ []) do
     {:ok, _rec} = Engine.start(store, LaneBFx.attrs(id, fx, opts))
     :ok
-  end
-
-  defp wait_until(fun, deadline \\ System.monotonic_time(:millisecond) + 2_000) do
-    cond do
-      fun.() ->
-        :ok
-
-      System.monotonic_time(:millisecond) < deadline ->
-        Process.sleep(10)
-        wait_until(fun, deadline)
-
-      true ->
-        flunk("condition never held within budget")
-    end
   end
 
   test "unwinding exits are failed and unwind_blocked only (no completed exit)" do
@@ -56,15 +101,30 @@ defmodule AshPPlan.Reactor.Durable.SettleFsmTest do
 
   test "a completion landing on a mid-run :unwinding record is refused (illegal transition)", %{
     store: s,
-    fx: fx
+    fx: fx,
+    gate: gate
   } do
-    # `verify` sleeps: while it runs, a concurrent rollback transition lands on the record
-    # (:unwinding has no :completed exit in the FSM); the finishing attempt must refuse
-    start(s, "h1", fx, extra: %{verify: [sleep: 200]})
+    # `verify` holds at a mailbox rendezvous: while it is in-flight, a concurrent rollback
+    # transition lands on the record (:unwinding has no :completed exit in the FSM); the
+    # finishing attempt must refuse.
+    test_pid = self()
+    Agent.update(gate, fn _ -> test_pid end)
+    attrs = LaneBFx.attrs("h1", fx)
+
+    attrs =
+      put_in(attrs, [:bindings, :verify], %Realization{
+        capability: "Verification.Check",
+        provider: :settle_fsm_hold,
+        binding: %{adapter: :settle_fsm_hold, op: :verification_check},
+        options: [effects: fx, effect: :verify, gate: gate]
+      })
+
+    {:ok, _rec} = Engine.start(s, attrs)
     attempt = Task.async(fn -> Engine.attempt(s, "h1") end)
-    wait_until(fn -> AshPPlan.Test.Effects.count(fx, :integrate) == 1 end)
+    assert_receive {:step_entered, :verify, step_pid}, 5_000
 
     {:ok, _} = Ets.transition(s, "h1", :any, :unwinding, %{error: :mid_run})
+    send(step_pid, {:release_step, :verify})
 
     assert {:failed, {:illegal_transition, %{from: :unwinding, to: :completed}}} =
              Task.await(attempt)

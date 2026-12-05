@@ -117,7 +117,7 @@ defmodule AshPPlan.Reactor.Durable.AwaitTest do
     assert {:ok, :late} = Task.await(task, 5000)
   end
 
-  # Audited bounded poll: waits until the waiter "go" is registered for run r1.
+  # Bounded yield poll: waits until the waiter "go" is registered for run r1.
   defp poll_parked(store, deadline) do
     cond do
       Enum.any?(Ets.waiters(store, "r1"), &(&1.name == "go")) ->
@@ -127,8 +127,7 @@ defmodule AshPPlan.Reactor.Durable.AwaitTest do
         flunk("Await task never parked within 5000ms")
 
       true ->
-        # SLEEP-CLASS: POLL-STEP
-        Process.sleep(1)
+        :erlang.yield()
         poll_parked(store, deadline)
     end
   end

@@ -19,7 +19,11 @@ defmodule AshPPlan.Telemetry.BroadcasterTest do
       spawn(fn ->
         Broadcaster.subscribe(server, topic)
         send(parent, {:subscribed, self()})
-        Process.sleep(:infinity)
+        ref = make_ref()
+
+        receive do
+          {:stop, ^ref} -> :ok
+        end
       end)
 
     assert_receive {:subscribed, ^pid}, 2_000
@@ -121,7 +125,9 @@ defmodule AshPPlan.Telemetry.BroadcasterTest do
     parked = parked_subscriber(server, :lifecycle)
     live = draining_subscriber(server, :lifecycle)
 
+    ref = Process.monitor(parked)
     Process.exit(parked, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^parked, :killed}, 2_000
 
     :ok = Broadcaster.broadcast(server, :lifecycle, status_event("l1"))
     assert_receive {:event, _}, 2_000

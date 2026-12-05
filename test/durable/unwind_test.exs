@@ -65,9 +65,16 @@ defmodule AshPPlan.Reactor.Durable.UnwindTest do
         :retry_forever ->
           {:retry, :never}
 
-        :slow ->
-          # SLEEP-CLASS: SCHEDULING (simulated slow step body; not test coordination)
-          Process.sleep(30)
+        :rendezvous ->
+          test_pid = Agent.get(log, & &1.test_pid)
+          send(test_pid, {:undo_entered, name, self()})
+
+          receive do
+            {:release_undo, ^name} -> :ok
+          after
+            5_000 -> raise "timed out waiting for {:release_undo, #{inspect(name)}}"
+          end
+
           Agent.update(log, &%{&1 | order: &1.order ++ [{name, value, args, nil}]})
           :ok
       end
@@ -82,7 +89,11 @@ defmodule AshPPlan.Reactor.Durable.UnwindTest do
   end
 
   setup do
-    {:ok, log} = Agent.start_link(fn -> %{order: [], calls: %{}, fixed?: false} end, name: @log)
+    {:ok, log} =
+      Agent.start_link(fn -> %{order: [], calls: %{}, fixed?: false, test_pid: nil} end,
+        name: @log
+      )
+
     {:ok, store} = Ets.start_link([])
     on_exit(fn -> if Process.alive?(log), do: Agent.stop(log) end)
     {:ok, store: store, log: log}
@@ -156,10 +167,21 @@ defmodule AshPPlan.Reactor.Durable.UnwindTest do
 
   test "racing rollbacks undo each step exactly once", %{store: s} do
     id = run!(s, "r4")
-    for n <- [:a, :b, :c, :d], do: stand(s, id, n, mode: :slow)
+    test_pid = self()
+    Agent.update(@log, &Map.put(&1, :test_pid, test_pid))
+    for n <- [:a, :b, :c, :d], do: stand(s, id, n, mode: :rendezvous)
 
-    1..8
-    |> Enum.map(fn _ -> Task.async(fn -> Unwind.run(s, id) end) end)
+    tasks = Enum.map(1..8, fn _ -> Task.async(fn -> Unwind.run(s, id) end) end)
+
+    entered =
+      Enum.map(1..4, fn _ ->
+        assert_receive {:undo_entered, name, pid}, 5_000
+        {name, pid}
+      end)
+
+    for {name, pid} <- entered, do: send(pid, {:release_undo, name})
+
+    tasks
     |> Task.await_many(10_000)
     |> Enum.each(&assert(match?({:ok, _}, &1)))
 

@@ -35,7 +35,13 @@ defmodule AshPPlan.Reactor.Durable.CrashStore do
     if victim do
       Process.exit(victim, :kill)
       # If the victim is another process, make sure the caller does not run on past the boundary.
-      if victim != self(), do: Process.sleep(:infinity)
+      if victim != self() do
+        ref = make_ref()
+
+        receive do
+          {:halt_forever, ^ref} -> :ok
+        end
+      end
     end
 
     :ok

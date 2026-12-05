@@ -18,9 +18,6 @@ defmodule AshPPlan.Reactor.Durable.CancelTest do
   """
   use ExUnit.Case, async: false
 
-  Code.require_file("lane_b_fixture.exs", __DIR__)
-
-  alias AshPPlan.Durable.LaneBFx
   alias AshPPlan.Realization
   alias AshPPlan.Reactor.Durable.{Clock, Engine, Testing}
   alias AshPPlan.Reactor.Durable.Store.Ets
@@ -41,7 +38,17 @@ defmodule AshPPlan.Reactor.Durable.CancelTest do
 
       case AshPPlan.Test.Effects.run(effects, effect) do
         {:ok, n} ->
-          if ms = opts[:sleep], do: Process.sleep(ms)
+          if opts[:hold] do
+            test_pid = Agent.get(Keyword.fetch!(opts, :state), & &1.test_pid)
+            send(test_pid, {:step_entered, effect, self()})
+
+            receive do
+              {:release_step, ^effect} -> :ok
+            after
+              5_000 -> raise "timed out waiting for {:release_step, #{inspect(effect)}}"
+            end
+          end
+
           {:ok, {effect, n}}
 
         {:error, _} = err ->
@@ -107,7 +114,9 @@ defmodule AshPPlan.Reactor.Durable.CancelTest do
     {:ok, _} = Effects.start_link(name: @fx)
 
     {:ok, _} =
-      Agent.start_link(fn -> %{order: [], undo_fail?: false, identity: nil} end, name: @state)
+      Agent.start_link(fn -> %{order: [], undo_fail?: false, identity: nil, test_pid: nil} end,
+        name: @state
+      )
 
     {:ok, store} = Ets.start_link()
     {:ok, store: store}
@@ -227,11 +236,14 @@ defmodule AshPPlan.Reactor.Durable.CancelTest do
   end
 
   test "a cancel landing mid-attempt wins: the in-flight forward attempt rolls back", %{store: s} do
-    {:ok, _} = Engine.start(s, spine("m1", [{:slow, "File.Write", :file_write, [sleep: 250]}]))
+    test_pid = self()
+    Agent.update(@state, &Map.put(&1, :test_pid, test_pid))
+    {:ok, _} = Engine.start(s, spine("m1", [{:slow, "File.Write", :file_write, [hold: true]}]))
     task = Task.async(fn -> Engine.attempt(s, "m1") end)
 
-    LaneBFx.until(fn -> Effects.count(@fx, :slow) >= 1 end, 200)
+    assert_receive {:step_entered, :slow, step_pid}, 5_000
     assert {:ok, %{status: :cancelling}} = Engine.cancel(s, "m1")
+    send(step_pid, {:release_step, :slow})
 
     assert {:rolled_back, :cancelled} = Task.await(task, 10_000)
     assert Testing.status(s, "m1") == :cancelled
