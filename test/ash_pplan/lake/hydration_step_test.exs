@@ -28,8 +28,14 @@ defmodule AshPPlan.Lake.HydrationStepTest do
         send(notify, {:stage2_worker_pid, self()})
       end
 
-      if delay_ms = Keyword.get(opts, :delay_ms) do
-        Process.sleep(delay_ms)
+      if wait_gate = Keyword.get(opts, :wait_gate) do
+        {gate_ref, max_wait_ms} = wait_gate
+
+        receive do
+          {:release, ^gate_ref} -> :ok
+        after
+          max_wait_ms -> :ok
+        end
       end
 
       if Keyword.get(opts, :crash, false) do
@@ -248,9 +254,11 @@ defmodule AshPPlan.Lake.HydrationStepTest do
   describe "timeout bounding and fault isolation" do
     test "kills a hanging Stage 2 worker at timeout_ms and returns typed refusal",
          %{table: table, counter: counter} do
+      gate_ref = make_ref()
+
       hanging_fetcher =
         {Stage2Store, :fetch_slice,
-         [table, counter, [delay_ms: 5_000, notify_worker_pid: self()]]}
+         [table, counter, [wait_gate: {gate_ref, 5_000}, notify_worker_pid: self()]]}
 
       t0 = System.monotonic_time(:millisecond)
 
@@ -260,18 +268,23 @@ defmodule AshPPlan.Lake.HydrationStepTest do
                HydrationStep.hydrate(%{}, fetcher: hanging_fetcher, timeout_ms: 25)
 
       elapsed_ms = System.monotonic_time(:millisecond) - t0
-      # delay_ms is 5_000; < 1_000 avoids scheduler-jitter flakes under parallel load
+      # wait_gate bound is 5_000; < 1_000 avoids scheduler-jitter flakes under parallel load
       assert elapsed_ms < 1_000
 
       assert_receive {:stage2_worker_pid, worker_pid}, 100
+      worker_ref = Process.monitor(worker_pid)
+      assert_receive {:DOWN, ^worker_ref, :process, ^worker_pid, reason}, 100
+      assert reason in [:killed, :noproc]
       refute Process.alive?(worker_pid)
     end
 
     test "supports non-blocking graceful degradation on timeout and kills the worker",
          %{table: table, counter: counter} do
+      gate_ref = make_ref()
+
       hanging_fetcher =
         {Stage2Store, :fetch_slice,
-         [table, counter, [delay_ms: 5_000, notify_worker_pid: self()]]}
+         [table, counter, [wait_gate: {gate_ref, 5_000}, notify_worker_pid: self()]]}
 
       assert {:ok, envelope} =
                HydrationStep.hydrate(%{},
@@ -289,6 +302,9 @@ defmodule AshPPlan.Lake.HydrationStepTest do
       assert envelope.sha256 == nil
 
       assert_receive {:stage2_worker_pid, worker_pid}, 100
+      worker_ref = Process.monitor(worker_pid)
+      assert_receive {:DOWN, ^worker_ref, :process, ^worker_pid, reason}, 100
+      assert reason in [:killed, :noproc]
       refute Process.alive?(worker_pid)
     end
 
@@ -304,7 +320,8 @@ defmodule AshPPlan.Lake.HydrationStepTest do
 
     test "preserves Stage 1 hot-path p99.9 latency ceiling under concurrent slow Stage 2 hydration",
          %{table: table, counter: counter} do
-      slow_fetcher = {Stage2Store, :fetch_slice, [table, counter, [delay_ms: 500]]}
+      gate_ref = make_ref()
+      slow_fetcher = {Stage2Store, :fetch_slice, [table, counter, [wait_gate: {gate_ref, 500}]]}
 
       hydration_tasks =
         for _ <- 1..8 do
