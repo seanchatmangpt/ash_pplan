@@ -310,17 +310,13 @@ defmodule AshPPlan.StateMirrorTest do
       assert_receive {:DOWN, ^ref, :process, ^pid1, :killed}, 1_000
 
       # Wait for supervisor to restart the child under the registered name
-      pid2 =
-        Enum.reduce_while(1..50, nil, fn _, _ ->
-          case Process.whereis(name) do
-            pid when is_pid(pid) and pid != pid1 ->
-              {:halt, pid}
-
-            _ ->
-              Process.sleep(10)
-              {:cont, nil}
-          end
-        end)
+      assert {:ok, pid2} =
+               await_until(fn ->
+                 case Process.whereis(name) do
+                   pid when is_pid(pid) and pid != pid1 -> {:ok, pid}
+                   _ -> :retry
+                 end
+               end)
 
       assert is_pid(pid2)
       assert pid2 != pid1
@@ -355,7 +351,14 @@ defmodule AshPPlan.StateMirrorTest do
       assert :ok = StateMirror.stop(pid)
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 1_000
 
-      Process.sleep(30)
+      assert {:ok, :undefined} =
+               await_until(fn ->
+                 case Supervisor.which_children(sup) do
+                   [{_, ^pid, :worker, [StateMirror]}] -> :retry
+                   [{_, child_pid, :worker, [StateMirror]}] -> {:ok, child_pid}
+                 end
+               end)
+
       assert Process.whereis(name) == nil
     end
 
@@ -440,17 +443,13 @@ defmodule AshPPlan.StateMirrorTest do
       assert_receive {:DOWN, ^ref_a, :process, ^pid_a1, :killed}, 1_000
 
       # Wait for supervisor to restart participant A
-      pid_a2 =
-        Enum.reduce_while(1..50, nil, fn _, _ ->
-          case Process.whereis(name_a) do
-            pid when is_pid(pid) and pid != pid_a1 ->
-              {:halt, pid}
-
-            _ ->
-              Process.sleep(10)
-              {:cont, nil}
-          end
-        end)
+      assert {:ok, pid_a2} =
+               await_until(fn ->
+                 case Process.whereis(name_a) do
+                   pid when is_pid(pid) and pid != pid_a1 -> {:ok, pid}
+                   _ -> :retry
+                 end
+               end)
 
       assert is_pid(pid_a2)
       assert pid_a2 != pid_a1
@@ -505,6 +504,26 @@ defmodule AshPPlan.StateMirrorTest do
 
       assert {:ok, %{seq: 1, tuple: {%{tenant: "beta", ok: true}, [_], _, _}}} =
                StateMirror.apply_delta(pid_b, %{ok: true})
+    end
+  end
+
+  defp await_until(fun, timeout_ms \\ 1_000) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    do_await_until(fun, deadline)
+  end
+
+  defp do_await_until(fun, deadline) do
+    case fun.() do
+      {:ok, value} ->
+        {:ok, value}
+
+      :retry ->
+        if System.monotonic_time(:millisecond) >= deadline do
+          {:error, :timeout}
+        else
+          :erlang.yield()
+          do_await_until(fun, deadline)
+        end
     end
   end
 end
