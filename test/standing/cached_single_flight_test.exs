@@ -137,15 +137,16 @@ defmodule AshPPlan.Standing.CachedSingleFlightTest do
       gate = :ets.new(:sf_crash_gate, [:public, :set])
       :ets.insert(gate, {:go, false})
 
+      parent = self()
+
       doomed = fn ->
         :ets.update_counter(spy, :computes, 1)
+        send(parent, {:claim_held, self()})
 
         wait_for_gate(gate)
         # simulate a hard kill mid-compute: no after-clause runs, claim leaks
         exit(:simulated_crash)
       end
-
-      parent = self()
 
       crasher =
         spawn(fn ->
@@ -154,7 +155,13 @@ defmodule AshPPlan.Standing.CachedSingleFlightTest do
         end)
 
       # wait until the doomed racer holds the claim, then release the gate
-      wait_until(fn -> match?([{^key, _}], :ets.lookup(@claims, key)) end)
+      receive do
+        {:claim_held, ^crasher} -> :ok
+      after
+        2_000 -> flunk("crasher never acquired flight claim")
+      end
+
+      assert [{^key, {:computing, ^crasher}}] = :ets.lookup(@claims, key)
       :ets.insert(gate, {:go, true})
       send(crasher, :recheck)
 
@@ -184,19 +191,6 @@ defmodule AshPPlan.Standing.CachedSingleFlightTest do
     after
       Application.delete_env(:ash_pplan, :standing_flight_timeout_ms)
       Cached.clear()
-    end
-  end
-
-  defp wait_until(fun, tries \\ 200)
-
-  defp wait_until(_fun, 0), do: flunk("condition never became true")
-
-  defp wait_until(fun, tries) do
-    if fun.() do
-      :ok
-    else
-      Process.sleep(5)
-      wait_until(fun, tries - 1)
     end
   end
 end
