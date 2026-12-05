@@ -2,15 +2,19 @@ defmodule AshPPlan.Stress.ChainSealStormTest do
   @moduledoc """
   Concurrency storm over the real `AshPPlan.Standing.Chain` (a pure, immutable,
   in-memory hash-chained ledger — no persistent surface exists, so the storm
-  proves seal-vs-append races deterministically instead of kill+reopen).
+  proves invariants under scheduler-decided seal-vs-append interleaving
+  instead of kill+reopen; the interleaving itself is NOT deterministic).
 
   32 workers x 25 pending+outcome pairs each on ONE shared chain held by a
   serializing holder process, while concurrent sealers race the appends. The
   holder serializes mutation with the real `Chain` functions (the chain is the
   same data every worker sees; interleaving is decided by the scheduler, not
   by the test), and the head hash is sampled after every accepted transition to
-  prove monotonicity. The storm runs 20 rounds with per-round shuffled worker
-  orders, so seal landing at every point of the append stream is exercised.
+  prove monotonicity. The storm runs 20 rounds; the scheduler decides where the
+  seal lands in the append stream. Seal-vs-append overlap (a lane `:sealed`
+  refusal or stranded op) cannot be forced deterministically, so it is reported
+  but not asserted; the asserted laws are the exact conservation invariant and
+  acked > 0 (appends demonstrably did work) every round.
 
   Courts:
 
@@ -114,9 +118,8 @@ defmodule AshPPlan.Stress.ChainSealStormTest do
           {:ok, holder} = Holder.start_link()
           parent = self()
 
-          # Per-round shuffled dispatch order: the scheduler plus per-lane
-          # randomized interleave decides where the seal lands in the append
-          # stream (deterministically proved across rounds, not per-round).
+          # Lanes spawn in fixed order; the BEAM scheduler decides the
+          # interleave and thus where the seal lands in the append stream.
           pids =
             for w <- 1..@workers do
               spawn_link(fn ->
@@ -221,10 +224,30 @@ defmodule AshPPlan.Stress.ChainSealStormTest do
                    "round #{round}: malformed head #{inspect(h)}"
           end)
 
+          lane_refused = Enum.sum(Enum.map(lanes, &length(&1.refused)))
+
+          skipped_outcomes =
+            lanes
+            |> Enum.flat_map(& &1.stranded)
+            |> Enum.count(fn {op, _} -> op == :pending end)
+
+          # Per-round conservation: every issued op is acked, typed-refused at
+          # fire time, or never issued (outcome skipped after a refused pending).
+          assert length(acked) > 0, "round #{round}: no append was acked"
+
+          assert length(acked) + lane_refused + skipped_outcomes ==
+                   @workers * @pairs_per_worker * 2,
+                 "round #{round}: op accounting leak"
+
           %{
             round: round,
+            skipped: skipped_outcomes,
+            lane_refused: lane_refused,
+            churn_seal_refusals: length(refused_seals),
             acked: length(acked),
-            refused: length(drained) + Enum.sum(Enum.map(lanes, &length(&1.refused)))
+            drain_acks: Enum.count(drained, &match?({:ack, _}, &1)),
+            drain_refused: Enum.count(drained, &match?({:error, _}, &1)),
+            refused: Enum.count(drained, &match?({:error, _}, &1)) + lane_refused
           }
         end
       end)
@@ -241,7 +264,22 @@ defmodule AshPPlan.Stress.ChainSealStormTest do
       seal_wins=1 per round (all #{total_rounds} rounds)
     """)
 
-    assert issued == total_acked + total_refused + 0 or total_acked > 0
+    total_lane_refused = Enum.sum(Enum.map(rounds, & &1.lane_refused))
+    total_skipped = Enum.sum(Enum.map(rounds, & &1.skipped))
+
+    assert issued == total_acked + total_lane_refused + total_skipped
+
+    # Seal-vs-append overlap (lane :sealed refusals / stranded ops) depends on
+    # the BEAM scheduler and cannot be forced deterministically, so it is
+    # reported, not asserted. Churn :unpaired_pending refusals do not prove
+    # overlap and are deliberately not counted as a contention witness.
+    assert total_acked > 0, "no append was acked across the storm"
+
+    IO.puts("""
+      overlap_witness: lane_sealed_refusals=#{total_lane_refused} stranded_pendings=#{total_skipped}
+      drain_acks=#{Enum.sum(Enum.map(rounds, & &1.drain_acks))} drain_refusals=#{Enum.sum(Enum.map(rounds, & &1.drain_refused))}
+      churn_seal_refusals=#{Enum.sum(Enum.map(rounds, & &1.churn_seal_refusals))} (not overlap evidence)
+    """)
   end
 
   # Sealer: hammer the real Chain.seal/4 while appends churn. Every churn
