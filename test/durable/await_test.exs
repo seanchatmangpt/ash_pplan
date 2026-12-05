@@ -8,6 +8,8 @@ defmodule AshPPlan.Reactor.Durable.AwaitTest do
   """
   use ExUnit.Case, async: false
 
+  doctest AshPPlan.Reactor.Durable.Steps.Await
+
   alias AshPPlan.Reactor.Durable.{Clock, TimeoutError}
   alias AshPPlan.Reactor.Durable.Steps.Await
   alias AshPPlan.Reactor.Durable.Store.Ets
@@ -21,6 +23,13 @@ defmodule AshPPlan.Reactor.Durable.AwaitTest do
       Ets.start_run(store, %{id: "r1", model: nil, bindings: %{}, inputs: %{}, context: %{}})
 
     %{store: store}
+  end
+
+  test "block_ms is clamped to 0..30_000" do
+    assert Await.clamp_block_ms(-1) == 0
+    assert Await.clamp_block_ms(250) == 250
+    assert Await.clamp_block_ms(10_000_000) == 30_000
+    assert Await.clamp_block_ms(nil) == 0
   end
 
   defp ctx(store, name \\ :w),
@@ -102,8 +111,25 @@ defmodule AshPPlan.Reactor.Durable.AwaitTest do
 
   test "block_ms returns a signal that lands in the window", %{store: store} do
     task = Task.async(fn -> Await.run(%{}, ctx(store), signal: "go", block_ms: 2000) end)
-    Process.sleep(50)
+    deadline = System.monotonic_time(:millisecond) + 5000
+    poll_parked(store, deadline)
     {:ok, _} = Ets.deliver_signal(store, "r1", "go", :late)
     assert {:ok, :late} = Task.await(task, 5000)
+  end
+
+  # Audited bounded poll: waits until the waiter "go" is registered for run r1.
+  defp poll_parked(store, deadline) do
+    cond do
+      Enum.any?(Ets.waiters(store, "r1"), &(&1.name == "go")) ->
+        :ok
+
+      System.monotonic_time(:millisecond) > deadline ->
+        flunk("Await task never parked within 5000ms")
+
+      true ->
+        # SLEEP-CLASS: POLL-STEP
+        Process.sleep(1)
+        poll_parked(store, deadline)
+    end
   end
 end

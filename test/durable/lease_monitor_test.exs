@@ -39,10 +39,32 @@ defmodule AshPPlan.Reactor.Durable.LeaseMonitorTest do
     assert {:held, ^worker, 1} = LeaseMonitor.status(monitor, run_id)
 
     # Crash the worker
+    ref = Process.monitor(worker)
     send(worker, :die)
-    :timer.sleep(20)
+    assert_receive {:DOWN, ^ref, :process, ^worker, :crash}, 1_000
 
-    # Lease is immediately vacant!
-    assert :vacant = LeaseMonitor.status(monitor, run_id)
+    # Lease becomes vacant via the monitor's DOWN handling, well under the 30s delay.
+    deadline = System.monotonic_time(:millisecond) + 2_000
+    assert :vacant = await_status(monitor, run_id, :vacant, deadline)
+  end
+
+  # Bounded poll on the real observable (LeaseMonitor.status/2); the receive-after
+  # is the single poll step.
+  defp await_status(monitor, run_id, expected, deadline) do
+    status = LeaseMonitor.status(monitor, run_id)
+
+    cond do
+      status == expected ->
+        status
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        status
+
+      true ->
+        receive do
+        after
+          1 -> await_status(monitor, run_id, expected, deadline)
+        end
+    end
   end
 end
