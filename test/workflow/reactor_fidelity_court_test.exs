@@ -17,14 +17,26 @@ defmodule AshPPlan.Workflow.ReactorFidelityCourtTest do
     @impl true
     def run(args, _ctx, opts) do
       name = Keyword.fetch!(opts, :name)
-      started = System.monotonic_time(:millisecond)
-      Process.sleep(Keyword.get(opts, :sleep, 0))
+
+      case Keyword.get(opts, :barrier) do
+        {barrier, peers} ->
+          if name in peers do
+            send(barrier, {:ready, name, self()})
+
+            receive do
+              :go -> :ok
+            after
+              2_000 -> raise "barrier timeout for #{inspect(name)}"
+            end
+          end
+
+        nil ->
+          :ok
+      end
 
       {:ok,
        %{
          name: name,
-         started: started,
-         ended: System.monotonic_time(:millisecond),
          saw: args |> Map.drop([:input]) |> Map.values() |> Enum.map(& &1.name)
        }}
     end
@@ -48,7 +60,7 @@ defmodule AshPPlan.Workflow.ReactorFidelityCourtTest do
     m
   end
 
-  defp bind(m, sleep \\ 0),
+  defp bind(m, opts \\ []),
     do:
       Map.new(
         m.tasks,
@@ -57,7 +69,7 @@ defmodule AshPPlan.Workflow.ReactorFidelityCourtTest do
            capability: "File.Write",
            provider: :file,
            binding: %{adapter: :rec, op: :rec},
-           options: [name: &1.id, sleep: sleep]
+           options: Keyword.merge([name: &1.id], opts)
          }}
       )
 
@@ -86,9 +98,21 @@ defmodule AshPPlan.Workflow.ReactorFidelityCourtTest do
   end
 
   test "run honors ordering and independent tasks run concurrently" do
+    barrier =
+      spawn_link(fn ->
+        waiters =
+          for expected <- [:a, :b] do
+            receive do
+              {:ready, ^expected, from} -> from
+            end
+          end
+
+        for from <- waiters, do: send(from, :go)
+      end)
+
     m = model([[id: :a], [id: :b], [id: :c, depends_on: [:a, :b]]])
-    {:ok, r} = Proj.project(m, bind(m, 150), adapters: @adapters)
-    assert {:ok, c} = Reactor.run(r, %{input: 1}, %{}, async?: true)
+    {:ok, r} = Proj.project(m, bind(m, barrier: {barrier, [:a, :b]}), adapters: @adapters)
+    assert {:ok, c} = Reactor.run(r, %{input: 1}, %{}, async?: true, max_concurrency: 4)
     assert c.name == :c
     assert Enum.sort(c.saw) == [:a, :b]
   end

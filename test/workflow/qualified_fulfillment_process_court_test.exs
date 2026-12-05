@@ -116,8 +116,29 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
     :ok = start(t, collab, id, %{await_human_release: [block_ms: 30_000]})
 
     parent = self()
+    park_ref = make_ref()
+
+    :ok =
+      :sys.install(
+        store,
+        {park_ref,
+         fn
+           :waiting,
+           {:in, {:"$gen_call", from, {:park, ^id, _name, _kind, _deadline, _opts}}},
+           _ ->
+             {:parking, from}
+
+           {:parking, from}, {:out, {:ok, _waiter}, from, _state}, _ ->
+             send(parent, {:waiter_parked, park_ref})
+             :done
+
+           state, _event, _proc_state ->
+             state
+         end, :waiting}
+      )
+
     victim = spawn(fn -> send(parent, {:attempt, Engine.attempt(store, id)}) end)
-    await_waiter(store, id)
+    await_waiter(store, id, park_ref, victim)
 
     assert Effects.all(effects) == %{admit: 1, authorize: 1, pick_robot: 1}
     assert Effects.count(effects, :commit) == 0
@@ -330,17 +351,32 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
     ]
   end
 
-  defp await_waiter(store, id, tries \\ 400) do
-    cond do
-      Testing.waiting_on(store, id) != [] ->
+  defp await_waiter(store, id, park_ref, victim) do
+    mref = Process.monitor(victim)
+
+    try do
+      if Testing.waiting_on(store, id) != [] do
         :ok
+      else
+        receive do
+          {:waiter_parked, ^park_ref} ->
+            :ok
 
-      tries == 0 ->
-        flunk("attempt never parked a waiter")
+          {:DOWN, ^mref, :process, ^victim, reason} ->
+            flunk("attempt exited before parking a waiter: #{inspect(reason)}")
+        after
+          5_000 -> flunk("attempt never parked a waiter")
+        end
+      end
+    after
+      Process.demonitor(mref, [:flush])
+      :sys.remove(store, park_ref)
 
-      true ->
-        Process.sleep(10)
-        await_waiter(store, id, tries - 1)
+      receive do
+        {:waiter_parked, ^park_ref} -> :ok
+      after
+        0 -> :ok
+      end
     end
   end
 

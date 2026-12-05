@@ -29,25 +29,21 @@ defmodule AshPPlan.Reactor.DomainActionTenantCourtTest do
     Ash.DataLayer.Ets.stop(TenantNote)
     table = Ash.DataLayer.Ets.Info.table(TenantNote)
 
-    wait_until(fn ->
-      Process.whereis(Module.concat(table, TableManager)) == nil
-    end)
-
-    :ok
-  end
-
-  defp wait_until(fun, deadline \\ System.monotonic_time(:millisecond) + 5_000) do
-    cond do
-      fun.() ->
+    case Process.whereis(Module.concat(table, TableManager)) do
+      nil ->
         :ok
 
-      System.monotonic_time(:millisecond) >= deadline ->
-        flunk("ETS TableManager did not stop")
+      pid ->
+        ref = Process.monitor(pid)
 
-      true ->
-        Process.sleep(1)
-        wait_until(fun, deadline)
+        receive do
+          {:DOWN, ^ref, :process, ^pid, _} -> :ok
+        after
+          5_000 -> flunk("ETS TableManager did not stop")
+        end
     end
+
+    :ok
   end
 
   describe "caller tenant propagation across Ash.Changeset, Ash.Query, and Ash.ActionInput" do

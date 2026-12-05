@@ -65,33 +65,25 @@ defmodule AshPPlan.ReactorAdaptersAshReactorExtendedCourtTest do
 
   setup do
     Ash.DataLayer.Ets.stop(Item)
-    # stop/1 is a bare Process.exit(pid, :shutdown): the table-owning
-    # TableManager tears down asynchronously, so the next test can hit
-    # {:error, {:already_started, _}} while the dying manager still holds the
-    # registered name and then wrap a table that no longer exists ("table
-    # identifier does not refer to an existing ETS table"). Wait for the old
-    # manager to be fully gone so the next op starts a clean one.
+    # Wait deterministically on any still-registered TableManager pid so the
+    # next op always starts a clean table.
     table = Ash.DataLayer.Ets.Info.table(Item)
 
-    wait_until(fn ->
-      Process.whereis(Module.concat(table, TableManager)) == nil
-    end)
-
-    :ok
-  end
-
-  defp wait_until(fun, deadline \\ System.monotonic_time(:millisecond) + 5_000) do
-    cond do
-      fun.() ->
+    case Process.whereis(Module.concat(table, TableManager)) do
+      nil ->
         :ok
 
-      System.monotonic_time(:millisecond) >= deadline ->
-        flunk("ETS TableManager did not stop")
+      pid ->
+        ref = Process.monitor(pid)
 
-      true ->
-        Process.sleep(1)
-        wait_until(fun, deadline)
+        receive do
+          {:DOWN, ^ref, :process, ^pid, _} -> :ok
+        after
+          5_000 -> flunk("ETS TableManager did not stop")
+        end
     end
+
+    :ok
   end
 
   defp run_op(op, arguments, options) do
