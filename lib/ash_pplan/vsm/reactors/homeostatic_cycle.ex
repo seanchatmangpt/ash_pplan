@@ -5,7 +5,7 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
   Attenuate and Bargain define `undo/4` (destroy their record on downstream failure). The S1 step's `compensate/4` moves the system to `:quarantined_dark` (no interrupt created). The S1 work is data: `s1_mfa` is `{module, function, args}` returning
   `{:ok, term}` or `{:error, reason}` (never a closure).
   The MFA must be listed in `config :ash_pplan, :s1_allowed_mfas` (default `[]`); anything else
-  returns `{:error, {:s1_mfa_not_allowed, mfa}}` without being invoked.
+  returns `{:error, {:s1_not_allowed, m, f, arity}}` without being invoked.
   """
   use Reactor
 
@@ -131,7 +131,7 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
           apply(m, f, a)
 
         true ->
-          {:error, {:s1_mfa_not_allowed, mfa}}
+          {:error, {:s1_not_allowed, m, f, length(a)}}
       end
     end
 
