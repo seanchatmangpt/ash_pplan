@@ -31,7 +31,8 @@ defmodule AshPPlan.MirrorSim.ProvidersTest do
   test "index parity: wire inventory equals Index.modules/0", %{base: base} do
     {200, %{"providers" => ps}} = call(:get, base <> "/providers/index")
     assert Enum.map(ps, & &1["id"]) == direct_ids(Index.modules())
-    assert length(ps) == 11
+    # 12 modules in lib/ash_pplan/providers/index.ex (GcpPubSub at :17)
+    assert length(ps) == 12
 
     for p <- ps do
       mod = Enum.find(Index.modules(), &(to_string(&1.id()) == p["id"]))
@@ -117,7 +118,8 @@ defmodule AshPPlan.MirrorSim.ProvidersTest do
       post(base, "/resolve", %{"capability" => "File.Write", "seal" => ["file"]})
 
     assert body["broken_term"] == "no_qualified_provider"
-    assert length(body["rejected"]) == 10
+    # 12 providers (index.ex:17 GcpPubSub) minus the sealed file provider
+    assert length(body["rejected"]) == 11
     refute Enum.any?(body["rejected"], &(&1["provider"] == "file"))
     assert Enum.all?(body["rejected"], &(&1["why"] == ":capability_unsupported"))
   end
@@ -238,8 +240,20 @@ defmodule AshPPlan.MirrorSim.ProvidersTest do
     assert {422, %{"reason" => r4}} = post(base, "/check", Map.put(ok, "authority", "do"))
     assert r4 =~ "authority_exceeds_ceiling"
 
-    direct = Qualify.check(%{capability: "File.Read"}, %{}, ["File.Read"], [], [], [:none])
+    direct =
+      Qualify.check(
+        %{capability: "File.Read", authority: :none},
+        %{},
+        ["File.Read"],
+        [],
+        [],
+        [:none]
+      )
+
     assert direct == :ok
+
+    assert Qualify.check(%{capability: "File.Read"}, %{}, ["File.Read"], [], [], [:none]) ==
+             {:error, {:authority_exceeds_ceiling, :construct}}
   end
 
   test "file provider executes for real inside the sandbox", %{base: base} do

@@ -86,6 +86,7 @@ defmodule AshPPlan.MirrorSim.State do
       %{module: Obligation, fun: :verify_digest, arity: 1, route: "/state/obligation/verify"},
       %{module: Realization, fun: :adapters, arity: 0, route: "/state/realization/adapters"},
       %{module: Realization, fun: :op_for, arity: 1, route: "/state/realization/op_for"},
+      %{module: Realization, fun: :fetch_op, arity: 1, route: "/state/realization/fetch_op"},
       %{module: Realization, fun: :validate, arity: 1, route: "/state/realization/validate"},
       %{module: Realization, fun: :from_map, arity: 2, route: "/state/realization/from_map"},
       %{module: Realization, fun: :new, arity: 2, route: "/state/realization/new"},
@@ -215,6 +216,10 @@ defmodule AshPPlan.MirrorSim.State do
         other -> {:error, %{reason: :capability_must_be_string, capability: other}}
       end
     end)
+  end
+
+  post "/realization/fetch_op" do
+    run(conn, fn p -> Realization.fetch_op(Map.get(p, "capability")) end)
   end
 
   post "/realization/validate" do

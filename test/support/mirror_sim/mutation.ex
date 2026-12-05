@@ -313,6 +313,7 @@ defmodule AshPPlan.MirrorSim.Mutation do
                 before_exit: 0,
                 after_exit: after_code,
                 kill_kind: kill_kind(status, after_out),
+                failing_tests: failing_tests(status, after_out),
                 baseline_sha: real_sha,
                 shim_sha: shim_sha,
                 restore: restore,
@@ -342,6 +343,16 @@ defmodule AshPPlan.MirrorSim.Mutation do
         :no_site
     end
   end
+
+  # Names of the ExUnit tests that failed under the shim (attribution: which test killed it).
+  defp failing_tests(:killed, out) do
+    ~r/^\s+\d+\) test (.+?) \(/m
+    |> Regex.scan(out, capture: :all_but_first)
+    |> List.flatten()
+    |> Enum.take(8)
+  end
+
+  defp failing_tests(_, _), do: []
 
   defp kill_kind(:killed, out),
     do: if(out =~ @compile_error, do: :compile_error, else: :test_failure)

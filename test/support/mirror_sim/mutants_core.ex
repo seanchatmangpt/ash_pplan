@@ -77,8 +77,8 @@ defmodule AshPPlan.MirrorSim.MutantsCore do
       m(
         "CMP-04-missing-handlers-admitted",
         @compiler,
-        ~S'missing != [] -> {:error, error(:missing_handlers, %{steps: missing})}',
-        ~S'missing != [] -> :ok',
+        ~S'{:error, error(:missing_handlers, %{steps: missing})}',
+        ~S':ok',
         @c_sem_court,
         :probable
       ),

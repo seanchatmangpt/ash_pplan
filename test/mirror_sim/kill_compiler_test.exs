@@ -43,6 +43,52 @@ defmodule AshPPlan.MirrorSim.KillCompilerTest do
     assert edges == [{"urn:kc:b", "urn:kc:ghost"}]
   end
 
+  # CMP-03 alt: dropping Enum.uniq at the predecessor comprehension
+  test "CMP-03 same dangling predecessor repeated yields one edge; distinct ones all listed" do
+    plan = %{
+      iri: "urn:kc:plan_dangling_twice",
+      steps: [
+        step("urn:kc:a"),
+        step("urn:kc:b", ["urn:kc:ghost", "urn:kc:ghost", "urn:kc:ghost2"])
+      ]
+    }
+
+    assert {:error, %Error{reason: :dangling_predecessors, details: %{edges: edges}}} =
+             Compiler.compile_spec(plan, handlers())
+
+    assert edges == [{"urn:kc:b", "urn:kc:ghost"}, {"urn:kc:b", "urn:kc:ghost2"}]
+  end
+
+  # CMP-19 alt: admit_powl error clause turned into :ok. Negative control: a
+  # genuinely unsound POWL model must be refused with its typed reason, while
+  # the unsupported-shape input (below) still compiles.
+  test "CMP-19 negative control: loop with choice body is refused with typed reason" do
+    alias AshPPlan.POWL
+
+    node =
+      POWL.loop(
+        "urn:kc:loop",
+        POWL.choice("urn:kc:choice", [POWL.activity("urn:kc:a"), POWL.activity("urn:kc:b")]),
+        POWL.activity("urn:kc:redo")
+      )
+
+    plan = %{
+      iri: "urn:kc:plan_bad_powl",
+      steps: [step("urn:kc:a"), step("urn:kc:b", ["urn:kc:a"])],
+      formalism: :powl,
+      plan: node
+    }
+
+    assert {:error, %Error{reason: :loop_choice_body, details: details}} =
+             Compiler.compile_spec(plan, handlers())
+
+    assert details == %{block: %{block_id: "urn:kc:loop", body_id: "urn:kc:choice"}}
+
+    # Same steps without the unsound model compile.
+    assert {:ok, %Reactor{}} =
+             Compiler.compile_spec(Map.drop(plan, [:formalism, :plan]), handlers())
+  end
+
   # CMP-19: admit_powl(unsupported_powl_shape) :ok -> {:error, ...}
   test "CMP-19 unsupported POWL shape is not a refusal; structural path compiles" do
     plan = %{
@@ -54,6 +100,18 @@ defmodule AshPPlan.MirrorSim.KillCompilerTest do
 
     assert {:ok, %Reactor{id: "urn:kc:plan_unsupported_shape"}} =
              Compiler.compile_spec(plan, handlers())
+  end
+
+  # CMP-20 alt: guard `byte_size(iri) > 1` — one-character IRI must be accepted
+  test "CMP-20 one-character step IRI is accepted" do
+    plan = %{
+      iri: "urn:kc:plan_one_char",
+      steps: [step("x"), step("urn:kc:b", ["x"])]
+    }
+
+    handlers = Map.put(handlers(), "x", Passthrough)
+
+    assert {:ok, %Reactor{id: "urn:kc:plan_one_char"}} = Compiler.compile_spec(plan, handlers)
   end
 
   # CMP-20: `byte_size(iri) > 0` guard dropped
