@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+command -v rg >/dev/null 2>&1 || { echo "refusing to fake-pass"; exit 2; }
+# zero-markup-gate: fail if hand-written markup tokens appear in the scanned trees.
+# ZERO_MARKUP_DIRS (colon-separated) overrides the default dir set (used by --selfcheck).
+
+if [ "${1:-}" = "--selfcheck" ]; then
+  tmp="$(mktemp -d)" || exit 2
+  trap 'rm -rf "$tmp"' EXIT
+  printf '<div class="x"></div>\n' > "$tmp/planted.txt"
+  ZERO_MARKUP_DIRS="$tmp" "$0" >/dev/null 2>&1
+  rc=$?
+  rm -f "$tmp/planted.txt"
+  printf "x = ~H'''\\nfoo\\n'''\\n" > "$tmp/planted2.ex"
+  ZERO_MARKUP_DIRS="$tmp" "$0" >/dev/null 2>&1
+  rc2=$?
+  rm -f "$tmp/planted2.ex"
+  printf '<script>x</script>\n' > "$tmp/planted3.txt"
+  ZERO_MARKUP_DIRS="$tmp" "$0" >/dev/null 2>&1
+  rc3=$?
+  rm -f "$tmp/planted3.txt"
+  printf '<svg></svg>\n' > "$tmp/planted4.txt"
+  ZERO_MARKUP_DIRS="$tmp" "$0" >/dev/null 2>&1
+  rc4=$?
+  rm -f "$tmp/planted4.txt"
+  ZERO_MARKUP_DIRS="$tmp" "$0" >/dev/null 2>&1
+  rc5=$?
+  if [ "$rc" -eq 1 ] && [ "$rc2" -eq 1 ] && [ "$rc3" -eq 1 ] && [ "$rc4" -eq 1 ] && [ "$rc5" -eq 2 ]; then
+    echo "selfcheck PASS: planted <div ~H''' <script <svg detected (exit 1); empty dir refused (exit 2)"
+    exit 0
+  fi
+  echo "VACUOUS GATE: planted markup not detected (rc=$rc rc2=$rc2 rc3=$rc3 rc4=$rc4 empty_rc=$rc5)"
+  exit 3
+fi
+
+if [ -n "${ZERO_MARKUP_DIRS:-}" ]; then
+  IFS=':' read -r -a dirs <<< "$ZERO_MARKUP_DIRS"
+else
+  dirs=(/Users/sac/ash_surface/lib /Users/sac/ash_pplan/lib /Users/sac/tai/lib /Users/sac/tai-surface/src /Users/sac/tai-surface/templates)
+fi
+tokens=('<!DOCTYPE' '<html' '<body' '<div' '<form' '<style' '~H"""' "~H'''" '~H(' '~E"""'
+  'style=' 'local_name!("' '<span' '<table' '<ul' '<li' '<input' '<button' '<label'
+  '<p ' '<a ' '<script' '<svg' '<img')
+
+existing=0
+matches=0
+for d in "${dirs[@]}"; do
+  if [ ! -d "$d" ]; then
+    echo "SKIP (missing dir): $d"
+    continue
+  fi
+  existing=$((existing + 1))
+  if [ -z "$(find "$d" -type f -print -quit)" ]; then
+    echo "empty scan dir (zero files): refusing to fake-pass: $d"
+    exit 2
+  fi
+  for t in "${tokens[@]}"; do
+    out="$(rg -n -F --glob '!*.md' -e "$t" -- "$d")"
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+      printf '%s\n' "$out"
+      matches=$((matches + $(printf '%s\n' "$out" | wc -l)))
+    elif [ "$rc" -ne 1 ]; then
+      echo "rg error rc=$rc on $d token $t"
+      exit 2
+    fi
+  done
+done
+
+if [ "$existing" -eq 0 ]; then
+  echo "no scan dirs exist: refusing to fake-pass"
+  exit 2
+fi
+if [ "$matches" -gt 0 ]; then
+  echo "FAIL: $matches markup match(es)"
+  exit 1
+fi
+echo "PASS: zero markup matches across $existing dir(s)"
+exit 0
