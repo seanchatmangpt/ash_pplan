@@ -47,7 +47,7 @@ defmodule AshPPlan.Reactor.Durable.MultiStoreStormTest do
       t0: System.monotonic_time(:millisecond)
     })
 
-    {:ok, _} = Agent.start_link(fn -> %{ops: 0, acks: []} end, name: __MODULE__.Log)
+    {:ok, _} = Agent.start_link(fn -> %{ops: 0, acks: [], waiter: nil} end, name: __MODULE__.Log)
 
     on_exit(fn ->
       :persistent_term.erase(@pt)
@@ -70,12 +70,18 @@ defmodule AshPPlan.Reactor.Durable.MultiStoreStormTest do
 
     killer =
       Task.async(fn ->
-        wait_until(fn -> ops_done() >= @kill_at end, 120_000)
+        await_ops(@kill_at, 120_000)
         %{dets: killed} = pt()
 
         if is_pid(killed) and Process.alive?(killed) do
+          ref = Process.monitor(killed)
           Process.exit(killed, :kill)
-          wait_until(fn -> not Process.alive?(killed) end, 10_000)
+
+          receive do
+            {:DOWN, ^ref, :process, ^killed, _reason} -> :ok
+          after
+            10_000 -> flunk("killed dets server did not exit")
+          end
         end
 
         {:ok, reopened} = Dets.start_link(path: pt().path)
@@ -315,19 +321,53 @@ defmodule AshPPlan.Reactor.Durable.MultiStoreStormTest do
 
   defp log_ack(store, type, run, key, seq, phase) do
     Agent.cast(__MODULE__.Log, fn st ->
-      %{
+      st = %{
         st
         | ops: st.ops + 1,
           acks: [
             %{store: store, type: type, run: run, key: key, seq: seq, phase: phase} | st.acks
           ]
       }
+
+      maybe_notify_waiter(st)
     end)
   end
 
-  defp bump_ops, do: Agent.cast(__MODULE__.Log, fn st -> %{st | ops: st.ops + 1} end)
+  defp bump_ops do
+    Agent.cast(__MODULE__.Log, fn st ->
+      maybe_notify_waiter(%{st | ops: st.ops + 1})
+    end)
+  end
 
-  defp ops_done, do: Agent.get(__MODULE__.Log, & &1.ops)
+  defp maybe_notify_waiter(%{waiter: {pid, target}} = st) when st.ops >= target do
+    send(pid, {:ops_reached, target})
+    %{st | waiter: nil}
+  end
+
+  defp maybe_notify_waiter(st), do: st
+
+  defp await_ops(target, timeout_ms) do
+    caller = self()
+
+    already_reached? =
+      Agent.get_and_update(__MODULE__.Log, fn st ->
+        if st.ops >= target do
+          {true, st}
+        else
+          {false, %{st | waiter: {caller, target}}}
+        end
+      end)
+
+    if already_reached? do
+      :ok
+    else
+      receive do
+        {:ops_reached, ^target} -> :ok
+      after
+        timeout_ms -> flunk("await_ops timeout")
+      end
+    end
+  end
 
   # -- helpers --------------------------------------------------------------------------------------
 
@@ -348,19 +388,5 @@ defmodule AshPPlan.Reactor.Durable.MultiStoreStormTest do
     |> Enum.filter(&(&1.store == :dets and &1.phase == ph))
     |> Enum.map(& &1.seq)
     |> Enum.reject(&is_nil/1)
-  end
-
-  defp wait_until(pred, timeout_ms) do
-    deadline = System.monotonic_time(:millisecond) + timeout_ms
-
-    do_wait(pred, deadline)
-  end
-
-  defp do_wait(pred, deadline) do
-    cond do
-      pred.() -> :ok
-      System.monotonic_time(:millisecond) > deadline -> flunk("wait_until timeout")
-      true -> Process.sleep(5) && do_wait(pred, deadline)
-    end
   end
 end

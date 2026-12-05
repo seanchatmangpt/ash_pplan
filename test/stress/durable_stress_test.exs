@@ -166,9 +166,15 @@ defmodule AshPPlan.Reactor.Durable.StressTest do
     now = System.monotonic_time(:millisecond)
 
     cond do
-      pred.() -> true
-      now - t0 > budget -> false
-      true -> Process.sleep(5) && until(pred, budget, t0)
+      pred.() ->
+        true
+
+      now - t0 > budget ->
+        false
+
+      true ->
+        :erlang.yield()
+        until(pred, budget, t0)
     end
   end
 

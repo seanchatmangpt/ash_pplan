@@ -300,20 +300,25 @@ defmodule AshPPlan.MarketplaceSim.Web.LifecycleLiveCourtTest do
       # A full LiveView kill cannot be exercised here (LiveViewTest helpers
       # are pinned to the test process), so the crash cycle is proved on the
       # real watcher with a real throwaway owner process.
-      {:ok, owner} = Task.start(fn -> Process.sleep(30_000) end)
+      {:ok, owner} =
+        Task.start(fn ->
+          receive do
+            :stop -> :ok
+          end
+        end)
 
-      {:ok, _watcher} = AshPPlan.MarketplaceSim.DashboardLive.start_telemetry_watcher(owner)
+      {:ok, watcher} = AshPPlan.MarketplaceSim.DashboardLive.start_telemetry_watcher(owner)
+      owner_mon = Process.monitor(owner)
+      watcher_mon = Process.monitor(watcher)
       handler_id = "mp_dash_" <> inspect(owner)
 
-      wait_until(fn ->
-        assert Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler_id))
-      end)
+      assert Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler_id))
 
       Process.exit(owner, :kill)
+      assert_receive {:DOWN, ^owner_mon, :process, ^owner, :killed}, 5_000
+      assert_receive {:DOWN, ^watcher_mon, :process, ^watcher, :normal}, 5_000
 
-      wait_until(fn ->
-        refute Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler_id))
-      end)
+      refute Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler_id))
     end
   end
 
