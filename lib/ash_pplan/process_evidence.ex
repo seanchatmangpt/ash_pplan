@@ -120,6 +120,9 @@ defmodule AshPPlan.ProcessEvidence do
 
       %Event{id: id} ->
         {:error, %{reason: :invalid_timestamp, event: id}}
+
+      other ->
+        {:error, %{reason: :malformed_event, event: other}}
     end
   end
 

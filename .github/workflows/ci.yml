@@ -96,6 +96,42 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      # mix.exs declares path deps ../ex4pm, ../pm4exunit and ../ash_ex4pm. actions/checkout
+      # cannot write outside the workspace, so each sibling is checked out
+      # inside it and then moved next to the workspace.
+      # SWAP_TO_HEX_ON_RELEASE: drop both sibling checkouts once mix.exs uses Hex deps.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: seanchatmangpt/ex4pm
+          ref: v26.11.10
+          path: .sibling-ex4pm
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: seanchatmangpt/pm4exunit
+          # pinned to the commit observed as pm4exunit main (version 26.11.12);
+          # ecosystem.lock.toml [dev_test_dependencies] pm4exunit_ref must match.
+          ref: 71c4ed8bf799832876113c30de7e0ebc6f663e5f
+          path: .sibling-pm4exunit
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: seanchatmangpt/ash_ex4pm
+          # pinned to the commit observed as ash_ex4pm main (version 26.11.10);
+          # ecosystem.lock.toml [dev_test_dependencies] ash_ex4pm_ref must match.
+          ref: f5484db39dfcc356b0a760f16ac43e9636d7220d
+          path: .sibling-ash-ex4pm
+          persist-credentials: false
+      - name: Place sibling path deps (../ex4pm, ../pm4exunit, ../ash_ex4pm)
+        run: |
+          mv .sibling-ex4pm ../ex4pm
+          mv .sibling-pm4exunit ../pm4exunit
+          mv .sibling-ash-ex4pm ../ash_ex4pm
+          grep -n '@version "26.11.10"' ../ex4pm/mix.exs
+          grep -n '@version "26.11.12"' ../pm4exunit/mix.exs
+          grep -n '@version "26.11.10"' ../ash_ex4pm/mix.exs
+          test "$(git -C ../pm4exunit rev-parse HEAD)" = 71c4ed8bf799832876113c30de7e0ebc6f663e5f
+          test "$(git -C ../ash_ex4pm rev-parse HEAD)" = f5484db39dfcc356b0a760f16ac43e9636d7220d
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
         with:
           otp-version: ${{ matrix.otp }}

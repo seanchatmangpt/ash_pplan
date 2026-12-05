@@ -7,8 +7,9 @@ defmodule AshPPlan.ProcessEvidence.Ex4pm do
   made via `apply/3`/`struct!/2`, so this compiles without it. When absent (or `available?: false`
   is passed) every call returns `{:error, %{reason: :unsupported, detail: :ex4pm_not_available}}`.
 
-  Ex4pm has no OCEL writer; `export/3` serializes the real `Ex4pm.EventLog` to OCEL 2.0 JSON and
-  `parse/2` reads it back through the real reader `Ex4pm.OCEL.normalize/1`.
+  `export/3` delegates serialization of the real `Ex4pm.EventLog` to the engine writer
+  `Ex4pm.OCEL.Writer.encode/1` (OCEL 2.0 JSON; no local serializer) and `parse/2` reads it back
+  through the real reader `Ex4pm.OCEL.normalize/1`.
   """
 
   @behaviour AshPPlan.ProcessEvidence
@@ -40,7 +41,9 @@ defmodule AshPPlan.ProcessEvidence.Ex4pm do
 
   @doc "Export through Ex4pm.EventLog -> OCEL 2.0 JSON. Opts: `available?: boolean`."
   def export(events, :ocel2_json, opts) when is_list(events) do
-    with {:ok, log} <- to_event_log(events, opts), do: {:ok, serialize(log)}
+    with {:ok, log} <- to_event_log(events, opts) do
+      apply(Ex4pm.OCEL.Writer, :encode, [log])
+    end
   end
 
   def export(_events, format, _opts), do: {:error, %{reason: :unsupported_format, format: format}}
@@ -87,49 +90,6 @@ defmodule AshPPlan.ProcessEvidence.Ex4pm do
     else
       @unsupported
     end
-  end
-
-  # Serialize an Ex4pm.EventLog to OCEL 2.0 JSON (objectTypes/eventTypes/objects/events).
-  defp serialize(log) do
-    objects = log.objects |> Map.values() |> Enum.sort_by(& &1.id)
-    otypes = objects |> Enum.map(& &1.type) |> Enum.uniq() |> Enum.sort()
-    etypes = log.events |> Enum.map(& &1.activity) |> Enum.uniq() |> Enum.sort()
-
-    doc = %{
-      "objectTypes" => Enum.map(otypes, &%{"name" => &1, "attributes" => []}),
-      "eventTypes" =>
-        Enum.map(etypes, fn a ->
-          keys =
-            log.events
-            |> Enum.filter(&(&1.activity == a))
-            |> Enum.flat_map(&Map.keys(&1.attributes))
-            |> Enum.map(&to_string/1)
-            |> Enum.uniq()
-            |> Enum.sort()
-
-          %{"name" => a, "attributes" => Enum.map(keys, &%{"name" => &1, "type" => "string"})}
-        end),
-      "objects" => Enum.map(objects, &%{"id" => &1.id, "type" => &1.type, "attributes" => []}),
-      "events" =>
-        Enum.map(log.events, fn e ->
-          %{
-            "id" => e.id,
-            "type" => e.activity,
-            "time" => DateTime.to_iso8601(e.timestamp),
-            "attributes" =>
-              Enum.map(e.attributes, fn {k, v} ->
-                %{"name" => to_string(k), "value" => to_string(v)}
-              end),
-            "relationships" =>
-              Enum.map(
-                e.relationships,
-                &%{"objectId" => &1.object_id, "qualifier" => &1.qualifier}
-              )
-          }
-        end)
-    }
-
-    Jason.encode!(doc)
   end
 
   defp map_event(e) do
