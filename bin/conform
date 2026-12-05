@@ -80,7 +80,6 @@ COPY_PACKS = frozenset({
 # Pack dir -> (pinned sha256 of its ontology.ttl, reason it is not a copy).
 # Re-pinned 2026-12-02 (v26.12.1): durable-chaos and store-conformance overlays re-hashed after the
 # owl:versionInfo bump (store-conformance also carries the 22/19/53 gate surface).
-STAGED_OVERLAYS = {"vsm-pack"}
 OVERLAY_PACKS = {
     "ash-pplan-durable-chaos-pack": (
         "51268af48288a7aef2ae0c2e28ffe90ed9463d584bbb1154a991d0a3ca29678b",
@@ -109,7 +108,7 @@ OVERLAY_PACKS = {
     ),
     "vsm-pack": (
         "5edbfc36e1bb7a0084e627562f5ba64a18a653c598382e6a29e3c73255931b42",
-        "staged VSM overlay graph (imports vsm/genesis; lives in ggen-staging/ until promoted to priv/ggen), not a projection of the root",
+        "VSM overlay graph (imports vsm/genesis; promoted to priv/ggen/vsm-pack), not a projection of the root",
     ),
     "ash-pplan-store-conformance-pack": (
         "fd87be90727588c0a2e8b51e8c4016dab0298a397f033232f07bfd4a02be4feb",
@@ -135,8 +134,6 @@ def check_pack_ontologies() -> list[str]:
 
     for name in sorted(COPY_PACKS):
         path = PRIV_GGEN / name / "ontology.ttl"
-        if name in STAGED_OVERLAYS:
-            path = ROOT / "ggen-staging" / name / "ontology.ttl"
         if not path.is_file():
             refusals.append(
                 f"REFUSED_PACK_ONTOLOGY_MISSING: {path.relative_to(ROOT)} "

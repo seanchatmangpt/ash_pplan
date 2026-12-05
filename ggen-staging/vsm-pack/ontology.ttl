@@ -1,6 +1,0 @@
-# OVERLAY GRAPH (not a root-ontology copy). Coordinator: register in bin/conform with sha256 pin,
-# and copy bytes of /Users/sac/ash_pplan/ontology/vsm.ttl and genesis.ttl into ontology/ here
-# (byte-identical, GENERATED-PROVENANCE header per AGENTS.md) before `ggen sync run`.
-@prefix owl: <http://www.w3.org/2002/07/owl#> .
-<https://ash-pplan.dev/vsm-pack> a owl:Ontology ;
-    owl:imports <https://ash-pplan.dev/vsm> , <https://ash-pplan.dev/genesis> .

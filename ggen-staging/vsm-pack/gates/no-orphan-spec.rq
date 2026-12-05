@@ -1,8 +1,0 @@
-# MESSAGE: every vsm:ResourceSpec needs a module, a table, and at least one attribute
-PREFIX vsm: <https://ash-pplan.dev/vsm#>
-SELECT ?spec
-WHERE {
-  ?spec a vsm:ResourceSpec .
-  FILTER ( !EXISTS { ?spec vsm:module ?m } || !EXISTS { ?spec vsm:table ?t }
-           || !EXISTS { ?a vsm:ofSpec ?spec } )
-}
