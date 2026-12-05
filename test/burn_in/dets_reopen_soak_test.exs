@@ -84,10 +84,14 @@ defmodule AshPPlan.BurnIn.DetsReopenSoakTest do
 
     acks = :ets.new(acks, [:set, :public, :named_table])
 
+    parent = self()
+    target_acks = :rand.uniform(15)
+    red_delta = :rand.uniform(500)
+
     writer =
       Task.async(fn ->
         try do
-          write_workload(s, fx, cycle, acks)
+          write_workload(s, fx, cycle, acks, parent, target_acks)
           :done
         catch
           # the store died mid-write: the tolerated shape. Everything acked BEFORE the exit
@@ -96,8 +100,31 @@ defmodule AshPPlan.BurnIn.DetsReopenSoakTest do
         end
       end)
 
-    offset = 25 + :rand.uniform(1500)
-    Process.sleep(offset)
+    writer_ref = Process.monitor(writer.pid)
+
+    receive do
+      {:ack_target_reached, ^cycle} ->
+        Process.demonitor(writer_ref, [:flush])
+
+      {:writer_done, ^cycle} ->
+        Process.demonitor(writer_ref, [:flush])
+
+      {:DOWN, ^writer_ref, :process, _, reason} ->
+        flunk(
+          "cycle #{cycle}: writer exited before target acks (#{target_acks}): #{inspect(reason)}"
+        )
+    after
+      @writer_timeout ->
+        flunk("cycle #{cycle}: writer stalled before target acks (#{target_acks})")
+    end
+
+    base_red = store_reductions(s)
+
+    await_until(
+      fn -> store_reductions(s) >= base_red + red_delta or writer_done?(acks) end,
+      5_000
+    )
+
     kill_store(s)
 
     writer_result = Task.await(writer, @writer_timeout)
@@ -122,7 +149,7 @@ defmodule AshPPlan.BurnIn.DetsReopenSoakTest do
     :ok = flush_exit()
     :ets.delete(acks)
 
-    "kill@#{offset}ms writer=#{writer_result} acked_runs=#{intact} completed=#{completed} " <>
+    "kill@ack=#{target_acks}+#{red_delta}r writer=#{writer_result} acked_runs=#{intact} completed=#{completed} " <>
       "acked_seq=#{max_seq} probe_seq=#{probe.seq}"
   end
 
@@ -130,7 +157,7 @@ defmodule AshPPlan.BurnIn.DetsReopenSoakTest do
   # park on Await and are signalled (checkpoint tape + park + signal path), the rest complete
   # straight through. Every ack is recorded; a store death surfaces as an exit that ends the
   # loop early.
-  defp write_workload(s, fx, cycle, acks) do
+  defp write_workload(s, fx, cycle, acks, parent, target_acks) do
     opts = [store_module: Dets]
 
     for j <- 1..@runs_per_cycle do
@@ -143,23 +170,64 @@ defmodule AshPPlan.BurnIn.DetsReopenSoakTest do
 
       {:ok, rec} = Engine.start(s, attrs, opts)
       ack_run(acks, id, rec.seq, :pending)
+      notify_ack(acks, parent, cycle, target_acks)
 
       if rem(j, 3) == 0 do
         assert {:parked, :waiting} = Engine.attempt(s, id, opts)
         ack_run(acks, id, nil, :waiting)
+        notify_ack(acks, parent, cycle, target_acks)
 
         {:ok, sig} = Engine.signal(s, id, "go", {:cycle, cycle, j})
         bump_seq(acks, sig.seq)
+        notify_ack(acks, parent, cycle, target_acks)
 
         assert {:completed, _} = Engine.attempt(s, id, opts)
         ack_run(acks, id, nil, :completed)
+        notify_ack(acks, parent, cycle, target_acks)
       else
         assert {:completed, _} = Engine.attempt(s, id, opts)
         ack_run(acks, id, nil, :completed)
+        notify_ack(acks, parent, cycle, target_acks)
       end
     end
 
+    :ets.insert(acks, {:writer_done, true})
+    send(parent, {:writer_done, cycle})
     :ok
+  end
+
+  defp notify_ack(acks, parent, cycle, target_acks) do
+    count = :ets.update_counter(acks, :ack_count, 1, {:ack_count, 0})
+    if count == target_acks, do: send(parent, {:ack_target_reached, cycle})
+    :ok
+  end
+
+  defp writer_done?(acks), do: :ets.lookup(acks, :writer_done) != []
+
+  defp store_reductions(pid) do
+    case Process.info(pid, :reductions) do
+      {:reductions, n} -> n
+      nil -> 0
+    end
+  end
+
+  defp await_until(fun, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    do_await_until(fun, deadline)
+  end
+
+  defp do_await_until(fun, deadline) do
+    cond do
+      fun.() ->
+        true
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        false
+
+      true ->
+        :erlang.yield()
+        do_await_until(fun, deadline)
+    end
   end
 
   defp ack_run(acks, id, seq, status) do

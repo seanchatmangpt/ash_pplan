@@ -208,17 +208,22 @@ defmodule AshPPlan.Reactor.Durable.DetsCrashCourtTest do
       end)
     end)
 
-    # deterministic mid-burst kill: wait for at least one acknowledged write WITHOUT
-    # consuming it (consuming it let the kill land on an empty ack set), then kill
-    # immediately - the burst is still mid-flight at that point
-    wait_for_ack(System.monotonic_time(:millisecond) + 10_000)
+    # deterministic mid-burst kill: receive at least one acknowledged write and preserve it
+    # for verification before killing immediately - the burst is still mid-flight at that point
+    first_ack =
+      receive do
+        {:acked, id, seq} -> {id, seq}
+      after
+        10_000 -> flunk("burst stalled: no write acknowledged within 10s")
+      end
+
     Process.unlink(s)
     down = Process.monitor(s)
     Process.exit(s, :kill)
     assert_receive {:DOWN, ^down, :process, ^s, :killed}
 
     # every acknowledgment whose reply round-tripped before the kill is in this mailbox
-    acked = drain_acked([])
+    acked = drain_acked([first_ack])
 
     assert acked != [], "kill landed before any write was acknowledged - rerun"
 
@@ -287,8 +292,7 @@ defmodule AshPPlan.Reactor.Durable.DetsCrashCourtTest do
           raise("reopen stalled through DETS repair past deadline")
         end
 
-        # SLEEP-CLASS: POLL-STEP
-        Process.sleep(50)
+        :erlang.yield()
         open_repaired(path, deadline)
 
       error ->
@@ -301,24 +305,6 @@ defmodule AshPPlan.Reactor.Durable.DetsCrashCourtTest do
   # each of the 8 takeover racers may serially hold the lock through its own repair
   # window before one opens through it; a single deadline covers the whole race
   defp racer_deadline, do: System.monotonic_time(:millisecond) + 30_000
-
-  defp wait_for_ack(deadline) do
-    has_ack? =
-      self()
-      |> Process.info(:messages)
-      |> elem(1)
-      |> Enum.any?(&match?({:acked, _, _}, &1))
-
-    unless has_ack? do
-      if System.monotonic_time(:millisecond) >= deadline do
-        flunk("burst stalled: no write acknowledged within 10s")
-      end
-
-      # SLEEP-CLASS: POLL-STEP
-      Process.sleep(10)
-      wait_for_ack(deadline)
-    end
-  end
 
   defp uid do
     case System.cmd("id", ["-u"]) do

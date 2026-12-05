@@ -157,7 +157,7 @@ defmodule AshPPlan.Reactor.Durable.DetsReopenRetryTest do
     end
   end
 
-  # Deadline-bounded poll; the only sleep in this file lives in the step below.
+  # Deadline-bounded poll using scheduler yield (no sleep).
   defp wait_until(fun, timeout_ms) do
     deadline = System.monotonic_time(:millisecond) + timeout_ms
     do_wait_until(fun, deadline)
@@ -172,8 +172,7 @@ defmodule AshPPlan.Reactor.Durable.DetsReopenRetryTest do
         false
 
       true ->
-        # SLEEP-CLASS: POLL-STEP
-        Process.sleep(1)
+        :erlang.yield()
         do_wait_until(fun, deadline)
     end
   end
