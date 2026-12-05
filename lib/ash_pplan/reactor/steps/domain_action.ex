@@ -3,7 +3,8 @@ defmodule AshPPlan.Reactor.Steps.DomainAction do
   Reactor step running one Ash action against a resource.
 
   Options: `:resource`, `:action` (atom), `:kind` (`:create | :read | :update |
-  :destroy | :action`), `:authorize?` (boolean, default `true`), `:tenant`.
+  :destroy | :action`), `:authorize?` (only `true`; any other value is refused with
+  `{:authorize_bypass_refused, value}`), `:tenant`.
   Arguments: `:input` (map, default `%{}`), `:record` (required for
   update/destroy), `:actor`, `:tenant`. Caller `:actor` and `:tenant` also
   propagate from the Reactor `context` when not overridden in `arguments`.
@@ -13,6 +14,21 @@ defmodule AshPPlan.Reactor.Steps.DomainAction do
 
   @impl true
   def run(arguments, context, options) do
+    with :ok <- check_authorize(options),
+         :ok <- AshPPlan.Reactor.Durable.StatutoryGate.admit(arguments, context, options) do
+      run_gated(arguments, context, options)
+    end
+  end
+
+  # Only `true` (or absent) is lawful; any other value would bypass Ash policies.
+  defp check_authorize(options) do
+    case Keyword.get(options, :authorize?, true) do
+      true -> :ok
+      other -> {:error, {:authorize_bypass_refused, other}}
+    end
+  end
+
+  defp run_gated(arguments, context, options) do
     resource = Keyword.fetch!(options, :resource)
     action = Keyword.fetch!(options, :action)
     kind = Keyword.fetch!(options, :kind)
@@ -23,7 +39,7 @@ defmodule AshPPlan.Reactor.Steps.DomainAction do
       map_get(arguments, :tenant) || map_get(context, :tenant) || Keyword.get(options, :tenant)
 
     opts =
-      [actor: actor, authorize?: Keyword.get(options, :authorize?, true)]
+      [actor: actor, authorize?: true]
       |> maybe_put(:tenant, tenant)
 
     do_run(kind, resource, action, input, map_get(arguments, :record), opts)

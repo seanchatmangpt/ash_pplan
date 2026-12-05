@@ -171,11 +171,11 @@ defmodule AshPPlan.POWL.Reachability do
     explore(nets, :queue.from_list([initial]), MapSet.new([initial]), max)
   end
 
-  defp explore(_nets, _queue, seen, max) when map_size(seen) > max do
-    {seen, true}
+  defp explore(nets, queue, seen, max) do
+    if MapSet.size(seen) > max, do: {seen, true}, else: explore_step(nets, queue, seen, max)
   end
 
-  defp explore(nets, queue, seen, max) do
+  defp explore_step(nets, queue, seen, max) do
     case :queue.out(queue) do
       {:empty, _} ->
         {seen, false}

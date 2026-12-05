@@ -59,18 +59,25 @@ defmodule AshPPlan.Compiler do
     :terminal_15
   ]
 
-  @doc "Compiles a generated/cataloged plan by IRI."
-  def compile(plan_iri, handlers) when is_binary(plan_iri) and is_map(handlers) do
-    case Plan.fetch(plan_iri) do
-      nil ->
-        {:error, error(:unknown_plan, %{plan_iri: plan_iri})}
+  @doc """
+  Compiles a generated/cataloged plan by IRI. `opts` are forwarded to
+  `compile_spec/3`.
+  """
+  def compile(plan_iri, handlers, opts \\ [])
 
-      plan ->
-        compile_spec(plan, handlers)
+  def compile(plan_iri, handlers, opts) when is_binary(plan_iri) and is_map(handlers) do
+    with :ok <- validate_opts(opts) do
+      case Plan.fetch(plan_iri) do
+        nil ->
+          {:error, error(:unknown_plan, %{plan_iri: plan_iri})}
+
+        plan ->
+          compile_spec(plan, handlers, opts)
+      end
     end
   end
 
-  def compile(plan_iri, handlers) do
+  def compile(plan_iri, handlers, _opts) do
     {:error,
      error(:invalid_compile_arguments, %{
        plan_iri?: is_binary(plan_iri),
@@ -78,25 +85,58 @@ defmodule AshPPlan.Compiler do
      })}
   end
 
-  @doc "Compiles a pure-data plan specification after fail-closed validation."
-  def compile_spec(%{iri: plan_iri, steps: steps} = plan, handlers)
+  @doc """
+  Compiles a pure-data plan specification after fail-closed validation.
+
+  Options:
+
+    * `:async?` - boolean applied to every compiled step. When omitted, a
+      step with a declared `:inverse` (wrapped by the reversible handler)
+      defaults to `false`, and a plain step defaults to `true` (Reactor's
+      builder default, stated explicitly here).
+
+  A non-keyword `opts`, an unknown option key, or a non-boolean `:async?` is
+  refused with reason `:invalid_options`. `compile/3` validates options before
+  the plan lookup, so a bad option is reported even for an unknown plan.
+  """
+  def compile_spec(plan, handlers, opts \\ [])
+
+  def compile_spec(%{iri: plan_iri, steps: steps} = plan, handlers, opts)
       when is_binary(plan_iri) and is_list(steps) and is_map(handlers) do
-    with :ok <- validate_powl(plan),
+    with :ok <- validate_opts(opts),
+         :ok <- validate_powl(plan),
          :ok <- validate_proper_list(steps),
          :ok <- validate_steps(steps),
          :ok <- validate_predecessors(steps),
          :ok <- validate_handlers(steps, handlers),
+         :ok <- validate_inverses(steps, handlers),
          {:ok, ordered_steps} <- topological_order(steps),
          {:ok, reactor} <- Builder.add_input(Builder.new(plan_iri), :input),
-         {:ok, reactor} <- add_steps(reactor, ordered_steps, handlers, plan_iri),
+         {:ok, reactor} <- add_steps(reactor, ordered_steps, handlers, plan_iri, opts),
          {:ok, reactor} <- add_return(reactor, plan) do
       {:ok, reactor}
     end
   end
 
-  def compile_spec(plan, handlers) do
+  def compile_spec(plan, handlers, _opts) do
     {:error, error(:invalid_plan_spec, %{plan: plan, handlers?: is_map(handlers)})}
   end
+
+  @known_opts [:async?]
+
+  defp validate_opts(opts) when is_list(opts) do
+    if Keyword.keyword?(opts) and Keyword.keys(opts) -- @known_opts == [] and
+         valid_async_opt?(Keyword.fetch(opts, :async?)) do
+      :ok
+    else
+      {:error, error(:invalid_options, %{opts: opts})}
+    end
+  end
+
+  defp validate_opts(opts), do: {:error, error(:invalid_options, %{opts: opts})}
+
+  defp valid_async_opt?(:error), do: true
+  defp valid_async_opt?({:ok, value}), do: is_boolean(value)
 
   # POWL admissibility: a candidate that explicitly carries a POWL model
   # (`formalism: :powl`, or a `plan:` key holding a `%POWL.Node{}`/plan map)
@@ -201,17 +241,77 @@ defmodule AshPPlan.Compiler do
       |> Enum.reject(&Map.has_key?(handlers, &1))
       |> Enum.sort()
 
-    invalid =
+    present =
       steps
       |> Enum.map(& &1.iri)
       |> Enum.filter(&Map.has_key?(handlers, &1))
+
+    bypass = present |> Enum.filter(&authorize_bypass?(Map.fetch!(handlers, &1))) |> Enum.sort()
+
+    invalid =
+      present
       |> Enum.reject(&valid_handler?(Map.fetch!(handlers, &1)))
       |> Enum.sort()
 
     cond do
-      missing != [] -> {:error, error(:missing_handlers, %{steps: missing})}
-      invalid != [] -> {:error, error(:invalid_handlers, %{steps: invalid})}
-      true -> :ok
+      missing != [] ->
+        {:error, error(:missing_handlers, %{steps: missing})}
+
+      bypass != [] ->
+        {:error, error(:invalid_handlers, %{steps: bypass, reason: :authorize_bypass_refused})}
+
+      invalid != [] ->
+        {:error, error(:invalid_handlers, %{steps: invalid})}
+
+      true ->
+        :ok
+    end
+  end
+
+  # A `DomainAction` handler whose options carry `authorize?` with any value but
+  # `true` would bypass Ash policies; refused at compile time (the run-time
+  # check in the step stays as the second fence).
+  defp authorize_bypass?({AshPPlan.Reactor.Steps.DomainAction, options})
+       when is_list(options) do
+    proper_list?(options) and Keyword.keyword?(options) and
+      Keyword.has_key?(options, :authorize?) and Keyword.fetch!(options, :authorize?) != true
+  end
+
+  defp authorize_bypass?(_handler), do: false
+
+  # A step may declare an optional `:inverse` handler IRI. The inverse must be a
+  # binary distinct from the step's own IRI, be supplied in `handlers`, and be a
+  # valid handler, else the plan is refused before any reactor is built.
+  defp validate_inverses(steps, handlers) do
+    step_iris = MapSet.new(steps, & &1.iri)
+
+    # Sharing one inverse IRI across steps is lawful: every step gets its own
+    # ReversibleHandler wrapper (own step_iri, own arguments), and the inverse
+    # is a stateless handler value resolved from `handlers`.
+    Enum.find_value(steps, :ok, fn step -> inverse_refusal(step, step_iris, handlers) end)
+  end
+
+  defp inverse_refusal(step, step_iris, handlers) do
+    inverse_iri = Map.get(step, :inverse)
+
+    cond do
+      is_nil(inverse_iri) ->
+        nil
+
+      not is_binary(inverse_iri) or inverse_iri == "" or inverse_iri == step.iri ->
+        {:error, error(:invalid_inverse, %{step: step.iri, inverse: inverse_iri})}
+
+      inverse_iri in step_iris ->
+        {:error, error(:inverse_is_plan_step, %{step: step.iri, inverse: inverse_iri})}
+
+      not Map.has_key?(handlers, inverse_iri) ->
+        {:error, error(:missing_inverse_handler, %{step: step.iri, inverse: inverse_iri})}
+
+      not valid_handler?(Map.fetch!(handlers, inverse_iri)) ->
+        {:error, error(:invalid_handlers, %{steps: [inverse_iri]})}
+
+      true ->
+        nil
     end
   end
 
@@ -280,16 +380,16 @@ defmodule AshPPlan.Compiler do
     walk_topology(Enum.sort(rest ++ newly_ready), indegrees, dependents, [iri | order])
   end
 
-  defp add_steps(reactor, steps, handlers, plan_iri) do
+  defp add_steps(reactor, steps, handlers, plan_iri, opts) do
     Enum.reduce_while(steps, {:ok, reactor}, fn step, {:ok, reactor} ->
-      case add_step(reactor, step, handlers, plan_iri) do
+      case add_step(reactor, step, handlers, plan_iri, opts) do
         {:ok, reactor} -> {:cont, {:ok, reactor}}
         {:error, error} -> {:halt, {:error, error}}
       end
     end)
   end
 
-  defp add_step(reactor, step, handlers, plan_iri) do
+  defp add_step(reactor, step, handlers, plan_iri, opts) do
     predecessors = step.predecessors |> Enum.uniq() |> Enum.sort()
 
     with {:ok, predecessor_pairs} <- bind_predecessors(step, predecessors) do
@@ -316,9 +416,14 @@ defmodule AshPPlan.Compiler do
       # A step-name ref instead of Reactor's default `make_ref/0` keeps the
       # compiled Reactor free of runtime-only identities, so a halted run can
       # be captured as a durable continuation.
-      case Builder.add_step(reactor, step.iri, Map.fetch!(handlers, step.iri), arguments,
-             context: context,
-             ref: :step_name
+      {impl, step_opts} = step_implementation(step, handlers, opts)
+
+      case Builder.add_step(
+             reactor,
+             step.iri,
+             impl,
+             arguments,
+             [context: context, ref: :step_name] ++ step_opts
            ) do
         {:ok, reactor} ->
           {:ok, reactor}
@@ -326,6 +431,23 @@ defmodule AshPPlan.Compiler do
         {:error, reason} ->
           {:error, error(:reactor_builder_error, %{step: step.iri, reason: inspect(reason)})}
       end
+    end
+  end
+
+  # A declared inverse wraps the forward handler and defaults to async?: false;
+  # a plain step keeps the caller's handler and defaults to async?: true (the
+  # Reactor builder default, made explicit). An `:async?` option overrides both.
+  defp step_implementation(step, handlers, opts) do
+    forward = Map.fetch!(handlers, step.iri)
+
+    case Map.get(step, :inverse) do
+      nil ->
+        {forward, [async?: Keyword.get(opts, :async?, true)]}
+
+      inverse_iri ->
+        {{AshPPlan.Steps.ReversibleHandler,
+          forward: forward, inverse: Map.fetch!(handlers, inverse_iri), step_iri: step.iri},
+         [async?: Keyword.get(opts, :async?, false)]}
     end
   end
 
