@@ -10,7 +10,7 @@
 #   bin/runtime-contract-courts --fixture PATH  # single zero-row court run over PATH
 #
 # Pin gate: refuses when marketplace HEAD != the pinned
-# 5214eb0e584d021feb94e79036ca5c98f0c4f9cc (checked by reading .git, no git
+# 3cb628104f8217f002e258fcd3f18ccc3f3f929b (checked by reading .git, no git
 # subprocess), unless RTI_ALLOW_MOVED_MARKETPLACE=1.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

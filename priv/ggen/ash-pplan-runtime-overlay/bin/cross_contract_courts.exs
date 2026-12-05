@@ -48,7 +48,11 @@
 # (fast-forward ancestor check green; `git diff --stat 69329133 1cf20b3f7 --
 # packs/ash-runtime-integration-contract-pack` = 0 lines). The move added
 # packs/fnox-gcp-broker-pack only; the pinned pack's bytes are unchanged.
-pin = "1cf20b3f7bb215da97d2d3f6372038b8c992aa7c"
+# Re-pin receipt 2026-12-05: marketplace moved 1cf20b3f -> 1c08086c -> 3cb62810 (7 further commits; ancestor check green;
+# `git diff --stat 1c08086c 3cb62810 -- packs/ash-runtime-integration-contract-pack` = 0 lines). Earlier receipt 2026-12-02: 1cf20b3f -> 1c08086c (fast-forward ancestor check
+# green; `git diff --stat 1cf20b3f7bb 1c08086c8 -- packs/ash-runtime-integration-contract-pack`
+# = 0 lines): the pinned pack's bytes are unchanged; the pin moves with the lock, not the bytes.
+pin = "3cb628104f8217f002e258fcd3f18ccc3f3f929b"
 market = System.get_env("RTI_MARKETPLACE") || Path.expand("~/ggen-marketplace")
 pack = Path.join(market, "packs/ash-runtime-integration-contract-pack")
 overlay = Path.expand("priv/ggen/ash-pplan-runtime-overlay", File.cwd!())
