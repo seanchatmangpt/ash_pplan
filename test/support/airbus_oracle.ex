@@ -31,7 +31,12 @@ defmodule AshPPlan.Test.AirbusOracle do
   """
   def corpus_cases do
     case File.ls(corpus_root()) do
-      {:ok, files} -> Enum.map(group_by_stem(files), &new_case/1)
+      {:ok, files} ->
+        files
+        |> Enum.reject(&(&1 == "MANIFEST.md" or File.dir?(Path.join(corpus_root(), &1))))
+        |> group_by_stem()
+        |> Enum.map(&new_case/1)
+
       {:error, _} -> []
     end
   end

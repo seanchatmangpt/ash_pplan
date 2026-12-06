@@ -5,9 +5,8 @@ defmodule AshPPlan.Courts.AirbusCorpusParityTest do
   cross-engine parity where a native engine exists, with skip-loud naming for
   every case class the native stack cannot yet ingest.
 
-  Infrastructure decisions follow the `AshPPlan.Test.TLCCourt` pattern:
-  compile-time tag decision per infrastructure class, so an absent transpiler
-  or daemon skip-louds with a named reason instead of faking a pass.
+  Infrastructure decisions are compile-time per infrastructure class: an absent
+  transpiler or daemon raises HARD_STOP with a named reason, never a skip.
   """
 
   use ExUnit.Case, async: false
@@ -46,22 +45,15 @@ defmodule AshPPlan.Courts.AirbusCorpusParityTest do
         @describetag :airbus_transpiler
 
       false ->
-        @describetag skip:
-                       "SKIP-LOUD: A1 python transpiler scripts/airbus_to_pplan.py not landed — " <>
-                         "FOND corpus cases cannot reach a real parity assertion (never fake-pass)"
+        raise "HARD_STOP: A1 python transpiler scripts/airbus_to_pplan.py not landed — " <>
+                "FOND corpus cases cannot reach a real parity assertion (never fake-pass)"
     end
 
     test "every FOND corpus case reaches real cross-engine parity" do
       fond_cases = Oracle.fond_cases()
       assert fond_cases != []
 
-      case Provisioner.availability() do
-        :ok ->
-          :ok
-
-        {:unavailable, reason} ->
-          flunk("SKIP-LOUD: oracle daemon unavailable: #{inspect(reason)}")
-      end
+      :ok = Provisioner.availability()
 
       results = Enum.map(fond_cases, fn case -> Oracle.assert_parity!(case.name) end)
 
@@ -80,19 +72,12 @@ defmodule AshPPlan.Courts.AirbusCorpusParityTest do
         @describetag :airbus_daemon
 
       false ->
-        @describetag skip:
-                       "SKIP-LOUD: oracle daemon not bootable (python3 + docker/airbus_oracle/server.py required)"
+        raise "HARD_STOP: oracle daemon not bootable " <>
+                "(python3 + docker/airbus_oracle/server.py required)"
     end
 
     setup do
-      case Provisioner.availability() do
-        :ok ->
-          :ok
-
-        {:unavailable, reason} ->
-          flunk("SKIP-LOUD: oracle daemon unavailable: #{inspect(reason)}")
-      end
-
+      :ok = Provisioner.availability()
       :ok
     end
 

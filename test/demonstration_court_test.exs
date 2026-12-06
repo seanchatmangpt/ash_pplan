@@ -91,10 +91,23 @@ defmodule AshPPlan.DemonstrationCourtTest do
   end
 
   test "bin/demonstrate exits 0 and the receipt admits every named edge" do
-    {output, exit_code} = System.cmd("bash", [@script], cd: Path.expand("..", __DIR__))
+    asdf_dir = System.get_env("ASDF_DATA_DIR") || Path.join(System.user_home!(), ".asdf")
+
+    path =
+      Enum.join(
+        [Path.join(asdf_dir, "shims"), Path.join(asdf_dir, "bin"), System.get_env("PATH") || ""],
+        ":"
+      )
+
+    {output, exit_code} =
+      System.cmd("bash", [@script],
+        cd: Path.expand("..", __DIR__),
+        env: [{"PATH", path}],
+        stderr_to_stdout: true
+      )
 
     assert exit_code == 0, """
-    bin/demonstrate did not pass. Tail of its output:
+    bin/demonstrate did not pass (exit #{exit_code}, PATH=#{path}). Tail of its output:
     #{String.slice(output, -2000, 2000)}
     """
 

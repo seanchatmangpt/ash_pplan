@@ -6,8 +6,8 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
 
   Same {initial, goals, transitions, policy} goes over the wire to the daemon;
   strong and strong_cyclic verdicts must agree on BOTH semantics. Any
-  disagreement fails with both verdicts printed. Daemon down → loud skip with
-  the reason.
+  disagreement fails with both verdicts printed. Daemon down → Daemon down → hard failure with
+  the reason via setup_all HARD_STOP (no skip).
   """
 
   use ExUnit.Case, async: false
@@ -91,18 +91,17 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
 
   # -- The court -------------------------------------------------------------
 
+  @moduletag :airbus_fond_oracle
+
   setup_all do
     case AirbusFondOracle.ping() do
       :ok ->
-        [daemon: :up]
+        :ok
 
       {:error, reason} ->
-        IO.puts("""
-        [SKIP-LOUD] airbus FOND differential court: daemon down — #{inspect(reason)}
-        start it with: .venv-airbus/bin/python scripts/airbus_oracle_daemon.py --serve
-        """)
-
-        [daemon: :down]
+        raise "HARD_STOP: airbus FOND differential court requires the oracle daemon " <>
+                "at #{@socket_path}: #{inspect(reason)}; start it with: " <>
+                ".venv-airbus/bin/python scripts/airbus_oracle_daemon.py --serve"
     end
   end
 
@@ -116,15 +115,8 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
   ]
 
   for {name, builder} <- @cases do
-    test "#{name}: native and autofde agree on strong and strong_cyclic",
-         %{daemon: daemon} do
+    test "#{name}: native and autofde agree on strong and strong_cyclic" do
       {name, builder} = {unquote(name), unquote(builder)}
-
-      if daemon == :down do
-        raise ExUnit.SkipError,
-          message: "daemon down; differential court cannot run without the oracle"
-      end
-
       {domain, policy, initial} = apply(__MODULE__, builder, [])
 
       {:ok, autofde} = AirbusFondOracle.verdicts(domain, policy, initial)
@@ -161,10 +153,7 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
   # The distinguishing case, asserted explicitly so the court proves the
   # differential has teeth (strong rejects, strong_cyclic accepts), not just
   # checker-to-checker equality on booleans.
-  test "retry_cycle separates the semantics on both checkers", %{daemon: daemon} do
-    if daemon == :down,
-      do: raise(ExUnit.SkipError, message: "daemon down; differential court skipped")
-
+  test "retry_cycle separates the semantics on both checkers" do
     {domain, policy, initial} = retry_cycle()
     {:ok, autofde} = AirbusFondOracle.verdicts(domain, policy, initial)
 
@@ -175,10 +164,19 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
     assert autofde.autofde["non_goal_cycle_states"] == ["s0"]
   end
 
-  test "bad request is typed-refused, never silently passed", %{daemon: daemon} do
-    if daemon == :down,
-      do: raise(ExUnit.SkipError, message: "daemon down; differential court skipped")
+  test "falsifier: a socket path with no daemon is refused with :enoent" do
+    missing = "/tmp/airbus_oracle_absent_#{System.unique_integer([:positive])}.sock"
 
+    assert {:error, :enoent} =
+             :gen_tcp.connect(
+               {:local, to_charlist(missing)},
+               0,
+               [:binary, packet: :line, active: false],
+               5_000
+             )
+  end
+
+  test "bad request is typed-refused, never silently passed" do
     assert {:ok, socket} =
              :gen_tcp.connect(
                {:local, to_charlist(@socket_path)},

@@ -1,0 +1,122 @@
+@prefix vsm:  <https://ash-pplan.dev/vsm#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# Extends (does not contradict) genesis.ttl via owl:imports; one vsm: namespace (no legacy alias).
+<https://ash-pplan.dev/vsm> a owl:Ontology ;
+    rdfs:label "AshPPlan VSM authority and supervisory-control delta" ;
+    owl:imports <https://ash-pplan.dev/genesis> .
+
+vsm:ViableSystem a owl:Class .
+vsm:VarietyChannel a owl:Class .
+vsm:ResourceBargain a owl:Class .
+vsm:SporadicAudit a owl:Class .
+vsm:AlgedonicInterrupt a owl:Class ;
+    rdfs:subClassOf vsm:UncontrollableEvent .
+
+# Authority ceiling
+vsm:AuthorityCeiling a owl:Class ; rdfs:label "Authority Ceiling" .
+vsm:Observe a vsm:AuthorityCeiling ; vsm:elixirAtom "observe" .
+vsm:Construct a vsm:AuthorityCeiling ; vsm:elixirAtom "construct" .
+vsm:Do a vsm:AuthorityCeiling ; vsm:elixirAtom "do" .
+
+# Ramadge-Wonham alphabet partition
+vsm:AlphabetEvent a owl:Class ; rdfs:label "Alphabet event (Sigma)" .
+vsm:ControllableEvent a owl:Class ; rdfs:subClassOf vsm:AlphabetEvent ; rdfs:label "Controllable (Sigma_c)" .
+vsm:UncontrollableEvent a owl:Class ; rdfs:subClassOf vsm:AlphabetEvent ; rdfs:label "Uncontrollable (Sigma_u)" ;
+    owl:disjointWith vsm:ControllableEvent .
+
+vsm:elixirAtom a owl:DatatypeProperty ; rdfs:domain vsm:AuthorityCeiling ; rdfs:range xsd:string .
+vsm:ashModule a owl:DatatypeProperty ; rdfs:range xsd:string .
+vsm:authorityCeiling a owl:ObjectProperty ; rdfs:range vsm:AuthorityCeiling .
+vsm:hasStateMachine a owl:DatatypeProperty ; rdfs:range xsd:boolean .
+vsm:states a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:comment "Space-separated state atoms." .
+vsm:initialState a owl:DatatypeProperty ; rdfs:range xsd:string .
+vsm:transitions a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:comment "Comma-separated from>to pairs." .
+
+# Resources (instances of vsm:Resource describe generated Ash modules)
+vsm:Resource a owl:Class .
+
+vsm:ViableSystemRes a vsm:Resource ; vsm:forClass vsm:ViableSystem ;
+    vsm:ashModule "AshPPlan.VSM.ViableSystem" ; vsm:authorityCeiling vsm:Do ;
+    vsm:hasStateMachine true ;
+    vsm:states "dark_nominal attenuating quarantined_dark t0_lit" ; vsm:initialState "dark_nominal" ;
+    vsm:transitions "dark_nominal>attenuating,attenuating>dark_nominal,attenuating>quarantined_dark,quarantined_dark>dark_nominal,dark_nominal>t0_lit,attenuating>t0_lit,quarantined_dark>t0_lit,t0_lit>dark_nominal" .
+
+vsm:VarietyChannelRes a vsm:Resource ; vsm:forClass vsm:VarietyChannel ;
+    vsm:ashModule "AshPPlan.VSM.VarietyChannel" ; vsm:authorityCeiling vsm:Construct ;
+    vsm:hasStateMachine false .
+
+vsm:ResourceBargainRes a vsm:Resource ; vsm:forClass vsm:ResourceBargain ;
+    vsm:ashModule "AshPPlan.VSM.ResourceBargain" ; vsm:authorityCeiling vsm:Construct ;
+    vsm:hasStateMachine false .
+
+vsm:SporadicAuditRes a vsm:Resource ; vsm:forClass vsm:SporadicAudit ;
+    vsm:ashModule "AshPPlan.VSM.SporadicAudit" ; vsm:authorityCeiling vsm:Construct ;
+    vsm:hasStateMachine false .
+
+vsm:AlgedonicInterruptRes a vsm:Resource ; vsm:forClass vsm:AlgedonicInterrupt ;
+    vsm:ashModule "AshPPlan.VSM.AlgedonicInterrupt" ; vsm:authorityCeiling vsm:Construct ;
+    vsm:hasStateMachine true ;
+    vsm:states "t0_settled acknowledged" ; vsm:initialState "t0_settled" ;
+    vsm:transitions "t0_settled>acknowledged" .
+
+vsm:forClass a owl:ObjectProperty .
+
+# Closed SHACL shape
+vsm:ViableSystemShape a sh:NodeShape ;
+    sh:targetClass vsm:ViableSystem ;
+    sh:closed true ;
+    sh:ignoredProperties ( <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> ) ;
+    sh:property [ sh:path vsm:singletonAnchorUri ; sh:datatype xsd:anyURI ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vsm:recursionLevel ; sh:datatype xsd:nonNegativeInteger ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vsm:laneMask ; sh:datatype xsd:unsignedLong ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vsm:systemLevel ; sh:datatype xsd:integer ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ; sh:maxInclusive 5 ;
+        sh:message "ViableSystem requires exactly one systemLevel in 1..5 (S1-S5)." ] ;
+    sh:property [ sh:path vsm:parentSystem ; sh:maxCount 1 ;
+        sh:message "ViableSystem has at most one parentSystem." ] .
+
+# S1-S5 are vsm:ViableSystem nodes distinguished by vsm:systemLevel.
+# A parent (any object of vsm:parentSystem) has exactly one child per level 1..5.
+vsm:VsmParentLevelShape a sh:NodeShape ;
+    sh:targetObjectsOf vsm:parentSystem ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "Parent ViableSystem requires a child at every level S1-S5." ;
+        sh:select """PREFIX vsm: <https://ash-pplan.dev/vsm#>
+SELECT $this ?lvl WHERE {
+  VALUES ?lvl { 1 2 3 4 5 }
+  FILTER NOT EXISTS { ?c vsm:parentSystem $this ; vsm:systemLevel ?lvl }
+}""" ] ,
+    [ a sh:SPARQLConstraint ;
+        sh:message "Parent ViableSystem has more than one child at the same level (exactly one per S1-S5)." ;
+        sh:select """PREFIX vsm: <https://ash-pplan.dev/vsm#>
+SELECT $this ?lvl WHERE {
+  ?a vsm:parentSystem $this ; vsm:systemLevel ?lvl .
+  ?b vsm:parentSystem $this ; vsm:systemLevel ?lvl .
+  FILTER (?a != ?b)
+}""" ] .
+
+vsm:systemLevel a owl:DatatypeProperty ; rdfs:range xsd:integer .
+vsm:parentSystem a owl:ObjectProperty .
+
+vsm:AlgedonicInterrupt rdfs:subClassOf <http://www.w3.org/ns/sosa/Observation> , <http://www.w3.org/ns/prov#Activity> .
+
+vsm:T0SettlementShape a sh:NodeShape ;
+    sh:targetClass vsm:AlgedonicInterrupt ;
+    sh:closed true ;
+    sh:ignoredProperties ( <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> ) ;
+    sh:property [ sh:path vsm:settlementRail ; sh:in ( "azure_macc_private_offer" "wawf_dfas_eft" "commercial_subcontract_po" ) ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vsm:settledAmountUsd ; sh:datatype xsd:decimal ; sh:minInclusive 1.0 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vsm:acceptanceReceiptHex ; sh:datatype xsd:string ; sh:pattern "^[a-f0-9]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vsm:crcbReceiptHex ; sh:datatype xsd:string ; sh:pattern "^[a-f0-9]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+vsm:settlementRail a owl:DatatypeProperty .
+vsm:settledAmountUsd a owl:DatatypeProperty .
+vsm:acceptanceReceiptHex a owl:DatatypeProperty .
+
+vsm:singletonAnchorUri a owl:DatatypeProperty .
+vsm:recursionLevel a owl:DatatypeProperty .
+vsm:laneMask a owl:DatatypeProperty .

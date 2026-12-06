@@ -18,13 +18,8 @@ defmodule AshPPlan.Courts.AirbusParityCourtTest do
   alias AshPPlan.Reactor.Durable.Store
 
   setup_all do
-    case Provisioner.availability() do
-      :ok ->
-        :ok
-
-      {:unavailable, reason} ->
-        {:skip, "Airbus Oracle daemon unavailable: #{inspect(reason)}"}
-    end
+    :ok = Provisioner.availability()
+    :ok
   end
 
   describe "FOND Policy Synthesis Parity" do
@@ -220,8 +215,9 @@ defmodule AshPPlan.Courts.AirbusParityCourtTest do
 
       # Simulate crash by unlinking and stopping store process
       Process.unlink(store)
+      store_ref = Process.monitor(store)
       Process.exit(store, :kill)
-      :timer.sleep(50)
+      assert_receive {:DOWN, ^store_ref, :process, ^store, :killed}, 5_000
 
       # Re-open store from disk
       {:ok, recovered_store} = Store.Dets.start_link(path: dets_file)

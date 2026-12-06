@@ -89,6 +89,8 @@ defmodule AshPPlan.Test.AirbusFondOracle do
       case Jason.decode(line) do
         {:ok, %{"result" => %{"error" => nil, "valid" => true}}} -> :ok
         {:ok, %{"result" => %{"error" => err}}} -> {:error, {:oracle_error, err}}
+        {:ok, %{"error" => err}} -> {:error, {:oracle_error, err}}
+        {:ok, other} -> {:error, {:unexpected_reply, other}}
         {:error, reason} -> {:error, {:json_decode_error, reason, line}}
       end
     else

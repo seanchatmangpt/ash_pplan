@@ -138,15 +138,17 @@ defmodule AshPPlan.Airbus.Transpiler do
     oracle_params = to_oracle_fond(domain, initial, mode)
 
     # Reconstruct
+    dict = symbol_dictionary(domain)
+
     transitions =
       Map.new(oracle_params["transitions"], fn {s, acts} ->
-        {String.to_atom(s),
+        {lookup!(dict, s),
          Map.new(acts, fn {a, succs} ->
-           {String.to_atom(a), Enum.map(succs, &String.to_atom/1)}
+           {lookup!(dict, a), Enum.map(succs, &lookup!(dict, &1))}
          end)}
       end)
 
-    goals = Enum.map(oracle_params["goals"], &String.to_atom/1)
+    goals = Enum.map(oracle_params["goals"], &lookup!(dict, &1))
 
     {:ok, reconstructed} = FOND.new(transitions, goals)
 
@@ -155,6 +157,28 @@ defmodule AshPPlan.Airbus.Transpiler do
       :ok
     else
       raise "Roundtrip verification failed: states or goals diverged"
+    end
+  end
+
+  # Per-call bounded dictionary: identifier string -> the term the domain already holds.
+  # Parsed identifiers never mint atoms; a symbol outside the domain is refused.
+  defp symbol_dictionary(%FOND{} = domain) do
+    actions =
+      Enum.flat_map(domain.transitions, fn {_s, acts} -> Map.keys(acts) end)
+
+    successors =
+      Enum.flat_map(domain.transitions, fn {_s, acts} -> Enum.flat_map(acts, &elem(&1, 1)) end)
+
+    [Map.keys(domain.transitions), actions, successors, MapSet.to_list(domain.states),
+     MapSet.to_list(domain.goals)]
+    |> Enum.concat()
+    |> Map.new(&{to_string(&1), &1})
+  end
+
+  defp lookup!(dict, symbol) do
+    case Map.fetch(dict, symbol) do
+      {:ok, term} -> term
+      :error -> raise ArgumentError, "unknown symbol in oracle params: #{inspect(symbol)}"
     end
   end
 end

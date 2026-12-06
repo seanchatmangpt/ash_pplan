@@ -12,6 +12,14 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# Toolchain: asdf shims first (Homebrew mix is the wrong Elixir); /usr/local/bin for python rdflib.
+export PATH="$HOME/.asdf/shims:/usr/local/bin:$PATH"
+MIX_VERSION_OUT="$(mix --version 2>&1 || true)"
+if ! printf '%s\n' "$MIX_VERSION_OUT" | grep -Eq '(Elixir|Mix) 1\.20\.[0-9]+'; then
+  echo "REFUSED: WRONG_TOOLCHAIN: mix at '$(command -v mix || echo none)' does not report Elixir 1.20.x (got: $(printf '%s\n' "$MIX_VERSION_OUT" | grep -E '(Elixir|Mix) [0-9]' | head -n 1))" >&2
+  exit 4
+fi
+
 export MIX_BUILD_ROOT="${MIX_BUILD_ROOT:-_build-dem}"
 export MANUFACTURE_MANIFEST_ROOT="${MANUFACTURE_MANIFEST_ROOT:-tmp/mf-dem-$$}"
 
@@ -32,7 +40,11 @@ if [ "$acquired" -ne 1 ]; then
 fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
-OUT="docs/demonstration.md"
+FINAL="docs/demonstration.md"
+TMP_BASE="${TMPDIR:-/tmp}"
+TMP_BASE="${TMP_BASE%/}"
+# Render to a temp path; the tracked receipt is replaced only on OVERALL: PASS.
+OUT="$(mktemp "$TMP_BASE/demonstration.XXXXXX")"
 mkdir -p docs tmp
 
 STEPS_FILE="$(mktemp)"
@@ -212,5 +224,12 @@ VERSION="$(mix run --no-start -e 'IO.write("\n" <> AshPPlan.version())' 2>/dev/n
 } >"$OUT"
 
 echo
-echo "Receipt written to $OUT (OVERALL: $overall)"
+if [ "$overall" = "PASS" ]; then
+  cp "$OUT" "$FINAL" && rm -f "$OUT"
+  echo "Receipt written to $FINAL (OVERALL: $overall)"
+else
+  FAILED_OUT="$TMP_BASE/demonstration.FAILED.md.tmp"
+  cp "$OUT" "$FAILED_OUT" && rm -f "$OUT"
+  echo "Receipt NOT written to $FINAL (OVERALL: $overall); failing receipt at $FAILED_OUT"
+fi
 [ "$fail_count" -eq 0 ]

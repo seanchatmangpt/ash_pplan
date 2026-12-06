@@ -1,0 +1,43 @@
+@prefix gen:  <https://ash-pplan.dev/genesis#> .
+@prefix vsm:  <https://ash-pplan.dev/vsm#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<https://ash-pplan.dev/genesis> a owl:Ontology ; rdfs:label "AshPPlan genesis singletons" .
+
+gen:Singleton a owl:Class ; rdfs:comment "Cardinality-exactly-1 individual class." .
+gen:ThermodynamicClock rdfs:subClassOf gen:Singleton ; a owl:Class .
+gen:Earth rdfs:subClassOf gen:Singleton ; a owl:Class .
+gen:SovereignJurisdictions rdfs:subClassOf gen:Singleton ; a owl:Class .
+gen:ArchitectTurnstile rdfs:subClassOf gen:Singleton ; a owl:Class .
+
+gen:Sun a gen:ThermodynamicClock ; rdfs:label "Sun (ThermodynamicClock)" .
+gen:Earth1 a gen:Earth ; rdfs:label "Earth" .
+gen:Jurisdictions a gen:SovereignJurisdictions ; rdfs:label "Sovereign jurisdictions" .
+gen:Turnstile a gen:ArchitectTurnstile ; rdfs:label "Architect turnstile" .
+
+gen:ThermodynamicClockShape a sh:NodeShape ;
+    sh:targetClass gen:ThermodynamicClock ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] .
+gen:EarthShape a sh:NodeShape ;
+    sh:targetClass gen:Earth ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] .
+gen:JurisdictionsShape a sh:NodeShape ;
+    sh:targetClass gen:SovereignJurisdictions ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] .
+gen:TurnstileShape a sh:NodeShape ;
+    sh:targetClass gen:ArchitectTurnstile ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+# Class-level cardinality-1: exactly one instance per singleton class (enforced by
+# gates/singleton-cardinality.rq; SHACL per-node shapes cannot count instances).
+gen:ThermodynamicClock gen:instanceCount 1 .
+gen:Earth gen:instanceCount 1 .
+gen:SovereignJurisdictions gen:instanceCount 1 .
+gen:ArchitectTurnstile gen:instanceCount 1 .
+
+gen:SingletonClassShape a sh:NodeShape ;
+    sh:targetClass owl:Class ;
+    sh:property [ sh:path gen:instanceCount ; sh:maxCount 1 ; sh:minCount 0 ; sh:datatype xsd:integer ; sh:in (1) ] .

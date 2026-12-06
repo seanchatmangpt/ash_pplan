@@ -1,0 +1,112 @@
+@prefix vsm:  <https://ash-pplan.dev/vsm#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix bfo:  <http://purl.obolibrary.org/obo/BFO_> .
+@prefix sosa: <http://www.w3.org/ns/sosa/> .
+@prefix org:  <http://www.w3.org/ns/org#> .
+@prefix odrl: <http://www.w3.org/ns/odrl/2/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix pplan: <http://purl.org/net/p-plan#> .
+
+# Sources: /Users/sac/ggen-marketplace/ontologies/public/{sosa,org,prov-o}.ttl,
+# xaas-profile-batch-1/odrl22.ttl; BFO and P-PLAN IRIs bound by reference.
+
+<https://ash-pplan.dev/vsm> a owl:Ontology ;
+    rdfs:label "AshPPlan Viable System Model" ;
+    owl:imports <http://www.w3.org/ns/sosa/> , <http://www.w3.org/ns/org> ,
+        <http://www.w3.org/ns/odrl/2/> , <http://www.w3.org/ns/prov-o#> ,
+        <http://purl.org/net/p-plan#> .
+
+vsm:ViableSystem a owl:Class ;
+    rdfs:label "Viable System" ;
+    rdfs:subClassOf org:Organization , bfo:0000040 , prov:Agent ;
+    rdfs:comment "Beer VSM unit: systems S1-S5 with recursion via vsm:parentSystem." .
+
+vsm:VarietyChannel a owl:Class ;
+    rdfs:label "Variety Channel" ;
+    rdfs:subClassOf sosa:ObservableProperty , bfo:0000020 ;
+    rdfs:comment "Channel whose variety is measured and attenuated/amplified (Ashby)." .
+
+vsm:ResourceBargain a owl:Class ;
+    rdfs:label "Resource Bargain" ;
+    rdfs:subClassOf odrl:Agreement , prov:Activity ;
+    rdfs:comment "S1-S3 negotiated resource allocation, expressed as an ODRL agreement." .
+
+vsm:SporadicAudit a owl:Class ;
+    rdfs:label "Sporadic Audit (S3*)" ;
+    rdfs:subClassOf sosa:Observation , pplan:Plan , bfo:0000015 .
+
+vsm:AlgedonicInterrupt a owl:Class ;
+    rdfs:label "Algedonic Interrupt" ;
+    rdfs:subClassOf sosa:Observation , prov:Activity , bfo:0000015 ;
+    rdfs:comment "Pain/pleasure signal bypassing S2-S4, delivered to S5." .
+
+vsm:parentSystem a owl:ObjectProperty ; rdfs:domain vsm:ViableSystem ; rdfs:range vsm:ViableSystem .
+vsm:systemLevel a owl:DatatypeProperty ; rdfs:domain vsm:ViableSystem ; rdfs:range xsd:integer .
+vsm:systemName a owl:DatatypeProperty ; rdfs:domain vsm:ViableSystem ; rdfs:range xsd:string .
+vsm:lifecycleState a owl:DatatypeProperty ; rdfs:domain vsm:ViableSystem ; rdfs:range xsd:string .
+
+vsm:sourceSystem a owl:ObjectProperty ; rdfs:range vsm:ViableSystem .
+vsm:targetSystem a owl:ObjectProperty ; rdfs:range vsm:ViableSystem .
+vsm:varietyIn a owl:DatatypeProperty ; rdfs:domain vsm:VarietyChannel ; rdfs:range xsd:decimal .
+vsm:varietyOut a owl:DatatypeProperty ; rdfs:domain vsm:VarietyChannel ; rdfs:range xsd:decimal .
+vsm:attenuationRatio a owl:DatatypeProperty ; rdfs:domain vsm:VarietyChannel ; rdfs:range xsd:decimal .
+
+vsm:grantor a owl:ObjectProperty ; rdfs:domain vsm:ResourceBargain ; rdfs:range vsm:ViableSystem .
+vsm:grantee a owl:ObjectProperty ; rdfs:domain vsm:ResourceBargain ; rdfs:range vsm:ViableSystem .
+vsm:resourceKind a owl:DatatypeProperty ; rdfs:domain vsm:ResourceBargain ; rdfs:range xsd:string .
+vsm:quantity a owl:DatatypeProperty ; rdfs:domain vsm:ResourceBargain ; rdfs:range xsd:decimal .
+vsm:leaseToken a owl:DatatypeProperty ; rdfs:domain vsm:ResourceBargain ; rdfs:range xsd:string .
+
+vsm:auditTarget a owl:ObjectProperty ; rdfs:domain vsm:SporadicAudit ; rdfs:range vsm:ViableSystem .
+vsm:auditProbability a owl:DatatypeProperty ; rdfs:domain vsm:SporadicAudit ; rdfs:range xsd:decimal .
+vsm:auditVerdict a owl:DatatypeProperty ; rdfs:domain vsm:SporadicAudit ; rdfs:range xsd:string .
+
+vsm:origin a owl:ObjectProperty ; rdfs:domain vsm:AlgedonicInterrupt ; rdfs:range vsm:ViableSystem .
+vsm:severity a owl:DatatypeProperty ; rdfs:domain vsm:AlgedonicInterrupt ; rdfs:range xsd:integer .
+vsm:signalPolarity a owl:DatatypeProperty ; rdfs:domain vsm:AlgedonicInterrupt ; rdfs:range xsd:string .
+
+# Generator manifest: one row per Ash resource the pack projects.
+vsm:ResourceSpec a owl:Class .
+vsm:ViableSystemSpec a vsm:ResourceSpec ; vsm:module "AshPPlan.VSM.ViableSystem" ; vsm:forClass vsm:ViableSystem ; vsm:table "viable_systems" ; vsm:ceiling "do" .
+vsm:VarietyChannelSpec a vsm:ResourceSpec ; vsm:module "AshPPlan.VSM.VarietyChannel" ; vsm:forClass vsm:VarietyChannel ; vsm:table "variety_channels" ; vsm:ceiling "construct" .
+vsm:ResourceBargainSpec a vsm:ResourceSpec ; vsm:module "AshPPlan.VSM.ResourceBargain" ; vsm:forClass vsm:ResourceBargain ; vsm:table "resource_bargains" ; vsm:ceiling "construct" .
+vsm:SporadicAuditSpec a vsm:ResourceSpec ; vsm:module "AshPPlan.VSM.SporadicAudit" ; vsm:forClass vsm:SporadicAudit ; vsm:table "sporadic_audits" ; vsm:ceiling "construct" .
+vsm:AlgedonicInterruptSpec a vsm:ResourceSpec ; vsm:module "AshPPlan.VSM.AlgedonicInterrupt" ; vsm:forClass vsm:AlgedonicInterrupt ; vsm:table "algedonic_interrupts" ; vsm:ceiling "construct" .
+
+vsm:module a owl:DatatypeProperty . vsm:forClass a owl:ObjectProperty . vsm:table a owl:DatatypeProperty . vsm:ceiling a owl:DatatypeProperty .
+
+# Attribute manifest consumed by the resource template.
+# Names/types mirror lib/ash_pplan/vsm/*.ex (Lane A) exactly; id/state omitted (framework-owned).
+vsm:attr_vs_uri a vsm:Attr ; vsm:ofSpec vsm:ViableSystemSpec ; vsm:attrName "uri" ; vsm:attrType ":string" ; vsm:ord 1 .
+vsm:attr_vs_lvl a vsm:Attr ; vsm:ofSpec vsm:ViableSystemSpec ; vsm:attrName "recursion_level" ; vsm:attrType ":integer" ; vsm:ord 2 .
+vsm:attr_vs_par a vsm:Attr ; vsm:ofSpec vsm:ViableSystemSpec ; vsm:attrName "parent_system_id" ; vsm:attrType ":uuid" ; vsm:ord 3 .
+vsm:attr_vs_plan a vsm:Attr ; vsm:ofSpec vsm:ViableSystemSpec ; vsm:attrName "powl2_plan_ref" ; vsm:attrType ":string" ; vsm:ord 4 .
+vsm:attr_vs_rcpt a vsm:Attr ; vsm:ofSpec vsm:ViableSystemSpec ; vsm:attrName "receipt_hash" ; vsm:attrType ":string" ; vsm:ord 5 .
+vsm:attr_vc_dir a vsm:Attr ; vsm:ofSpec vsm:VarietyChannelSpec ; vsm:attrName "direction" ; vsm:attrType ":atom" ; vsm:ord 1 .
+vsm:attr_vc_src a vsm:Attr ; vsm:ofSpec vsm:VarietyChannelSpec ; vsm:attrName "source_layer" ; vsm:attrType ":string" ; vsm:ord 2 .
+vsm:attr_vc_tgt a vsm:Attr ; vsm:ofSpec vsm:VarietyChannelSpec ; vsm:attrName "target_layer" ; vsm:attrType ":string" ; vsm:ord 3 .
+vsm:attr_vc_gate a vsm:Attr ; vsm:ofSpec vsm:VarietyChannelSpec ; vsm:attrName "shacl_gate_ref" ; vsm:attrType ":string" ; vsm:ord 4 .
+vsm:attr_vc_aimd a vsm:Attr ; vsm:ofSpec vsm:VarietyChannelSpec ; vsm:attrName "aimd_window" ; vsm:attrType ":integer" ; vsm:ord 5 .
+vsm:attr_vc_hash a vsm:Attr ; vsm:ofSpec vsm:VarietyChannelSpec ; vsm:attrName "structural_hash" ; vsm:attrType ":string" ; vsm:ord 6 .
+vsm:attr_rb_vs a vsm:Attr ; vsm:ofSpec vsm:ResourceBargainSpec ; vsm:attrName "viable_system_id" ; vsm:attrType ":uuid" ; vsm:ord 1 .
+vsm:attr_rb_odrl a vsm:Attr ; vsm:ofSpec vsm:ResourceBargainSpec ; vsm:attrName "odrl_policy_uri" ; vsm:attrType ":string" ; vsm:ord 2 .
+vsm:attr_rb_cc a vsm:Attr ; vsm:ofSpec vsm:ResourceBargainSpec ; vsm:attrName "compute_ceiling" ; vsm:attrType ":integer" ; vsm:ord 3 .
+vsm:attr_rb_tb a vsm:Attr ; vsm:ofSpec vsm:ResourceBargainSpec ; vsm:attrName "token_budget" ; vsm:attrType ":integer" ; vsm:ord 4 .
+vsm:attr_rb_exp a vsm:Attr ; vsm:ofSpec vsm:ResourceBargainSpec ; vsm:attrName "expires_at_monotonic" ; vsm:attrType ":integer" ; vsm:ord 5 .
+vsm:attr_rb_st a vsm:Attr ; vsm:ofSpec vsm:ResourceBargainSpec ; vsm:attrName "status" ; vsm:attrType ":atom" ; vsm:ord 6 .
+vsm:attr_sa_tgt a vsm:Attr ; vsm:ofSpec vsm:SporadicAuditSpec ; vsm:attrName "target_system_id" ; vsm:attrType ":uuid" ; vsm:ord 1 .
+vsm:attr_sa_wafer a vsm:Attr ; vsm:ofSpec vsm:SporadicAuditSpec ; vsm:attrName "verifier_wafer_hash" ; vsm:attrType ":string" ; vsm:ord 2 .
+vsm:attr_sa_av a vsm:Attr ; vsm:ofSpec vsm:SporadicAuditSpec ; vsm:attrName "anti_vacuity_passed" ; vsm:attrType ":boolean" ; vsm:ord 3 .
+vsm:attr_sa_ratio a vsm:Attr ; vsm:ofSpec vsm:SporadicAuditSpec ; vsm:attrName "p99_p50_ratio" ; vsm:attrType ":float" ; vsm:ord 4 .
+vsm:attr_sa_rcpt a vsm:Attr ; vsm:ofSpec vsm:SporadicAuditSpec ; vsm:attrName "receipt_hash" ; vsm:attrType ":string" ; vsm:ord 5 .
+vsm:attr_ai_org a vsm:Attr ; vsm:ofSpec vsm:AlgedonicInterruptSpec ; vsm:attrName "origin_system_id" ; vsm:attrType ":uuid" ; vsm:ord 1 .
+vsm:attr_ai_pol a vsm:Attr ; vsm:ofSpec vsm:AlgedonicInterruptSpec ; vsm:attrName "polarity" ; vsm:attrType ":atom" ; vsm:ord 2 .
+vsm:attr_ai_inv a vsm:Attr ; vsm:ofSpec vsm:AlgedonicInterruptSpec ; vsm:attrName "breached_invariant_uri" ; vsm:attrType ":string" ; vsm:ord 3 .
+vsm:attr_ai_off a vsm:Attr ; vsm:ofSpec vsm:AlgedonicInterruptSpec ; vsm:attrName "ledger_offset" ; vsm:attrType ":integer" ; vsm:ord 4 .
+vsm:attr_ai_ack a vsm:Attr ; vsm:ofSpec vsm:AlgedonicInterruptSpec ; vsm:attrName "acknowledged_by_s5" ; vsm:attrType ":boolean" ; vsm:ord 5 .
+
+vsm:Attr a owl:Class .
+vsm:ofSpec a owl:ObjectProperty . vsm:attrName a owl:DatatypeProperty .
+vsm:attrType a owl:DatatypeProperty . vsm:ord a owl:DatatypeProperty .
