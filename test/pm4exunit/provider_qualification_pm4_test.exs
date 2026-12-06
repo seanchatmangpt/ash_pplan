@@ -65,7 +65,9 @@ defmodule AshPPlan.ProviderQualificationPm4Test do
                 ev(session, :authority_check)
                 ev(session, :realize)
 
-                {:ok, realization} = Qualify.realize(requirement, prov.id, @table, prov.properties)
+                {:ok, realization} =
+                  Qualify.realize(requirement, prov.id, @table, prov.properties)
+
                 {:realized, realization}
 
               {:error, reason} ->
@@ -173,8 +175,11 @@ defmodule AshPPlan.ProviderQualificationPm4Test do
 
       outcomes = Enum.map(reqs, &pipeline(session, &1, provider()))
 
-      assert [{:realized, _}, {:rejected, {:unsupported_capability, "network.Get"}},
-              {:rejected, {:missing_properties, [:atomic]}}] = outcomes
+      assert [
+               {:realized, _},
+               {:rejected, {:unsupported_capability, "network.Get"}},
+               {:rejected, {:missing_properties, [:atomic]}}
+             ] = outcomes
 
       per_capability_path = @valid_paths
 

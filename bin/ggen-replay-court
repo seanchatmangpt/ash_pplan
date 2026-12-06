@@ -50,6 +50,21 @@ MF_ROOT="$(cd "${MANUFACTURE_MANIFEST_ROOT:-tmp/mf}" 2>/dev/null && pwd || echo 
 MODE="${1:-court}"
 fail() { echo "ggen-replay-court: FAIL: $*" >&2; exit 1; }
 
+resolve_python_bin() {
+  local cand mods
+  for mods in "tomllib, rdflib, pyshacl" "tomllib, rdflib" "rdflib"; do
+    for cand in "${ASH_PPLAN_PYTHON:-}" python3 /usr/local/bin/python3 /opt/homebrew/bin/python3.13 /opt/homebrew/bin/python3.11 /usr/bin/python3; do
+      [ -n "$cand" ] || continue
+      if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import $mods" 2>/dev/null; then
+        echo "$cand"
+        return 0
+      fi
+    done
+  done
+  echo "python3"
+}
+PYTHON_BIN="$(resolve_python_bin)"
+
 if [ "$MODE" = "--dry-run-preview" ] || [ "$MODE" = "--dry-run" ]; then
   for s in bin/manufacture bin/manufacture-examples bin/manufacture-standing \
            bin/manufacture-store-conformance bin/manufacture-durable-tla \
@@ -76,15 +91,15 @@ if [ "$MODE" = "--dry-run-preview" ] || [ "$MODE" = "--dry-run" ]; then
   # TTLs; nothing renders from RDF rows, so MANUFACTURE_DRY_RUN has nothing
   # to preview. The witness court RUN is the observed step instead.
   echo "== dry-run: pack-gate-witness-court (no manufacture recipe: vendored projections + hand witnesses)"
-  wit_out="$(python3 "$ROOT/priv/ggen/semantic-gate-witness/generated/semantic_gate_witness_court.py" \
+  wit_out="$("$PYTHON_BIN" "$ROOT/priv/ggen/semantic-gate-witness/generated/semantic_gate_witness_court.py" \
     "$ROOT/priv/ggen/semantic-gate-witness" \
-    --runner "python3 {root}/runners/semantic_runner.py --gate {gate} --witness {witness} --expectation {expectation}" 2>&1)"
+    --runner "$PYTHON_BIN {root}/runners/semantic_runner.py --gate {gate} --witness {witness} --expectation {expectation}" 2>&1)"
   wrc=$?
   if [ "$wrc" -ne 0 ]; then
     printf '%s\n' "$wit_out" | tail -20 >&2
     fail "pack-gate-witness-court exited $wrc"
   fi
-  standing="$(printf '%s\n' "$wit_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["standing"])')"
+  standing="$(printf '%s\n' "$wit_out" | "$PYTHON_BIN" -c 'import json,sys; print(json.load(sys.stdin)["standing"])')"
   if [ "$standing" != "ALIVE" ]; then
     fail "pack-gate-witness-court standing=$standing (expected ALIVE)"
   fi
@@ -94,7 +109,7 @@ if [ "$MODE" = "--dry-run-preview" ] || [ "$MODE" = "--dry-run" ]; then
 fi
 
 # ---- receipt-replay court: freshest receipt per recipe_key ---------------
-python3 - "$MF_ROOT" <<'PY'
+"$PYTHON_BIN" - "$MF_ROOT" <<'PY'
 import glob, hashlib, json, os, re, subprocess, sys, tempfile
 
 mf_root = sys.argv[1]

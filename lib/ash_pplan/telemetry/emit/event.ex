@@ -11,6 +11,7 @@ defmodule AshPPlan.Telemetry.Emit.Event do
     * `#{InvariantRefused}` — a health gate refused an actuation on an
       invariant violation.
     * `#{WalIntegrity}` — a WAL integrity error was detected.
+    * `#{WalFrameCommitted}` — a durable WAL frame was committed.
 
   Constructors build the typed structs positionally with optional metadata:
 
@@ -76,6 +77,22 @@ defmodule AshPPlan.Telemetry.Emit.Event do
           }
   end
 
+  defmodule WalFrameCommitted do
+    @moduledoc "A durable WAL frame was appended and flushed."
+    @enforce_keys [:run_id, :op]
+    defstruct [:run_id, :op, :step_key, :status, :wal_path, :seq, :meta]
+
+    @type t :: %__MODULE__{
+            run_id: term(),
+            op: atom(),
+            step_key: binary() | nil,
+            status: atom() | nil,
+            wal_path: String.t() | nil,
+            seq: non_neg_integer() | nil,
+            meta: map() | nil
+          }
+  end
+
   @typedoc "Any typed event struct in either vocabulary."
   @type t ::
           AshPPlan.Telemetry.Event.t()
@@ -83,6 +100,7 @@ defmodule AshPPlan.Telemetry.Emit.Event do
           | LeaseReleased.t()
           | InvariantRefused.t()
           | WalIntegrity.t()
+          | WalFrameCommitted.t()
 
   @typedoc "Event type discriminator (union of both vocabularies)."
   @type type ::
@@ -91,6 +109,7 @@ defmodule AshPPlan.Telemetry.Emit.Event do
           | :lease_released
           | :invariant_refused
           | :wal_integrity
+          | :wal_frame_committed
 
   # ── constructors (original vocabulary — delegates to Event structs) ────
 
@@ -199,6 +218,20 @@ defmodule AshPPlan.Telemetry.Emit.Event do
     }
   end
 
+  @doc "Constructor for `#{WalFrameCommitted}`."
+  @spec wal_frame_committed(term(), atom(), keyword()) :: WalFrameCommitted.t()
+  def wal_frame_committed(run_id, op, opts \\ []) do
+    %WalFrameCommitted{
+      run_id: run_id,
+      op: op,
+      step_key: opts[:step_key],
+      status: opts[:status],
+      wal_path: opts[:wal_path],
+      seq: opts[:seq],
+      meta: opts[:meta]
+    }
+  end
+
   # ── discriminator covering both vocabularies ────────────────────────────
 
   @doc "Discriminator atom for any typed event struct in either vocabulary."
@@ -222,6 +255,7 @@ defmodule AshPPlan.Telemetry.Emit.Event do
   def type_of(%LeaseReleased{}), do: :lease_released
   def type_of(%InvariantRefused{}), do: :invariant_refused
   def type_of(%WalIntegrity{}), do: :wal_integrity
+  def type_of(%WalFrameCommitted{}), do: :wal_frame_committed
 
   @doc """
   Run id extracted from a typed event struct (`nil` when the event carries no

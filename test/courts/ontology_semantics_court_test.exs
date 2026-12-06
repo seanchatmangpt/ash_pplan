@@ -62,7 +62,7 @@ defmodule AshPPlan.Courts.OntologySemanticsCourtTest do
         |> Enum.uniq()
 
       assert length(raw) > @min_capabilities
-      assert length(raw) == 31, "raw line count drifted; update court with real count"
+      assert length(raw) == 32, "raw line count drifted; update court with real count"
     end
   end
 

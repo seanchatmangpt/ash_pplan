@@ -5,6 +5,47 @@ defmodule AshPPlan.Catalog.Plan do
 
   @plans [
     %{
+      iri: "https://w3id.org/ash-pplan#EntityProvisioning",
+      label: "Entity provisioning",
+      steps: [
+        %{
+          iri: "https://w3id.org/ash-pplan#AssignEntityRoles",
+          label: "Assign entity roles",
+          predecessors: ["https://w3id.org/ash-pplan#CreateEntity"],
+          inputs: ["https://w3id.org/ash-pplan#Entity"],
+          outputs: ["https://w3id.org/ash-pplan#EntityRoles"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#CompensateEntity",
+          label: "Compensate entity",
+          predecessors: ["https://w3id.org/ash-pplan#CompensateEntityRoles"],
+          inputs: ["https://w3id.org/ash-pplan#Entity"],
+          outputs: []
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#CompensateEntityRoles",
+          label: "Compensate entity roles",
+          predecessors: ["https://w3id.org/ash-pplan#ProvisionEntityAdmin"],
+          inputs: ["https://w3id.org/ash-pplan#EntityRoles"],
+          outputs: []
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#CreateEntity",
+          label: "Create entity",
+          predecessors: [],
+          inputs: ["https://w3id.org/ash-pplan#EntityRequest"],
+          outputs: ["https://w3id.org/ash-pplan#Entity"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#ProvisionEntityAdmin",
+          label: "Provision entity admin",
+          predecessors: ["https://w3id.org/ash-pplan#AssignEntityRoles"],
+          inputs: ["https://w3id.org/ash-pplan#Entity", "https://w3id.org/ash-pplan#EntityRoles"],
+          outputs: ["https://w3id.org/ash-pplan#EntityAdmin"]
+        }
+      ]
+    },
+    %{
       iri: "https://w3id.org/ash-pplan#ExceptionResolution",
       label: "Exception resolution",
       steps: [
@@ -38,6 +79,56 @@ defmodule AshPPlan.Catalog.Plan do
           predecessors: ["https://w3id.org/ash-pplan#DetectException"],
           inputs: ["https://w3id.org/ash-pplan#ExceptionState"],
           outputs: []
+        }
+      ]
+    },
+    %{
+      iri: "https://w3id.org/ash-pplan#FieldVisitAndCloseOut",
+      label: "Field visit and close-out",
+      steps: [
+        %{
+          iri: "https://w3id.org/ash-pplan#CheckIn",
+          label: "Check in",
+          predecessors: ["https://w3id.org/ash-pplan#VerifyGeofence"],
+          inputs: [
+            "https://w3id.org/ash-pplan#GeofenceVerdict",
+            "https://w3id.org/ash-pplan#Visit"
+          ],
+          outputs: ["https://w3id.org/ash-pplan#CheckInRecord"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#CheckOut",
+          label: "Check out",
+          predecessors: ["https://w3id.org/ash-pplan#VerifyPhotoAndModelTag"],
+          inputs: [
+            "https://w3id.org/ash-pplan#VerifiedEvidence",
+            "https://w3id.org/ash-pplan#Visit"
+          ],
+          outputs: ["https://w3id.org/ash-pplan#CheckOutRecord"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#SettleVisit",
+          label: "Settle visit",
+          predecessors: ["https://w3id.org/ash-pplan#CheckOut"],
+          inputs: [
+            "https://w3id.org/ash-pplan#CheckOutRecord",
+            "https://w3id.org/ash-pplan#Visit"
+          ],
+          outputs: ["https://w3id.org/ash-pplan#VisitSettlement"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#VerifyGeofence",
+          label: "Verify geofence",
+          predecessors: [],
+          inputs: ["https://w3id.org/ash-pplan#SiteLocation", "https://w3id.org/ash-pplan#Visit"],
+          outputs: ["https://w3id.org/ash-pplan#GeofenceVerdict"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#VerifyPhotoAndModelTag",
+          label: "Verify photo and model tag",
+          predecessors: ["https://w3id.org/ash-pplan#CheckIn"],
+          inputs: ["https://w3id.org/ash-pplan#CheckInRecord", "https://w3id.org/ash-pplan#Visit"],
+          outputs: ["https://w3id.org/ash-pplan#VerifiedEvidence"]
         }
       ]
     },
@@ -87,6 +178,85 @@ defmodule AshPPlan.Catalog.Plan do
       ]
     },
     %{
+      iri: "https://w3id.org/ash-pplan#PreventiveSweepAndProject",
+      label: "Preventive sweep and project",
+      steps: [
+        %{
+          iri: "https://w3id.org/ash-pplan#DispatchProjectedWorkOrders",
+          label: "Dispatch projected work orders",
+          predecessors: ["https://w3id.org/ash-pplan#ProjectWorkOrders"],
+          inputs: ["https://w3id.org/ash-pplan#ProjectedWorkOrders"],
+          outputs: ["https://w3id.org/ash-pplan#DispatchedWorkOrders"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#ProjectWorkOrders",
+          label: "Project work orders",
+          predecessors: ["https://w3id.org/ash-pplan#SweepPreventiveSchedule"],
+          inputs: ["https://w3id.org/ash-pplan#DueMaintenance"],
+          outputs: ["https://w3id.org/ash-pplan#ProjectedWorkOrders"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#SweepPreventiveSchedule",
+          label: "Sweep preventive schedule",
+          predecessors: [],
+          inputs: ["https://w3id.org/ash-pplan#PreventiveSchedule"],
+          outputs: ["https://w3id.org/ash-pplan#DueMaintenance"]
+        }
+      ]
+    },
+    %{
+      iri: "https://w3id.org/ash-pplan#ProvOInvoiceAndSettlement",
+      label: "PROV-O invoice and settlement",
+      steps: [
+        %{
+          iri: "https://w3id.org/ash-pplan#DeliverInvoice",
+          label: "Deliver invoice",
+          predecessors: ["https://w3id.org/ash-pplan#RenderInvoicePdf"],
+          inputs: ["https://w3id.org/ash-pplan#InvoicePdf"],
+          outputs: ["https://w3id.org/ash-pplan#DeliveryReceipt"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#MarkInvoiceSent",
+          label: "Mark invoice sent",
+          predecessors: [
+            "https://w3id.org/ash-pplan#DeliverInvoice",
+            "https://w3id.org/ash-pplan#RenderInvoicePdf",
+            "https://w3id.org/ash-pplan#VerifyVisitLineage"
+          ],
+          inputs: [
+            "https://w3id.org/ash-pplan#DeliveryReceipt",
+            "https://w3id.org/ash-pplan#InvoicePdf",
+            "https://w3id.org/ash-pplan#VerifiedLineage"
+          ],
+          outputs: ["https://w3id.org/ash-pplan#SentInvoice"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#RenderInvoicePdf",
+          label: "Render invoice PDF",
+          predecessors: ["https://w3id.org/ash-pplan#VerifyVisitLineage"],
+          inputs: ["https://w3id.org/ash-pplan#VerifiedLineage"],
+          outputs: ["https://w3id.org/ash-pplan#InvoicePdf"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#SettleInvoice",
+          label: "Settle invoice",
+          predecessors: ["https://w3id.org/ash-pplan#MarkInvoiceSent"],
+          inputs: ["https://w3id.org/ash-pplan#SentInvoice"],
+          outputs: ["https://w3id.org/ash-pplan#InvoiceSettlement"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#VerifyVisitLineage",
+          label: "Verify visit lineage",
+          predecessors: [],
+          inputs: [
+            "https://w3id.org/ash-pplan#ProvOVisit",
+            "https://w3id.org/ash-pplan#ProvOVisitSettlement"
+          ],
+          outputs: ["https://w3id.org/ash-pplan#VerifiedLineage"]
+        }
+      ]
+    },
+    %{
       iri: "https://w3id.org/ash-pplan#SubscriptionRenewal",
       label: "Subscription renewal",
       steps: [
@@ -110,6 +280,56 @@ defmodule AshPPlan.Catalog.Plan do
       ]
     },
     %{
+      iri: "https://w3id.org/ash-pplan#UnifiedAlignmentAndDispatch",
+      label: "Unified alignment and dispatch",
+      steps: [
+        %{
+          iri: "https://w3id.org/ash-pplan#AcceptAssignment",
+          label: "Accept assignment (accepted)",
+          predecessors: ["https://w3id.org/ash-pplan#DispatchTierWave"],
+          inputs: ["https://w3id.org/ash-pplan#WaveOutcome"],
+          outputs: ["https://w3id.org/ash-pplan#Assignment"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#DispatchTierWave",
+          label: "Dispatch tier wave",
+          predecessors: ["https://w3id.org/ash-pplan#RankProviderTiers"],
+          inputs: [
+            "https://w3id.org/ash-pplan#RankedTiers",
+            "https://w3id.org/ash-pplan#UnifiedWorkOrder"
+          ],
+          outputs: ["https://w3id.org/ash-pplan#WaveOutcome"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#Escalation",
+          label: "Escalation (w2_opt_out)",
+          predecessors: ["https://w3id.org/ash-pplan#DispatchTierWave"],
+          inputs: [
+            "https://w3id.org/ash-pplan#UnifiedWorkOrder",
+            "https://w3id.org/ash-pplan#WaveOutcome"
+          ],
+          outputs: ["https://w3id.org/ash-pplan#EscalationRecord"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#RankProviderTiers",
+          label: "Rank provider tiers",
+          predecessors: [],
+          inputs: ["https://w3id.org/ash-pplan#UnifiedWorkOrder"],
+          outputs: ["https://w3id.org/ash-pplan#RankedTiers"]
+        },
+        %{
+          iri: "https://w3id.org/ash-pplan#ReactiveHire",
+          label: "Reactive hire (tier_exhausted)",
+          predecessors: ["https://w3id.org/ash-pplan#DispatchTierWave"],
+          inputs: [
+            "https://w3id.org/ash-pplan#UnifiedWorkOrder",
+            "https://w3id.org/ash-pplan#WaveOutcome"
+          ],
+          outputs: ["https://w3id.org/ash-pplan#Assignment"]
+        }
+      ]
+    },
+    %{
       iri: "https://w3id.org/ash-pplan#WorkOrderLifecycle",
       label: "Work order lifecycle",
       steps: [
@@ -117,35 +337,72 @@ defmodule AshPPlan.Catalog.Plan do
           iri: "https://w3id.org/ash-pplan#AwaitTechArrival",
           label: "Await technician arrival",
           predecessors: ["https://w3id.org/ash-pplan#FanoutProviders"],
-          inputs: ["https://w3id.org/ash-pplan#WorkOrder"],
+          inputs: [
+            "https://w3id.org/ash-pplan#VarProviderId",
+            "https://w3id.org/ash-pplan#VarSiteId",
+            "https://w3id.org/ash-pplan#WorkOrder"
+          ],
           outputs: []
         },
         %{
           iri: "https://w3id.org/ash-pplan#FanoutProviders",
           label: "Fan out providers",
           predecessors: ["https://w3id.org/ash-pplan#ValidateFailClosedGates"],
-          inputs: ["https://w3id.org/ash-pplan#WorkOrder"],
+          inputs: [
+            "https://w3id.org/ash-pplan#VarProviderId",
+            "https://w3id.org/ash-pplan#VarSiteId",
+            "https://w3id.org/ash-pplan#VarTenantId",
+            "https://w3id.org/ash-pplan#VarTrade",
+            "https://w3id.org/ash-pplan#WorkOrder"
+          ],
           outputs: []
         },
         %{
           iri: "https://w3id.org/ash-pplan#IngestMultimodal",
           label: "Ingest multimodal",
           predecessors: [],
-          inputs: [],
+          inputs: [
+            "https://w3id.org/ash-pplan#VarClientId",
+            "https://w3id.org/ash-pplan#VarNteCents",
+            "https://w3id.org/ash-pplan#VarProvenance",
+            "https://w3id.org/ash-pplan#VarProviderId",
+            "https://w3id.org/ash-pplan#VarQuoteMinutes",
+            "https://w3id.org/ash-pplan#VarSiteId",
+            "https://w3id.org/ash-pplan#VarTenantId",
+            "https://w3id.org/ash-pplan#VarTrade"
+          ],
           outputs: ["https://w3id.org/ash-pplan#WorkOrder"]
         },
         %{
           iri: "https://w3id.org/ash-pplan#SettleWorkOrder",
           label: "Settle work order",
           predecessors: ["https://w3id.org/ash-pplan#AwaitTechArrival"],
-          inputs: ["https://w3id.org/ash-pplan#WorkOrder"],
+          inputs: [
+            "https://w3id.org/ash-pplan#VarClientId",
+            "https://w3id.org/ash-pplan#VarNteCents",
+            "https://w3id.org/ash-pplan#VarProvenance",
+            "https://w3id.org/ash-pplan#VarProviderId",
+            "https://w3id.org/ash-pplan#VarQuoteMinutes",
+            "https://w3id.org/ash-pplan#VarTenantId",
+            "https://w3id.org/ash-pplan#WorkOrder"
+          ],
           outputs: ["https://w3id.org/ash-pplan#WorkOrderSettlement"]
         },
         %{
           iri: "https://w3id.org/ash-pplan#ValidateFailClosedGates",
           label: "Validate fail-closed gates",
           predecessors: ["https://w3id.org/ash-pplan#IngestMultimodal"],
-          inputs: ["https://w3id.org/ash-pplan#WorkOrder"],
+          inputs: [
+            "https://w3id.org/ash-pplan#VarClientId",
+            "https://w3id.org/ash-pplan#VarNteCents",
+            "https://w3id.org/ash-pplan#VarProvenance",
+            "https://w3id.org/ash-pplan#VarProviderId",
+            "https://w3id.org/ash-pplan#VarQuoteMinutes",
+            "https://w3id.org/ash-pplan#VarSiteId",
+            "https://w3id.org/ash-pplan#VarTenantId",
+            "https://w3id.org/ash-pplan#VarTrade",
+            "https://w3id.org/ash-pplan#WorkOrder"
+          ],
           outputs: []
         }
       ]

@@ -179,14 +179,22 @@ defmodule AshPPlan.Pm4ExUnit.WorkflowExecutionTest do
 
     # each finished step runs in DAG order and is taken back exactly once after the failure;
     # Reactor owns the rollback order, so conformance allows any of the unwind permutations
-    perms = for p <- permutations([:undo_a, :undo_b, :undo_c]), do: [:run_a, :run_b, :run_c, :run_boom] ++ p
+    perms =
+      for p <- permutations([:undo_a, :undo_b, :undo_c]),
+          do: [:run_a, :run_b, :run_c, :run_boom] ++ p
+
     assert_conformance(session, perms)
     refute_conformance(session, [[:undo_a, :run_a, :run_b, :run_c, :run_boom, :undo_b, :undo_c]])
   end
 
   test "cancel of a parked run: unwind newest first, strictly after the cancel request",
        %{pm4_session: session, store: s} do
-    {:ok, _} = Engine.start(s, attrs("c1", [{:a, :file_write, []}, {:b, :file_write, []}, {:wait, :human_approve, []}]))
+    {:ok, _} =
+      Engine.start(
+        s,
+        attrs("c1", [{:a, :file_write, []}, {:b, :file_write, []}, {:wait, :human_approve, []}])
+      )
+
     assert {:parked, _} = Engine.attempt(s, "c1")
 
     assert {:ok, %{status: :cancelling}} = Engine.cancel(s, "c1")

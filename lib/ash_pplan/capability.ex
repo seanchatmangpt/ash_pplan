@@ -50,8 +50,9 @@ defmodule AshPPlan.Capability do
   Canonical string id of anything `parse/1` accepts.
 
   The family segment is canonicalized with `Macro.underscore/1` so `:"File.Write"`
-  and `"File.Write"` and `"file.write"` all normalize to `"file.write"` — one
-  canonical spelling per capability for registry keys and pack comparisons.
+  and `"File.Write"` both normalize to `"file.Write"` (family downcased, action
+  name case preserved) — one canonical spelling per capability for registry keys
+  and pack comparisons.
   """
   @spec normalize(id() | atom() | t()) :: {:ok, id()} | {:error, map()}
   def normalize(value) do

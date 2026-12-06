@@ -19,7 +19,7 @@ export MIX_ENV=test
 
 mkdir -p "$MF_ROOT" tmp "$OUT/providers" "$OUT/workflows" "$OUT/runners" test/courts/examples "$PLAN"
 
-python3 - "$MERGED" <<'PY'
+"$MF_PYTHON" - "$MERGED" <<'PY'
 import sys
 from rdflib import Graph
 g = Graph()

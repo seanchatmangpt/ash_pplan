@@ -220,7 +220,7 @@ defmodule AshPPlan.MirrorSim.TLATest do
   test "hardening: state terms with comment delimiters and line breaks still render and check",
        %{base: base} do
     weird_a = :"a(*b"
-    weird_b = :"c*)\nd e"
+    weird_b = :"c*)\nd\u2028e"
 
     t = %{weird_a => %{go: [weird_b]}, weird_b => %{}}
     {domain, rendered} = direct(t, [weird_b], %{weird_a => :go}, weird_a, :strong)

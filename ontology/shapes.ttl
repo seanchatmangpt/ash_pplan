@@ -1,5 +1,6 @@
 @prefix ap: <https://w3id.org/ash-pplan#> .
 @prefix p-plan: <http://purl.org/net/p-plan#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
@@ -159,6 +160,125 @@ ap:VariableShape a sh:NodeShape ;
         sh:maxCount 1 ;
         sh:class p-plan:Plan ;
         sh:message "A variable belongs to exactly one p-plan:Plan."
+    ] .
+
+ap:InputVariableShape a sh:NodeShape ;
+    sh:targetClass ap:InputVariable ;
+    sh:property [
+        sh:path rdf:type ;
+        sh:hasValue p-plan:Variable ;
+        sh:message "Every ap:InputVariable must also explicitly declare rdf:type p-plan:Variable (sparql.ex does no RDFS inference)."
+    ] ;
+    sh:property [
+        sh:path ap:variableName ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:pattern "^[a-z][a-z0-9_]*$" ;
+        sh:message "An ap:InputVariable must carry a single snake_case ap:variableName."
+    ] ;
+    sh:property [
+        sh:path ap:valueDatatype ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "integer" "string" "uuid" "enum" ) ;
+        sh:message "ap:valueDatatype must be one of integer, string, uuid, enum."
+    ] ;
+    sh:property [
+        sh:path ap:requiredInput ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:message "ap:requiredInput must be a single xsd:boolean."
+    ] ;
+    sh:property [
+        sh:path ap:domainScope ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "work_order" "intake" "exception" ) ;
+        sh:message "ap:domainScope must be one of work_order, intake, exception."
+    ] ;
+    sh:property [
+        sh:path [ sh:inversePath p-plan:hasInputVar ] ;
+        sh:minCount 1 ;
+        sh:message "Every ap:InputVariable must be bound as a p-plan:hasInputVar on at least one step."
+    ] .
+
+ap:WorkOrderInputsBindingShape a sh:NodeShape ;
+    sh:targetNode ap:IngestMultimodal ;
+    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarNteCents ; sh:message "ap:IngestMultimodal must bind ap:VarNteCents." ] ;
+    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarQuoteMinutes ; sh:message "ap:IngestMultimodal must bind ap:VarQuoteMinutes." ] ;
+    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarTrade ; sh:message "ap:IngestMultimodal must bind ap:VarTrade." ] ;
+    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarClientId ; sh:message "ap:IngestMultimodal must bind ap:VarClientId." ] ;
+    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarProviderId ; sh:message "ap:IngestMultimodal must bind ap:VarProviderId." ] ;
+    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarSiteId ; sh:message "ap:IngestMultimodal must bind ap:VarSiteId." ] ;
+    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarTenantId ; sh:message "ap:IngestMultimodal must bind ap:VarTenantId." ] ;
+    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarProvenance ; sh:message "ap:IngestMultimodal must bind ap:VarProvenance." ] .
+
+ap:WorkOrderInputPayloadShape a sh:NodeShape ;
+    sh:targetClass ap:WorkOrderInputPayload ;
+    sh:property [
+        sh:path ap:nte_cents ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1 ;
+        sh:message "nte_cents must be a positive integer >= 1."
+    ] ;
+    sh:property [
+        sh:path ap:quote_minutes ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1 ;
+        sh:message "quote_minutes, when present, must be a positive integer >= 1."
+    ] ;
+    sh:property [
+        sh:path ap:trade ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:message "trade must be a non-empty string."
+    ] ;
+    sh:property [
+        sh:path ap:client_id ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" ;
+        sh:message "client_id must be a valid UUID string."
+    ] ;
+    sh:property [
+        sh:path ap:provider_id ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" ;
+        sh:message "provider_id, when present, must be a valid UUID string."
+    ] ;
+    sh:property [
+        sh:path ap:site_id ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" ;
+        sh:message "site_id, when present, must be a valid UUID string."
+    ] ;
+    sh:property [
+        sh:path ap:tenant_id ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:message "tenant_id must be a non-empty string."
+    ] ;
+    sh:property [
+        sh:path ap:provenance ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "real" "simulated" "stub" "pdf_ingest" ) ;
+        sh:message "provenance must be one of real, simulated, stub, pdf_ingest."
     ] .
 
 # Workflow semantic layer shapes (courts: anti-vacuity via bin/conform mutation).

@@ -24,7 +24,7 @@ defmodule AshPPlan do
 
   alias AshPPlan.Oban, as: ObanProjection
   alias AshPPlan.StateMachine.Charts, as: StateMachineCharts
-  alias AshPPlan.Catalog.{Plan, Projection}
+  alias AshPPlan.Catalog.{InputAdmission, Plan, Projection}
 
   # Derived from mix.exs at compile time so the runtime surface and the
   # package metadata can never disagree about which release is running.
@@ -199,8 +199,10 @@ defmodule AshPPlan do
     run_id = option_run_id || Map.get(context, :run_id) || new_run_id()
     {identity, reactor_options} = Keyword.pop(reactor_options, :receipt_identity, [])
     {receipt_binding, reactor_options} = Keyword.pop(reactor_options, :receipt_binding)
+    {input_spec, reactor_options} = Keyword.pop(reactor_options, :input_spec)
 
     with :ok <- assert_context_free_of_reserved_keys(context),
+         :ok <- admit_input(plan_iri, input, input_spec),
          {:ok, reactor} <- Compiler.compile(plan_iri, handlers) do
       started_at = DateTime.utc_now()
       started_mono = System.monotonic_time(:microsecond)
@@ -257,6 +259,44 @@ defmodule AshPPlan do
         {:error,
          %Compiler.Error{reason: :reserved_context_keys, details: %{keys: Enum.sort(reserved)}}}
     end
+  end
+
+  defp admit_input(_plan_iri, _input, nil), do: :ok
+
+  defp admit_input(plan_iri, input, input_spec)
+       when is_map(input_spec) and not is_struct(input_spec) and is_map(input) and
+              not is_struct(input) do
+    case InputAdmission.admit(plan_iri, input, input_spec) do
+      :ok ->
+        :ok
+
+      {:error, {:input_refused, violations}} ->
+        {:error,
+         %Compiler.Error{
+           reason: :input_refused,
+           details: %{plan_iri: plan_iri, violations: violations}
+         }}
+    end
+  end
+
+  defp admit_input(plan_iri, input, input_spec)
+       when is_map(input_spec) and not is_struct(input_spec) do
+    {:error,
+     %Compiler.Error{
+       reason: :input_refused,
+       details: %{
+         plan_iri: plan_iri,
+         violations: [%{var: "__input__", law: :type, got: input}]
+       }
+     }}
+  end
+
+  defp admit_input(plan_iri, _input, input_spec) do
+    {:error,
+     %Compiler.Error{
+       reason: :invalid_input_spec,
+       details: %{plan_iri: plan_iri, input_spec: input_spec}
+     }}
   end
 
   @doc """

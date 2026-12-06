@@ -141,6 +141,7 @@ defmodule AshPPlan.Telemetry.EmitIntegrationTest do
     test "BufferingEmitter satisfies the Emit behaviour contract" do
       behaviour_callbacks = AshPPlan.Telemetry.Emit.behaviour_info(:callbacks)
       assert {:emit, 2} in behaviour_callbacks
+      assert Code.ensure_loaded?(BufferingEmitter)
 
       for {fun, arity} <- behaviour_callbacks do
         assert function_exported?(BufferingEmitter, fun, arity),

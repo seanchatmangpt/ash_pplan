@@ -307,10 +307,11 @@ defmodule AshPPlan.ReleaseContractTest do
       refute mix =~ "petal_framework, path:"
       refute mix =~ ~s(path: "test/petal_framework")
 
-      # Path dependencies are dev/test only: the vendored reactor_process is
-      # the sole remaining path dep.
+      # Path dependencies are dev/test only: vendored reactor_process and the
+      # test-only pm4exunit conformance suite are the permitted path deps.
       assert mix =~ ~s({:reactor_process, path: "vendor/reactor_process", only: [:dev, :test]})
-      assert mix |> String.split("path:") |> length() == 2
+      assert mix =~ ~s({:pm4exunit, path: "../pm4exunit", only: :test})
+      assert mix |> String.split("path:") |> length() == 3
 
       # stream_data arrives through ash, so mix.exs must not declare it.
       refute mix =~ ":stream_data"

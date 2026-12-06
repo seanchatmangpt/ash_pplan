@@ -83,7 +83,8 @@ defmodule AshPPlan.Reactor.Durable.HealthGate do
 
   defp run_pre_check(step_impl, arguments, context)
        when is_atom(step_impl) and not is_nil(step_impl) do
-    if function_exported?(step_impl, :pre_check, 2) do
+    # function_exported?/3 never loads a module: an unloaded impl would silently skip its gate.
+    if Code.ensure_loaded?(step_impl) and function_exported?(step_impl, :pre_check, 2) do
       step_impl.pre_check(arguments, context)
     else
       :ok
@@ -94,7 +95,7 @@ defmodule AshPPlan.Reactor.Durable.HealthGate do
 
   defp run_post_telemetry(step_impl, value, arguments, context)
        when is_atom(step_impl) and not is_nil(step_impl) do
-    if function_exported?(step_impl, :post_telemetry, 3) do
+    if Code.ensure_loaded?(step_impl) and function_exported?(step_impl, :post_telemetry, 3) do
       step_impl.post_telemetry(value, arguments, context)
     else
       :ok

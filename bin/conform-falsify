@@ -116,12 +116,38 @@ MUTATIONS = {
     "variable outside any plan": (
         "ap:OrphanVariable a p-plan:Variable ."
     ),
+    "duplicate input variable name in same plan": (
+        "ap:VarDuplicateNte a p-plan:Variable, ap:InputVariable ;\n"
+        "    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;\n"
+        '    ap:variableName "nte_cents" ; ap:valueDatatype "integer" ;\n'
+        '    ap:requiredInput true ; ap:domainScope "work_order" .\n'
+        "ap:IngestMultimodal p-plan:hasInputVar ap:VarDuplicateNte ."
+    ),
+    "fnox variable bound to wrong plan": (
+        "ap:IntakeIngestMultimodal p-plan:hasInputVar ap:VarNteCents ."
+    ),
 }
 
 VALID_TASK = (
     'ap:cex-t a ap:Task ; ap:taskId "t" ; ap:authorityCeiling "observe" .'
 )
 TIGHTEN_IN = 'sh:in ( "observe" "select" "construct" )'
+
+VALID_INPUT_PAYLOAD = (
+    "ap:cex-payload a ap:WorkOrderInputPayload ;\n"
+    "    ap:nte_cents 15000 ;\n"
+    "    ap:quote_minutes 45 ;\n"
+    '    ap:trade "plumbing" ;\n'
+    '    ap:client_id "11111111-1111-1111-1111-111111111111" ;\n'
+    '    ap:provider_id "22222222-2222-2222-2222-222222222222" ;\n'
+    '    ap:site_id "33333333-3333-3333-3333-333333333333" ;\n'
+    '    ap:tenant_id "tenant-alpha" ;\n'
+    '    ap:provenance "real" .'
+)
+
+UUID_PATTERN = (
+    '        sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" ;\n'
+)
 
 # P17 shape-level court. Each entry pairs a counterexample with a weakening of
 # the shape clause that refuses it. Leg 1: canonical shapes REFUSE. Leg 2:
@@ -259,6 +285,176 @@ SHAPE_MUTATIONS = [
             "sh:path ap:authorityCeiling ;\n        sh:maxCount 2 ;",
         ),
     },
+    {
+        "name": "InputVariable without explicit rdf:type p-plan:Variable",
+        "refusal_name": "InputVariableShape rdf:type hasValue p-plan:Variable",
+        "cex": (
+            "ap:VarMissingPPlan a ap:InputVariable ;\n"
+            "    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;\n"
+            '    ap:variableName "missing_pplan" ; ap:valueDatatype "string" ;\n'
+            '    ap:requiredInput true ; ap:domainScope "work_order" .\n'
+            "ap:IngestMultimodal p-plan:hasInputVar ap:VarMissingPPlan ."
+        ),
+        "weaken": lambda s, p: s.replace(
+            "sh:path rdf:type ;\n        sh:hasValue p-plan:Variable ;",
+            "sh:path rdf:type ;\n        sh:minCount 0 ;",
+        ),
+    },
+    {
+        "name": "InputVariable without ap:variableName",
+        "refusal_name": "InputVariableShape ap:variableName minCount 1",
+        "cex": (
+            "ap:VarNoName a p-plan:Variable, ap:InputVariable ;\n"
+            "    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;\n"
+            '    ap:valueDatatype "string" ; ap:requiredInput true ; ap:domainScope "work_order" .\n'
+            "ap:IngestMultimodal p-plan:hasInputVar ap:VarNoName ."
+        ),
+        "weaken": lambda s, p: s.replace(
+            "sh:path ap:variableName ;\n        sh:minCount 1 ;",
+            "sh:path ap:variableName ;\n        sh:minCount 0 ;",
+        ),
+    },
+    {
+        "name": 'InputVariable with invalid ap:valueDatatype "float"',
+        "refusal_name": "InputVariableShape ap:valueDatatype sh:in excludes float",
+        "cex": (
+            "ap:VarFloatType a p-plan:Variable, ap:InputVariable ;\n"
+            "    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;\n"
+            '    ap:variableName "bad_type" ; ap:valueDatatype "float" ;\n'
+            '    ap:requiredInput true ; ap:domainScope "work_order" .\n'
+            "ap:IngestMultimodal p-plan:hasInputVar ap:VarFloatType ."
+        ),
+        "weaken": lambda s, p: s.replace(
+            'sh:in ( "integer" "string" "uuid" "enum" )',
+            'sh:in ( "integer" "string" "uuid" "enum" "float" )',
+        ),
+    },
+    {
+        "name": "InputVariable with non-boolean ap:requiredInput",
+        "refusal_name": "InputVariableShape ap:requiredInput datatype xsd:boolean",
+        "cex": (
+            "ap:VarBadReq a p-plan:Variable, ap:InputVariable ;\n"
+            "    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;\n"
+            '    ap:variableName "bad_req" ; ap:valueDatatype "string" ;\n'
+            '    ap:requiredInput "yes" ; ap:domainScope "work_order" .\n'
+            "ap:IngestMultimodal p-plan:hasInputVar ap:VarBadReq ."
+        ),
+        "weaken": lambda s, p: s.replace(
+            "sh:path ap:requiredInput ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:boolean ;",
+            "sh:path ap:requiredInput ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;",
+        ),
+    },
+    {
+        "name": "InputVariable unbound to any step",
+        "refusal_name": "InputVariableShape inversePath hasInputVar minCount 1",
+        "cex": (
+            "ap:VarUnbound a p-plan:Variable, ap:InputVariable ;\n"
+            "    p-plan:isVariableOfPlan ap:WorkOrderLifecycle ;\n"
+            '    ap:variableName "unbound_var" ; ap:valueDatatype "string" ;\n'
+            '    ap:requiredInput false ; ap:domainScope "work_order" .'
+        ),
+        "weaken": lambda s, p: s.replace(
+            "sh:path [ sh:inversePath p-plan:hasInputVar ] ;\n        sh:minCount 1 ;",
+            "sh:path [ sh:inversePath p-plan:hasInputVar ] ;\n        sh:minCount 0 ;",
+        ),
+    },
+    {
+        "name": "WorkOrderLifecycle IngestMultimodal missing ap:VarProvenance binding",
+        "refusal_name": "WorkOrderInputsBindingShape hasValue ap:VarProvenance",
+        "mutate_data": lambda canonical: canonical.replace(
+            "ap:IngestMultimodal p-plan:hasInputVar\n"
+            "        ap:VarNteCents, ap:VarQuoteMinutes, ap:VarTrade, ap:VarClientId,\n"
+            "        ap:VarProviderId, ap:VarSiteId, ap:VarTenantId, ap:VarProvenance ;",
+            "ap:IngestMultimodal p-plan:hasInputVar\n"
+            "        ap:VarNteCents, ap:VarQuoteMinutes, ap:VarTrade, ap:VarClientId,\n"
+            "        ap:VarProviderId, ap:VarSiteId, ap:VarTenantId ;",
+        ),
+        "weaken": lambda s, p: s.replace(
+            '    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarProvenance ; sh:message "ap:IngestMultimodal must bind ap:VarProvenance." ] .\n',
+            '    sh:property [ sh:path p-plan:hasInputVar ; sh:minCount 0 ; sh:message "weakened" ] .\n',
+        ),
+    },
+    {
+        "name": "payload nte_cents non-positive (0)",
+        "refusal_name": "WorkOrderInputPayloadShape ap:nte_cents minInclusive 1",
+        "cex": VALID_INPUT_PAYLOAD.replace("ap:nte_cents 15000", "ap:nte_cents 0"),
+        "weaken": lambda s, p: s.replace(
+            "sh:path ap:nte_cents ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:integer ;\n        sh:minInclusive 1 ;",
+            "sh:path ap:nte_cents ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:integer ;\n        sh:minInclusive 0 ;",
+        ),
+    },
+    {
+        "name": "payload nte_cents missing",
+        "refusal_name": "WorkOrderInputPayloadShape ap:nte_cents minCount 1",
+        "cex": VALID_INPUT_PAYLOAD.replace("    ap:nte_cents 15000 ;\n", ""),
+        "weaken": lambda s, p: s.replace(
+            "sh:path ap:nte_cents ;\n        sh:minCount 1 ;",
+            "sh:path ap:nte_cents ;\n        sh:minCount 0 ;",
+        ),
+    },
+    {
+        "name": "payload quote_minutes non-positive (0)",
+        "refusal_name": "WorkOrderInputPayloadShape ap:quote_minutes minInclusive 1",
+        "cex": VALID_INPUT_PAYLOAD.replace("ap:quote_minutes 45", "ap:quote_minutes 0"),
+        "weaken": lambda s, p: s.replace(
+            "sh:path ap:quote_minutes ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:integer ;\n        sh:minInclusive 1 ;",
+            "sh:path ap:quote_minutes ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:integer ;\n        sh:minInclusive 0 ;",
+        ),
+    },
+    {
+        "name": "payload trade empty string",
+        "refusal_name": "WorkOrderInputPayloadShape ap:trade minLength 1",
+        "cex": VALID_INPUT_PAYLOAD.replace('ap:trade "plumbing"', 'ap:trade ""'),
+        "weaken": lambda s, p: s.replace(
+            "sh:path ap:trade ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n        sh:minLength 1 ;",
+            "sh:path ap:trade ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n        sh:minLength 0 ;",
+        ),
+    },
+    {
+        "name": "payload client_id invalid UUID",
+        "refusal_name": "WorkOrderInputPayloadShape ap:client_id UUID pattern",
+        "cex": VALID_INPUT_PAYLOAD.replace("11111111-1111-1111-1111-111111111111", "not-a-uuid"),
+        "weaken": lambda s, p: s.replace(
+            "sh:path ap:client_id ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n" + UUID_PATTERN,
+            "sh:path ap:client_id ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n",
+        ),
+    },
+    {
+        "name": "payload provider_id invalid UUID",
+        "refusal_name": "WorkOrderInputPayloadShape ap:provider_id UUID pattern",
+        "cex": VALID_INPUT_PAYLOAD.replace("22222222-2222-2222-2222-222222222222", "bad-provider-id"),
+        "weaken": lambda s, p: s.replace(
+            "sh:path ap:provider_id ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n" + UUID_PATTERN,
+            "sh:path ap:provider_id ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n",
+        ),
+    },
+    {
+        "name": "payload site_id invalid UUID",
+        "refusal_name": "WorkOrderInputPayloadShape ap:site_id UUID pattern",
+        "cex": VALID_INPUT_PAYLOAD.replace("33333333-3333-3333-3333-333333333333", "bad-site-id"),
+        "weaken": lambda s, p: s.replace(
+            "sh:path ap:site_id ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n" + UUID_PATTERN,
+            "sh:path ap:site_id ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n",
+        ),
+    },
+    {
+        "name": "payload tenant_id empty string",
+        "refusal_name": "WorkOrderInputPayloadShape ap:tenant_id minLength 1",
+        "cex": VALID_INPUT_PAYLOAD.replace('ap:tenant_id "tenant-alpha"', 'ap:tenant_id ""'),
+        "weaken": lambda s, p: s.replace(
+            "sh:path ap:tenant_id ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n        sh:minLength 1 ;",
+            "sh:path ap:tenant_id ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n        sh:minLength 0 ;",
+        ),
+    },
+    {
+        "name": 'payload provenance unadmitted value "hallucinated"',
+        "refusal_name": "WorkOrderInputPayloadShape ap:provenance sh:in",
+        "cex": VALID_INPUT_PAYLOAD.replace('ap:provenance "real"', 'ap:provenance "hallucinated"'),
+        "weaken": lambda s, p: s.replace(
+            'sh:in ( "real" "simulated" "stub" "pdf_ingest" )',
+            'sh:in ( "real" "simulated" "stub" "pdf_ingest" "hallucinated" )',
+        ),
+    },
 ]
 
 
@@ -326,7 +522,14 @@ def main() -> int:
                 failures.append(m["name"])
                 print(f"WEAKENING NO-OP (court cannot flip): {m['name']}")
                 continue
-            cex = canonical + "\n" + m["cex"] + "\n"
+            if "mutate_data" in m:
+                cex = m["mutate_data"](canonical)
+                if cex == canonical:
+                    failures.append(m["name"])
+                    print(f"DATA MUTATION NO-OP: {m['name']}")
+                    continue
+            else:
+                cex = canonical + "\n" + m["cex"] + "\n"
             # Leg 1: canonical shapes must refuse the counterexample.
             if run(cex):
                 failures.append(m["name"])

@@ -1,5 +1,16 @@
 # Changelog
 
+## 26.11.16 (2026-11-17)
+
+### Highlights & Release Qualifications
+
+- **Canonical WorkOrder & Multimodal Intake Ontology (`v26.11.16`)**:
+  - Updated `ontology.ttl` (`owl:versionInfo "26.11.16"`) and SHACL shapes (`ontology/shapes.ttl`) with `WorkOrderLifecycle`, `MultimodalIntake`, `ExceptionResolution`, `ThreeMonkeys`, and `p-plan:Variable` input contracts (`nte_cents`, `quote_minutes`, `trade`, `client_id`, `provider_id`, `site_id`, `tenant_id`, `provenance`).
+  - Added `AshPPlan.Catalog.InputAdmission` runtime court and `AshPPlan.Providers.GcpPubSub` provider projection.
+- **Security & Court Hardening**:
+  - Fixed `AshPPlan.CapabilityPack.load/1` to use `String.to_existing_atom/1` instead of `String.to_atom/1`, refusing unknown string values with `{:error, {:unknown_string_value, s}}` without minting atoms.
+  - Aligned `bin/gate --fast` exclusion list, `ReleaseContractTest` path dependency assertions (`vendor/reactor_process`, `../pm4exunit`), and hardened FOND/Oban/ExecutionReceipt/Capability test contracts.
+
 ## 26.11.10 (2026-11-10)
 
 ### Highlights & Release Qualifications
