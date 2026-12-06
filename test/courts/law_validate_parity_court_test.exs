@@ -203,10 +203,10 @@ defmodule LawValidateParityCourtTest do
 
   describe "reference gate" do
     @tag :e1_parity_court
-    test "bin/conform-falsify refuses all 25 counterexamples", %{canonical: canonical} do
+    test "bin/conform-falsify refuses all 42 counterexamples", %{canonical: canonical} do
       assert File.read!(@ontology) == canonical, "ontology.ttl changed mid-run"
       {out, 0} = System.cmd("python3", [@conform_falsify], cd: @repo)
-      assert out =~ "25 counterexamples refused"
+      assert out =~ "42 counterexamples refused"
     end
 
     @tag :e1_parity_court

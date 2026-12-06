@@ -132,6 +132,116 @@ defmodule AshPPlan.MirrorSim.KillStandingTest do
     refute Obligation.verify_digest(%{o | payload: %{amount: 999}})
   end
 
+  # ---- alternative-mutant pins ----
+
+  # STD-07 alt (any? -> all?): two dependencies, only one missing. any? refuses; all? passes.
+  test "STD-07alt one of two dependencies missing is refused as dependency_order" do
+    model = %{
+      tasks: [
+        %{id: :a, depends_on: []},
+        %{id: :b, depends_on: []},
+        %{id: :c, depends_on: [:a, :b]}
+      ]
+    }
+
+    r =
+      run(%{
+        model: model,
+        selection: %{a: :p1, b: :p2, c: :p3},
+        events: [event("a", 1, "p1"), event("c", 2, "p3")]
+      })
+
+    assert Standing.plan_correct(r) == {:error, {:dependency_order, "c"}}
+  end
+
+  # STD-10 alt (sort by id / by to_string(seq)): ids and string-seqs both order opposite to seq.
+  test "STD-10alt ordering is numeric seq, not id or stringified seq" do
+    model = %{
+      tasks: [%{id: :zulu, depends_on: []}, %{id: :alpha, depends_on: [:zulu]}]
+    }
+
+    # numeric: zulu(2) < alpha(10). id order: alpha < zulu. string order: "10" < "2".
+    evs = [event("alpha", 10, "p2"), event("zulu", 2, "p1")]
+    r = run(%{model: model, selection: %{zulu: :p1, alpha: :p2}, events: evs})
+    assert Standing.plan_correct(r) == :ok
+  end
+
+  # STD-11 alt (final always REFUSED): the ALIVE run seals ALIVE.
+  test "STD-11alt an alive run seals ALIVE and differs from the REFUSED head" do
+    good = run()
+    assert {:ok, receipt} = Standing.receipt(good, replay_commands: cmds())
+    assert receipt.standing.value == "ALIVE"
+
+    pairs = Enum.map(good.events, &{&1.id, &1.attributes.task})
+    {:ok, alive} = Chain.build_sealed(pairs, "seal", "ALIVE", "subject-1")
+    {:ok, refused} = Chain.build_sealed(pairs, "seal", "REFUSED", "subject-1")
+
+    assert receipt.replay.ledger_digest == Chain.head(alive)
+    refute Chain.head(alive) == Chain.head(refused)
+    refute receipt.replay.ledger_digest == Chain.head(refused)
+  end
+
+  # STD-17 alt (observed? fallback true): no :observation key at all.
+  test "STD-17alt a run with no observation key stops at MANUFACTURED" do
+    r = Map.delete(run(), :observation)
+    refute Map.has_key?(r, :observation)
+
+    assert {:ok, %{state: :MANUFACTURED, index: 7}} =
+             Standing.ladder(r, replay_commands: cmds())
+  end
+
+  # STD-18 alt: exact ladder state/trail for both plan failure kinds.
+  test "STD-18alt provider_not_selected halts exactly at OBSERVED with a single-rung trail" do
+    bad = run(%{events: [event("admit", 1, "other") | tl(events())]})
+
+    assert {:error, {:provider_not_selected, "admit", "other", :p1}} = Standing.plan_correct(bad)
+
+    assert {:ok, %{state: :OBSERVED, index: 1, trail: trail}} =
+             Standing.ladder(bad, replay_commands: cmds())
+
+    assert [%{from: :UNKNOWN, to: :OBSERVED, order: 1, evidence: ev}] = trail
+    assert ev == "process_evidence events=3"
+  end
+
+  test "STD-18alt dependency_order plan error halts exactly at OBSERVED" do
+    bad = run(%{events: [event("pay", 1, "p2", "authorized")]})
+    assert Standing.plan_correct(bad) == {:error, {:dependency_order, "pay"}}
+
+    assert {:ok, %{state: :OBSERVED, index: 1, trail: trail}} =
+             Standing.ladder(bad, replay_commands: cmds())
+
+    assert [%{from: :UNKNOWN, to: :OBSERVED, order: 1, evidence: "process_evidence events=1"}] =
+             trail
+  end
+
+  # OBL-01 alt: run_id and step_name each contribute to digest and id.
+  test "OBL-01alt run_id and step_name each change the digest and id" do
+    base = Obligation.mint("run-1", :step, :send, %{a: 1})
+    other_run = Obligation.mint("run-2", :step, :send, %{a: 1})
+    other_step = Obligation.mint("run-1", :other_step, :send, %{a: 1})
+
+    refute base.digest == other_run.digest
+    refute base.id == other_run.id
+    refute base.digest == other_step.digest
+    refute base.id == other_step.id
+    refute other_run.digest == other_step.digest
+  end
+
+  # OBL-03 alt: tamper intent only (and run_id / step_name only).
+  test "OBL-03alt tampering intent alone fails verify_digest" do
+    o = Obligation.mint("run-1", :step, :send, %{amount: 1})
+    assert Obligation.verify_digest(o)
+    refute Obligation.verify_digest(%{o | intent: :refund})
+    refute Obligation.verify_digest(%{o | run_id: "run-2"})
+    refute Obligation.verify_digest(%{o | step_name: :other})
+  end
+
+  # OBL-04 alt: bare binary and integer never verify.
+  test "OBL-04alt a binary and an integer never verify" do
+    refute Obligation.verify_digest("sha256:abc")
+    refute Obligation.verify_digest(42)
+  end
+
   # OBL-04: fallback clause `false` => `true`. Malformed input must not verify.
   test "OBL-04 malformed obligations never verify" do
     o = Obligation.mint("run-1", :step, :send, %{amount: 1})

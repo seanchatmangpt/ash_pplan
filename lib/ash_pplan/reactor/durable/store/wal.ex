@@ -65,6 +65,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
   alias AshPPlan.Reactor.Durable.{Checkpoint, Clock, Record, Signal, Status, Store, Waiter}
   alias AshPPlan.Reactor.Durable.Store.Wal.Writer
+  alias AshPPlan.Telemetry.Emit
+  alias AshPPlan.Telemetry.Emit.Event, as: EmitEvent
 
   defstruct [:path, :index_table, :writer]
 
@@ -99,6 +101,11 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
         :ok = hydrate_seq(wal)
         {:ok, writer} = Writer.start_link(path)
         {:ok, %__MODULE__{wal | writer: writer}}
+
+      {:error, {:wal_integrity, detail}} = err ->
+        :ets.delete(index_table)
+        Emit.emit(EmitEvent.wal_integrity(wal.path, detail), topic: "wal:telemetry")
+        err
 
       {:error, detail} ->
         :ets.delete(index_table)
@@ -220,6 +227,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
           append_frame(wal, {:start_run, record})
           :ets.insert(table, {{:run, id}, record})
+          emit_wal_frame(wal, id, :start_run, status: record.status, seq: record.seq)
           {:ok, record}
       end
     end)
@@ -273,6 +281,13 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
             append_frame(wal, {:claim, id, claimer, DateTime.to_unix(until, :millisecond), now})
             :ets.insert(table, {{:run, id}, updated})
+
+            emit_wal_frame(wal, id, :claim,
+              status: updated.status,
+              seq: updated.seq,
+              meta: %{claimer: claimer, lease_ms: lease_ms}
+            )
+
             {:ok, updated}
           else
             :taken
@@ -305,6 +320,13 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
           updated = %{rec | lease_until: nil, lease_ms: nil, claimed_by: nil, claimed_at: nil}
           append_frame(wal, {:release_claim, id})
           :ets.insert(table, {{:run, id}, updated})
+
+          emit_wal_frame(wal, id, :release_claim,
+            status: updated.status,
+            seq: updated.seq,
+            meta: %{claimer: claimer}
+          )
+
           :ok
 
         _ ->
@@ -361,6 +383,13 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
               append_frame(wal, {:checkpoint, cp})
               :ets.insert(table, {{:checkpoint, run_id, step_key}, cp})
+
+              emit_wal_frame(wal, run_id, :record,
+                step_key: step_key,
+                seq: cp.seq,
+                meta: %{label: label}
+              )
+
               {:ok, cp}
           end
       end
@@ -454,6 +483,13 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
               append_frame(wal, {:transition, run_id, to_status, clean})
               :ets.insert(table, {{:run, run_id}, updated})
+
+              emit_wal_frame(wal, run_id, :transition,
+                status: to_status,
+                seq: updated.seq,
+                meta: %{from: current_status, version: updated.version}
+              )
+
               {:ok, updated}
           end
 
@@ -477,6 +513,13 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     sig = %Signal{id: id, run_id: run_id, name: name, payload: payload, seq: seq}
     append_frame(wal, {:signal, sig})
     :ets.insert(table, {{:signal, run_id, id}, sig})
+
+    emit_wal_frame(wal, run_id, :deliver_signal,
+      step_key: name,
+      seq: sig.seq,
+      meta: %{signal_id: sig.id}
+    )
+
     {:ok, sig}
   end
 
@@ -502,6 +545,13 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
           updated = %{sig | consumed_at: now}
           append_frame(wal, {:consume_signal, signal_id, now})
           :ets.insert(table, {{:signal, run_id, signal_id}, updated})
+
+          emit_wal_frame(wal, run_id, :consume_signal,
+            step_key: sig.name,
+            seq: sig.seq,
+            meta: %{signal_id: signal_id}
+          )
+
           {:ok, updated}
 
         _ ->
@@ -541,6 +591,13 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
               append_frame(wal, {:consume_signal, sig.id, now})
               :ets.insert(table, {{:signal, run_id, sig.id}, %{sig | consumed_at: now}})
               :ets.delete(table, {:waiter, run_id, name})
+
+              emit_wal_frame(wal, run_id, :take_signal,
+                step_key: step_key,
+                seq: cp.seq,
+                meta: %{signal_name: name, signal_id: sig.id, adopted: true}
+              )
+
               {:ok, cp}
 
             [] ->
@@ -561,6 +618,13 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
               :ets.insert(table, {{:checkpoint, run_id, step_key}, cp})
               :ets.insert(table, {{:signal, run_id, sig.id}, %{sig | consumed_at: now}})
               :ets.delete(table, {:waiter, run_id, name})
+
+              emit_wal_frame(wal, run_id, :take_signal,
+                step_key: step_key,
+                seq: cp.seq,
+                meta: %{signal_name: name, signal_id: sig.id, adopted: false}
+              )
+
               {:ok, cp}
           end
       end
@@ -599,7 +663,15 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     waiter = %Waiter{run_id: run_id, name: name, kind: kind, deadline: deadline}
     append_frame(wal, {:waiter, waiter})
     :ets.insert(table, {{:waiter, run_id, name}, waiter})
+    emit_wal_frame(wal, run_id, :park, step_key: name, meta: %{kind: kind})
     waiter
+  end
+
+  defp emit_wal_frame(%__MODULE__{path: path}, run_id, op, opts) do
+    Emit.emit(
+      EmitEvent.wal_frame_committed(run_id, op, Keyword.put(opts, :wal_path, path)),
+      topic: run_id
+    )
   end
 
   @impl Store

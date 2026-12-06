@@ -24,7 +24,20 @@ defmodule AshPPlan.MirrorSim.Router do
     "capability" => AshPPlan.MirrorSim.Capability,
     "mutation" => AshPPlan.MirrorSim.Mutation,
     "wire" => AshPPlan.MirrorSim.Wire,
-    "coverage" => AshPPlan.MirrorSim.Coverage
+    "coverage" => AshPPlan.MirrorSim.Coverage,
+    "ext01" => AshPPlan.MirrorSim.Ext01,
+    "ext02" => AshPPlan.MirrorSim.Ext02,
+    "ext03" => AshPPlan.MirrorSim.Ext03,
+    "ext04" => AshPPlan.MirrorSim.Ext04,
+    "ext05" => AshPPlan.MirrorSim.Ext05,
+    "ext06" => AshPPlan.MirrorSim.Ext06,
+    "ext07" => AshPPlan.MirrorSim.Ext07,
+    "ext08" => AshPPlan.MirrorSim.Ext08,
+    "ext09" => AshPPlan.MirrorSim.Ext09,
+    "ext10" => AshPPlan.MirrorSim.Ext10,
+    "ext11" => AshPPlan.MirrorSim.Ext11,
+    "ext12" => AshPPlan.MirrorSim.Ext12,
+    "ext13" => AshPPlan.MirrorSim.Ext13
   }
 
   @doc "Area name => module map (mounted or not)."

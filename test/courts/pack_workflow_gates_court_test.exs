@@ -81,11 +81,11 @@ defmodule AshPPlan.Courts.PackWorkflowGatesCourtTest do
   # Measured empirically via `mix run` + GgenIgniter.Query.Oxigraph against
   # priv/ggen/ash-pplan-workflow-pack/ontology.ttl (2026-10-04).
   @gates [
-    {"gates/010_capabilities.rq", 31},
-    {"gates/020_providers.rq", 11},
-    {"gates/030_provider_caps.rq", 31},
-    {"gates/040_provider_props.rq", 14},
-    {"gates/050_provider_evidence.rq", 11},
+    {"gates/010_capabilities.rq", 32},
+    {"gates/020_providers.rq", 12},
+    {"gates/030_provider_caps.rq", 32},
+    {"gates/040_provider_props.rq", 16},
+    {"gates/050_provider_evidence.rq", 12},
     {"gates/060_workflows.rq", 4},
     {"gates/070_tasks.rq", 15},
     {"gates/080_task_deps.rq", 14},
@@ -191,8 +191,8 @@ defmodule AshPPlan.Courts.PackWorkflowGatesCourtTest do
     dir = render_all("render")
     rendered = snapshot(dir)
 
-    assert map_size(rendered) == 38,
-           "expected 38 rendered files (4 single + 11+11+4+4+4 fan-out), got #{map_size(rendered)}"
+    assert map_size(rendered) == 40,
+           "expected 40 rendered files (4 single + 12+12+4+4+4 fan-out), got #{map_size(rendered)}"
 
     # Every shipped .eex template is either rendered or typed-excluded.
     rendered_or_excluded = @render_recipes |> Enum.map(&elem(&1, 0)) |> MapSet.new()
@@ -217,7 +217,7 @@ defmodule AshPPlan.Courts.PackWorkflowGatesCourtTest do
     a = snapshot(render_all("render-a"))
     b = snapshot(render_all("render-b"))
 
-    assert map_size(a) == 38
+    assert map_size(a) == 40
     assert map_size(a) == map_size(b)
 
     assert a == b, "two renders of the same pack diverged - generation is not deterministic"
@@ -266,11 +266,11 @@ defmodule AshPPlan.Courts.PackWorkflowGatesCourtTest do
     assert corrupted != ttl, "corruption changed nothing"
     File.write!(ontology_path, corrupted)
 
-    # (a) GATE SENSITIVITY: 010_capabilities drops 31 -> 30 (the mutated
+    # (a) GATE SENSITIVITY: 010_capabilities drops 32 -> 31 (the mutated
     # individual lost its ap:Capability class membership).
     graph = ontology_graph(corrupt_pack)
 
-    assert gate_rows(graph, "gates/010_capabilities.rq", corrupt_pack) == 30,
+    assert gate_rows(graph, "gates/010_capabilities.rq", corrupt_pack) == 31,
            "gate 010_capabilities did not see the corruption (vacuous)"
 
     # (b) RENDER SENSITIVITY: re-render the capability catalog from the

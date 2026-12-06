@@ -73,11 +73,11 @@ defmodule AshPPlan.Telemetry.Broadcaster do
   end
 
   @doc """
-  Publishes `data` (a typed `AshPPlan.Telemetry.Event.t()` struct) to all
+  Publishes `data` (a typed `AshPPlan.Telemetry.Emit.Event.t()` struct) to all
   subscribers of `topic`. Fire-and-forget: returns `:ok` regardless of
   subscriber state. Stamps the envelope with the topic's next monotonic seq.
   """
-  @spec broadcast(GenServer.server(), term(), Event.t()) :: :ok
+  @spec broadcast(GenServer.server(), term(), AshPPlan.Telemetry.Emit.Event.t()) :: :ok
   def broadcast(server \\ __MODULE__, topic, %struct_module{} = data) do
     _ = struct_module
     GenServer.call(server, {:broadcast, topic, data})

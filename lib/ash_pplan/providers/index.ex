@@ -14,6 +14,7 @@ defmodule AshPPlan.Providers.Index do
     AshPPlan.Providers.Scheduling,
     AshPPlan.Providers.Network,
     AshPPlan.Providers.Remote,
+    AshPPlan.Providers.GcpPubSub,
     AshPPlan.Providers.A2a
   ]
 

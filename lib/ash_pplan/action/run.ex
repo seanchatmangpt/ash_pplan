@@ -22,6 +22,8 @@ defmodule AshPPlan.Action.Run do
       application can capture it. Defaults to `false`: a halt is refused with
       `:reactor_halted`, which also rolls back an enclosing transaction.
     * `:reactor_options` - Reactor run options.
+    * `:input_spec` - optional `AshPPlan.Catalog.InputAdmission.spec()` map
+      enforced fail-closed before compiling or executing any step.
 
   Expected generic-action arguments are `:plan_iri` and `:input`, plus
   `:handlers` only when no server-side `:handlers` option is configured
@@ -39,6 +41,8 @@ defmodule AshPPlan.Action.Run do
   """
 
   use Ash.Resource.Actions.Implementation
+
+  alias AshPPlan.Catalog.InputAdmission
 
   defmodule Refusal do
     @moduledoc """
@@ -62,7 +66,8 @@ defmodule AshPPlan.Action.Run do
          {:ok, plan_iri} <- fetch_argument(action_input.arguments, :plan_iri),
          :ok <- validate_plan_iri(plan_iri, config.plans),
          {:ok, handlers} <- handlers(action_input.arguments, config.handlers),
-         {:ok, input} <- fetch_argument(action_input.arguments, :input) do
+         {:ok, input} <- fetch_argument(action_input.arguments, :input),
+         :ok <- admit_input(plan_iri, input, config.input_spec) do
       reactor_context = context |> Ash.Scope.to_opts() |> Map.new()
       reactor_options = transaction_options(action_input, config.reactor_options)
 
@@ -105,6 +110,7 @@ defmodule AshPPlan.Action.Run do
     plans = Keyword.get(opts, :plans)
     allow_halt? = Keyword.get(opts, :allow_halt?, false)
     reactor_options = Keyword.get(opts, :reactor_options, [])
+    input_spec = Keyword.get(opts, :input_spec)
 
     cond do
       not (is_nil(handlers) or is_map(handlers)) ->
@@ -119,15 +125,41 @@ defmodule AshPPlan.Action.Run do
       not (is_list(reactor_options) and Keyword.keyword?(reactor_options)) ->
         refuse(:invalid_action_options, %{option: :reactor_options})
 
+      not (is_nil(input_spec) or (is_map(input_spec) and not is_struct(input_spec))) ->
+        refuse(:invalid_action_options, %{option: :input_spec})
+
       true ->
         {:ok,
          %{
            handlers: handlers,
            plans: plans,
            allow_halt?: allow_halt?,
-           reactor_options: reactor_options
+           reactor_options: reactor_options,
+           input_spec: input_spec
          }}
     end
+  end
+
+  defp admit_input(_plan_iri, _input, nil), do: :ok
+
+  defp admit_input(plan_iri, input, input_spec)
+       when is_map(input_spec) and not is_struct(input_spec) and is_map(input) and
+              not is_struct(input) do
+    case InputAdmission.admit(plan_iri, input, input_spec) do
+      :ok ->
+        :ok
+
+      {:error, {:input_refused, violations}} ->
+        refuse(:input_refused, %{plan_iri: plan_iri, violations: violations})
+    end
+  end
+
+  defp admit_input(plan_iri, input, input_spec)
+       when is_map(input_spec) and not is_struct(input_spec) do
+    refuse(:input_refused, %{
+      plan_iri: plan_iri,
+      violations: [%{var: "__input__", law: :type, got: input}]
+    })
   end
 
   defp validate_plan_iri(plan_iri, _plans) when not is_binary(plan_iri),

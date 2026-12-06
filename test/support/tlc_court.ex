@@ -106,6 +106,7 @@ defmodule AshPPlan.Test.TLCCourt do
           [
             "-XX:+UseSerialGC",
             "-Xmx256m",
+            "-Djava.io.tmpdir=" <> dir,
             "-cp",
             jar_path(),
             "tlc2.TLC",

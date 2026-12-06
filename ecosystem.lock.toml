@@ -1,5 +1,5 @@
 version = 1
-release = "v26.11.10"
+release = "v26.11.16"
 
 [ggen_ecosystem]
 repository = "https://github.com/seanchatmangpt/ggen-ecosystem"

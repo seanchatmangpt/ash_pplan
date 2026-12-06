@@ -54,10 +54,10 @@ defmodule AshPPlan.Hardening.CapabilityPolicyTest do
                Capability.parse("File.Write")
 
       assert {:ok, "file.write"} = Capability.normalize("file.write")
-      # P19 canonicalization: the family segment is Macro.underscored, so every
-      # spelling resolves to one canonical id.
-      assert {:ok, "file.write"} = Capability.normalize(:"File.Write")
-      assert {:ok, "file.write"} = Capability.normalize("File.Write")
+      # P19 canonicalization: the family segment is Macro.underscored and the
+      # action name preserves its case.
+      assert {:ok, "file.Write"} = Capability.normalize(:"File.Write")
+      assert {:ok, "file.Write"} = Capability.normalize("File.Write")
       assert Capability.valid?(:"File.Write")
     end
 

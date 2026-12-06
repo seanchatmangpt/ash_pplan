@@ -112,7 +112,7 @@ defmodule AshPPlan.Providers.Qualify do
             {:error, {:invalid_options, requirement_options}}
         end
 
-      {:ok, malformed} ->
+      {_key, malformed} ->
         {:error, {:invalid_binding_entry, {capability, malformed}}}
 
       :error ->

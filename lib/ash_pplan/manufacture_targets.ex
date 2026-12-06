@@ -76,7 +76,7 @@ defmodule AshPPlan.ManufactureTargets do
   """
   @spec providers() :: [String.t()]
   def providers do
-    ~w(a2a domain durability durable_dispatch event_state file network observation process remote scheduling)
+    ~w(a2a domain durability durable_dispatch event_state file gcp_pubsub network observation process remote scheduling)
   end
 
   @doc """

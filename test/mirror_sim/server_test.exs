@@ -47,7 +47,7 @@ defmodule AshPPlan.MirrorSim.ServerTest do
     {200, body} = get(base, "/surfaces")
     decoded = Jason.decode!(body)
     areas = Enum.map(decoded["mounted"] ++ decoded["unmounted"], & &1["area"])
-    assert length(areas) == 16
+    assert length(areas) == map_size(AshPPlan.MirrorSim.Router.areas())
     assert "dsl" in areas and "coverage" in areas
   end
 

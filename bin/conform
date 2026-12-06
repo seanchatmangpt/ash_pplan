@@ -32,8 +32,8 @@ SHAPES = ROOT / "ontology" / "shapes.ttl"
 # floor is asserted here as well as in the pinned ggen-ecosystem container.
 # P17 (2026-11-07): the floor is EXACT, not a minimum — a mutation that adds
 # or drops a single triple must fail this gate. Re-pin after a legitimate
-# ontology.ttl change (count re-read at edit time: 1286).
-EXACT_TRIPLES = 1413
+# ontology.ttl change (count re-read at edit time: 1551).
+EXACT_TRIPLES = 1551
 
 
 def ggen_law_validate() -> tuple[bool, str]:

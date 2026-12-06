@@ -37,6 +37,50 @@ defmodule AshPPlan.MirrorSim.KillSA2ATest do
     assert {:error, %{code: :missing_subject}} = Replay.fond(request, %{})
   end
 
+  # SA-01/02 alt: guard widened with `or is_integer(subject)`.
+  test "SA-01/02 alt non-identity subjects are refused, atoms/binaries admitted" do
+    for bad <- [0, 42, -1, 1.5, {:a}, [:a], self()] do
+      assert {:error, %{code: :missing_subject}} = SubjectGuard.fetch(%{subject: bad})
+    end
+
+    # real code admits any non-empty binary, including whitespace-only
+    assert {:ok, " "} = SubjectGuard.fetch(%{subject: " "})
+    assert {:ok, :caller} = SubjectGuard.fetch(%{subject: :caller})
+    assert {:error, %{code: :missing_subject}} = SubjectGuard.fetch(%{})
+  end
+
+  # SA-04 alt: non-map clause changed to :planner_refused.
+  test "SA-04 alt non-map candidate is refused with exactly :missing_subject" do
+    for bad <- [nil, "x", 1, [:a], {:a}] do
+      assert {:error, %{code: :missing_subject} = refusal} = SubjectGuard.preserve("a", bad)
+      refute refusal.code == :planner_refused
+    end
+  end
+
+  # SA-10 alt: `with` reordered so opts precede subject drift.
+  test "SA-10 alt subject drift wins over bad opts" do
+    request = %{subject: "a"}
+
+    assert {:error, %{code: :planner_refused, detail: {:subject_drift, "a", "b"}}} =
+             Replay.fond(request, %{subject: "b"}, :bad_opts)
+
+    assert {:error, %{code: :planner_refused, detail: {:subject_drift, "a", "b"}}} =
+             Replay.fond(request, %{subject: "b"}, [1, 2])
+
+    assert {:error, %{code: :missing_subject}} = Replay.fond(request, :not_a_map, :bad_opts)
+  end
+
+  # SA-11 alt: non-list opts clause changed to :ok.
+  test "SA-11 alt nil and atom opts are refused as invalid_opts" do
+    request = %{subject: "a"}
+
+    assert {:error, %{code: :planner_refused, detail: {:invalid_opts, nil}}} =
+             Replay.fond(request, %{subject: "a"}, nil)
+
+    assert {:error, %{code: :planner_refused, detail: {:invalid_opts, :oops}}} =
+             Replay.fond(request, %{subject: "a"}, :oops)
+  end
+
   # SA-11: non-keyword list opts are refused (mutant accepts them, then fails
   # later with :missing_domain on this domainless request).
   test "SA-11 garbage list opts are refused as invalid_opts" do

@@ -1,7 +1,7 @@
 defmodule AshPPlan.MixProject do
   use Mix.Project
 
-  @version "26.11.10"
+  @version "26.11.16"
   @source_url "https://github.com/seanchatmangpt/ash_pplan"
 
   def project do
@@ -38,13 +38,15 @@ defmodule AshPPlan.MixProject do
   end
 
   defp elixirc_paths(:test), do: lib_paths() ++ ["test/support"]
+  defp elixirc_paths(:prod), do: ["lib/ash_pplan", "lib/ash_pplan.ex"]
   defp elixirc_paths(_), do: lib_paths()
 
   # `lib/mix` (ash_pplan.gen.workflow) does `use Igniter.Mix.Task`; igniter is dev/test-only,
-  # so a path consumer (fnox platform, v26.11.16 OI-01) compiling this repo as a dependency has
-  # no Igniter and must not compile the task. Same subtraction the hex package applies.
+  # so a path consumer (fnox platform, v26.11.16 OI-01) or `:prod` package build has no
+  # Igniter and must not compile `lib/mix`. In `:dev`/`:test`, check `deps/igniter` on disk
+  # as well as `Code.ensure_loaded?/1` because `mix.exs` evaluates before `deps.loadpaths`.
   defp lib_paths do
-    if Code.ensure_loaded?(Igniter.Mix.Task),
+    if Code.ensure_loaded?(Igniter.Mix.Task) or File.dir?(Path.join(__DIR__, "deps/igniter")),
       do: ["lib"],
       else: ["lib/ash_pplan", "lib/ash_pplan.ex"]
   end

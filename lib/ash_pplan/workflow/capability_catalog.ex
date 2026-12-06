@@ -6,6 +6,7 @@ defmodule AshPPlan.Workflow.CapabilityCatalog do
   @capabilities [
     %{id: "Actuation.Actuate", family: "actuation"},
     %{id: "Actuation.Command", family: "actuation"},
+    %{id: "Actuation.Publish", family: "actuation"},
     %{id: "Distributed.Propose", family: "agent"},
     %{id: "Domain.Action", family: "domain"},
     %{id: "Domain.Create", family: "domain"},
