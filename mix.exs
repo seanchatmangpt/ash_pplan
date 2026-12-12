@@ -125,7 +125,7 @@ defmodule AshPPlan.MixProject do
         {:ash, "~> 3.0 and >= 3.38.0"},
         {:db_connection, "~> 2.0 and >= 2.10.3"},
         {:reactor, "~> 1.0"},
-        {:ash_state_machine, "~> 0.2.13"},
+        {:ash_state_machine, "~> 0.3.1"},
         {:spark, "~> 2.7"},
         {:jason, "~> 1.4"}
       ]
@@ -147,7 +147,7 @@ defmodule AshPPlan.MixProject do
       {:opentelemetry_api, "~> 1.4", optional: true},
       # vendored: upstream 0.5.0 pins `reactor == 1.0.6`; relaxed to `~> 1.0` (see vendor/README.md)
       {:reactor_process, path: "vendor/reactor_process", only: [:dev, :test]},
-      {:ash_state_machine, "~> 0.2.13"},
+      {:ash_state_machine, "~> 0.3.1"},
       # AshPPlan.Compiler applies Reactor's own behaviour check when admitting a
       # step implementation, so spark is a direct call, not a transitive.
       {:spark, "~> 2.7"},
