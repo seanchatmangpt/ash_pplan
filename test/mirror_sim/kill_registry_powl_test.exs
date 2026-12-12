@@ -3,7 +3,8 @@ defmodule AshPPlan.MirrorSim.KillRegistryPowlTest do
   Mutation-killing courts for PR-01..04, PW-01/03/04/05, FO-06, RC-07
   (see test/support/mirror_sim/mutants_runtime.ex).
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.FOND
   alias AshPPlan.POWL

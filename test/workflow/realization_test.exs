@@ -1,5 +1,6 @@
 defmodule AshPPlan.RealizationTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
   alias AshPPlan.Realization
 
   test "op_for downcases and underscores the capability id" do

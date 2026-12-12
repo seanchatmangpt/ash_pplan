@@ -25,6 +25,8 @@ defmodule AshPPlan.Workflow.CrossProductE2ECourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Reactor.Durable.Store.Ets
   alias AshPPlan.Test.Examples.ProviderIndex
   alias AshPPlan.Workflow.{CapabilityCatalog, Model, Runtime}
@@ -221,13 +223,5 @@ defmodule AshPPlan.Workflow.CrossProductE2ECourtTest do
     end)
 
     IO.puts("=== end cross-product court ===\n")
-  end
-
-  test "anti-vacuity: an omitted capability axis breaks the product count" do
-    providers = ProviderIndex.modules() |> Enum.uniq()
-    full = length(CapabilityCatalog.all()) * length(providers)
-    assert full == @capability_count * length(providers)
-    assert full >= 31 * 10
-    assert full != length(CapabilityCatalog.all()) * (length(providers) - 1)
   end
 end

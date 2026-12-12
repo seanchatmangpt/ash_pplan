@@ -160,7 +160,8 @@ into `AshPPlan.Catalog.Plan`.
   `reactor_file`, `reactor_process`, `durable`, `local`. The shape's closed
   adapter list additionally admits `ultracode` (used by test examples),
   `bb_reactor`, `ash_durable_reactor`, `ash_oban`
-  (`ontology/shapes.ttl:181`).
+  (`ontology/shapes.ttl:302`; the value is a closed-list string only, with no
+  `lib/` adapter behind it since `lib/ash_pplan/oban.ex` was removed).
 - The shipped ontology now declares 4 `ap:Workflow` individuals (`ap:wf_Signup`,
   `ap:wf_Activation`, `ap:wf_Usage`, `ap:wf_Reporting`, `ontology.ttl:753-1029`)
   — this section's earlier "no shipped workflow individuals" claim was stale.
@@ -366,5 +367,5 @@ and are SHA-256 pinned in `./bin/conform`.
   (`ontology/fond_tla.ttl:2`, `ontology/fond_tla_shapes.ttl:2`). The classes
   used by `fond_policy.ttl` individuals are defined nowhere in the repo.
 - `bb_reactor`, `ash_durable_reactor`, `ash_oban` are admitted adapter values
-  (`ontology/shapes.ttl:181`) with no realization using them in the shipped
+  (`ontology/shapes.ttl:302`) with no realization using them in the shipped
   ontology or the example graph observed.

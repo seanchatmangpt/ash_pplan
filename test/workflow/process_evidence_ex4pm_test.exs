@@ -1,5 +1,6 @@
 defmodule AshPPlan.ProcessEvidenceEx4pmTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.ProcessEvidence.Event
   alias AshPPlan.ProcessEvidence.Ex4pm, as: Adapter

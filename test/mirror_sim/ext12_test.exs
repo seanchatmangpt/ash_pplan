@@ -6,6 +6,7 @@ defmodule AshPPlan.MirrorSim.Ext12Test do
   No doubles; no sleeps.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.FOND
   alias AshPPlan.FOND.{Differential, Subject}
@@ -327,6 +328,7 @@ defmodule AshPPlan.MirrorSim.Ext12Test do
       assert ok["ok"]["problem_file_used"] == false
     end
 
+    @tag :slow
     test "arity 3 parity" do
       text = stub_hddl()
 
@@ -337,6 +339,7 @@ defmodule AshPPlan.MirrorSim.Ext12Test do
       )
     end
 
+    @tag :slow
     test "arity 2 parity" do
       text = stub_hddl()
 
@@ -403,6 +406,7 @@ defmodule AshPPlan.MirrorSim.Ext12Test do
       )
     end
 
+    @tag :slow
     test "arity 1 parity" do
       problem = plan_problem()
 

@@ -8,6 +8,7 @@ defmodule AshPPlan.FOND.SynthesisTest do
   double is involved: the validator is the independent admission function.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.FOND
   alias AshPPlan.FOND.Synthesis

@@ -16,6 +16,8 @@ defmodule AshPPlan.Standing.SemanticRealityCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.Standing
   alias AshPPlan.Standing.Receipt
 

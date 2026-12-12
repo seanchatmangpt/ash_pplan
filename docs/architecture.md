@@ -2,7 +2,7 @@
 
 ## Boundary
 
-`ash_pplan` makes P-PLAN and PROV-O the conceptual interface. Ash, Reactor, AshStateMachine and AshOban/Oban remain the runtime owners. The project is a semantic/control plane over those runtimes, not a workflow engine competing with them.
+`ash_pplan` makes P-PLAN and PROV-O the conceptual interface. Ash, Reactor, and AshStateMachine remain the runtime owners; delayed dispatch is the in-process `AshPPlan.Scheduler` (no AshOban/Oban). The project is a semantic/control plane over those runtimes, not a workflow engine competing with them.
 
 ```text
 public process semantics
@@ -19,8 +19,8 @@ public process semantics
  +------+------+----------------+----------------+
  |             |                |                |
  v             v                v                v
-HDDL/FOND    Reactor       AshStateMachine     AshOban
-planning    DAG/saga       lifecycle state     activation/time
+HDDL/FOND    Reactor       AshStateMachine     Scheduler
+planning    DAG/saga       lifecycle state     delayed dispatch
  |             |                |                |
  |             +----------------+----------------+
  |                              |
@@ -39,7 +39,7 @@ FOND policy selects an admitted action
               |
               +----------> AshStateMachine transition legality
               |
-              +----------> AshOban background/temporal delivery
+              +----------> AshPPlan.Scheduler delayed dispatch
               |
               v
        persisted resource / observed consequence
@@ -54,7 +54,7 @@ test: if a concern decides *what to do next* (deliberation) or *what happened* (
 evidence), it lives here; if it perceives or mirrors the world (sensory/twin), it lives in
 `ash_a2a`.
 
-`AshStateMachine` does not become the workflow engine. Reactor does not become the persistent domain state machine. AshOban jobs do not become authoritative domain state. A FOND state is planner state; it is only identical to a resource state when an application explicitly chooses that projection.
+`AshStateMachine` does not become the workflow engine. Reactor does not become the persistent domain state machine. Scheduled jobs do not become authoritative domain state. A FOND state is planner state; it is only identical to a resource state when an application explicitly chooses that projection.
 
 ## Descriptor law
 
@@ -95,9 +95,8 @@ This gives three distinct statements:
 | Ash actions/resources inside a graph | Ash.Reactor | project |
 | resource lifecycle legality | AshStateMachine | inspect/project |
 | lifecycle atomicity, initial-state rules, `can?` preflight | AshStateMachine/Ash | expose owner/capability; do not duplicate |
-| background jobs and record triggers | AshOban/Oban | inspect/project |
-| recurring schedules, queues, retries, uniqueness | AshOban/Oban | inspect/project; do not duplicate |
-| trigger job construction | AshOban | delegate as CONSTRUCT only |
+| delayed in-memory job dispatch | `AshPPlan.Scheduler` | own (pure OTP timer) |
+| persistent queues, cron, retries, uniqueness | none (absent; AshOban/Oban not used) | out of scope; do not duplicate |
 | hierarchical decomposition | HDDL | validate/project |
 | nondeterministic policy | FOND | validate |
 | strong/strong-cyclic policy standing | `AshPPlan.FOND` | prove/refuse |
@@ -131,44 +130,29 @@ Deprecated states remain valid persisted values, but AshStateMachine excludes de
 
 The adapter does not execute `transition_state/1`, `next_state/1`, create/upsert transitions, policy checks, or persistence.
 
-## AshOban adapter
+## Scheduler (replaces the deleted AshOban adapter)
 
-`AshPPlan.Oban.describe_resource/1` uses the public combined introspection boundary `AshOban.Info.oban_triggers_and_scheduled_actions/1`. It describes resolved trigger and scheduled-action configuration once and derives resource capability facts from that evidence.
+`AshOban` and `Oban` are not dependencies, and the former `AshPPlan.Oban` module (resource introspection, `construct_trigger/3`, `observation/1`) no longer exists. Delayed dispatch is `AshPPlan.Scheduler` (`lib/ash_pplan/scheduler.ex`): a supervised `GenServer` over `Process.send_after/3`.
 
-Examples:
+A job is `{:send, pid_or_name, message}`, `{module, function, args}` or a zero-arity function; the latter two run in a fresh unlinked task. API: `schedule/3` (returns `{:ok, id}` or a typed refusal `:invalid_scheduler_job` / `:invalid_scheduler_delay`), `cancel/2`, `pending/1`.
 
-```text
-AshOban installed                      != retry_delivery?
-max_attempts > 1                       => retry_delivery?
-actor_persister/default_actor present  => actor propagation capability
-list_tenants/use_tenant_from_record?   => tenant propagation capability
-shared_context configured              => shared job context capability
-chunks configured                      => chunk processing configured
-scheduler_cron false                   => no trigger-based temporal activation
-scheduled action / enabled cron        => temporal activation
-```
-
-`AshPPlan.Oban.construct_trigger/3` delegates to `AshOban.build_trigger/3`. The result is an Oban changeset at the **CONSTRUCT** boundary. No job is inserted, scheduled or executed by that API.
-
-Worker/scheduler generation, durable storage, uniqueness, queue semantics, retry timing, tenant enumeration, actor restoration, cron leadership, Oban Pro chunk execution and all insertion/run APIs remain upstream.
+Jobs are in-memory and do not survive a scheduler restart. A caller needing restart-survival records the continuation in `AshPPlan.Reactor.Durable` and re-schedules from its own recovery path. No queue, database, uniqueness, retry engine, cron or tenant/actor propagation is provided; supervision owns restarts.
 
 ## DfCM control plane
 
-`AshPPlan.ControlPlane.describe/1` resolves the lifecycle and delivery descriptors once, then joins those facts with the Ash action catalog:
+`AshPPlan.ControlPlane.describe/1` resolves the lifecycle descriptor once, then joins those facts with the Ash action catalog:
 
 ```text
 Ash action
   × lifecycle transition membership
-  × background activation membership
-  × temporal activation membership
   × planner-selectable policy surface
   × Reactor outcome surface
   × durable run ledger
 ```
 
-The join is descriptive. For example, a single Ash update action may be both an AshStateMachine transition and an AshOban trigger target. `ash_pplan` can expose that relationship without calling the action.
+The join is descriptive. `ash_pplan` can expose the relationship between an Ash action and its lifecycle transition without calling the action.
 
-Capability closure is evidence-derived. A missing actor persister, tenant configuration, chunk declaration, retry configuration or enabled cron remains false rather than being inferred from the presence of AshOban.
+Capability closure is evidence-derived. A missing capability remains false rather than being inferred from the presence of a dependency.
 
 ## Preferred downstream DO path
 
@@ -197,7 +181,7 @@ FOND: given this state and nondeterministic outcomes, what action should be sele
 AshStateMachine: is that selected Ash action a legal persistent lifecycle transition?
 Ash policy/action boundary: is this actor allowed to perform it?
 Reactor: execute the admitted orchestration graph.
-AshOban/Oban: deliver admitted background/temporal work.
+AshPPlan.Scheduler: delay-dispatch admitted work in memory (no queue, no retries).
 PROV-O receipt: what actually happened?
 ```
 
@@ -225,7 +209,7 @@ The witness list holds every state reachable from the initial state under any ac
 
 FOND support modules (`lib/ash_pplan/fond/`): `Synthesis` (`synthesis.ex`) as above; `Counterexample` (`counterexample.ex`) and `Differential` (`differential.ex`) for adversarial policy courts; `Corpus` (`corpus.ex`) for falsifier corpora; `Replay` (`replay.ex`) replays policies over traces; `Trace` (`trace.ex`) records execution traces; `Projection` (`projection.ex`) projects policies onto runtime surfaces; `ProviderRegistry` (`provider_registry.ex`) and `Recovery` (`recovery.ex`) model the provider/consumer policy boundary; `Subject` (`subject.ex`) binds a policy to a workflow subject. Runtime supervision of a synthesized policy is `FOND.PolicySupervisor` (`policy_supervisor.ex`, offers in `policy_supervisor/offers.ex`) and `FOND.PolicySwitch` (`policy_switch.ex`); `FOND.SupervisionSession` (`supervision_session.ex`) records a supervision episode. The TLA+ side is `FOND.TLA` (`fond/tla.ex`; entry point `FOND.to_tla/5`, render only) with `TLA.JSON`, `TLA.Manifest` and `TLA.Mutation` (`fond/tla/json.ex`, `manifest.ex`, `mutation.ex`). Projection entry points from the workflow DSL live in `AshPPlan.Workflow.Project.FOND` (`workflow/project/fond.ex`). The epistemic horizon `K_max` (default 9) lives on `FOND.PolicySupervisor`: its struct carries `:horizon`, and a policy that has not reached a goal within the horizon yields a typed refusal `{:error, {:horizon_exceeded, horizon, witness}}` on the next observe, minted as a `BLOCKED(:epistemic_horizon_exceeded)` receipt — the horizon bounds reconstruction, never actuation.
 
-`AshPPlan.ReactorOutcome` maps Reactor's public result shapes to `:succeeded`, `:halted`, `:failed`, or `:unknown`. `AshPPlan.Oban.observation/1` separately maps delivery outcomes to `:succeeded`, `:snoozed`, `:cancelled`, `:failed`, or `:unknown`. A delivery state is not automatically a domain state; downstream FOND models must make that mapping explicitly.
+`AshPPlan.ReactorOutcome` maps Reactor's public result shapes to `:succeeded`, `:halted`, `:failed`, or `:unknown`. `AshPPlan.Scheduler` has no delivery-outcome observation mapping: a fired job is either a message sent or a fresh unlinked task started. A delivery state is not automatically a domain state; downstream FOND models must make that mapping explicitly.
 
 ## Durable ledger engine
 
@@ -400,7 +384,7 @@ exact head
 A new runtime primitive is legal only when all are true:
 
 1. the semantic concept cannot be represented faithfully with admitted public terms plus a thin adapter;
-2. existing Reactor/Ash.Reactor/AshStateMachine/AshOban behavior is insufficient;
+2. existing Reactor/Ash.Reactor/AshStateMachine/`AshPPlan.Scheduler` behavior is insufficient;
 3. a concrete application reproduces the gap;
 4. the proposed primitive has an executable falsifier;
 5. the primitive does not steal authority from an existing owner.

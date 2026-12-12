@@ -24,4 +24,36 @@ if loud_skips != [] and System.get_env("ASH_PPLAN_LOUD_SKIP_STRICT") == "1" do
   System.halt(3)
 end
 
-ExUnit.start()
+# Two tiers (budgets: fast <= 5s, full <= 30s wall). `mix test` is the fast tier and
+# excludes `:slow`; `ASH_PPLAN_TIER=full mix test` (alias: `mix test.full`) runs every
+# test with no exclusion. Anything tagged `:slow` must still fit the full budget.
+tier_env = System.get_env("ASH_PPLAN_TIER")
+
+if tier_env not in [nil, "full"] do
+  raise ArgumentError,
+        "ASH_PPLAN_TIER_INVALID: ASH_PPLAN_TIER=#{inspect(tier_env)} is not recognised; " <>
+          "set it to \"full\" or leave it unset (fast tier)"
+end
+
+tier = if tier_env == "full", do: :full, else: :fast
+# `:demonstration_court` runs bin/demonstrate, which re-runs this ENTIRE suite plus every court
+# as a nested process (~700s), so it cannot sit inside any tier budget. It stays runnable on
+# demand (`mix test --only demonstration_court`) and is named loudly on every run.
+tier_exclude = if tier == :full, do: [:demonstration_court], else: [:slow]
+
+if tier == :full do
+  IO.puts(:stderr, "EXCLUDED: demonstration_court (recursive whole-suite run; use bin/demonstrate)")
+end
+
+ExUnit.after_suite(fn counts ->
+  line =
+    "total=#{counts[:total]} failures=#{counts[:failures]} " <>
+      "skipped=#{counts[:skipped]} excluded=#{counts[:excluded]}"
+
+  case tier do
+    :full -> IO.puts("TIER=full " <> line)
+    :fast -> IO.puts("TIER=fast excluded=#{counts[:excluded]}")
+  end
+end)
+
+ExUnit.start(exclude: tier_exclude, max_cases: System.schedulers_online() * 2)

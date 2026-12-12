@@ -6,6 +6,7 @@ defmodule AshPPlan.Workflow.HDDLCourtTest do
   and the court must detect each.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Workflow.{Model, Subject}
   alias AshPPlan.Workflow.Project.HDDL

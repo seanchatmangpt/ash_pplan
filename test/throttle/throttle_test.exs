@@ -1,8 +1,9 @@
-defmodule AshPPlan.ThrottleTest do
+defmodule AshPPlan.ThrottleCompileTest do
+  # Runtime Reactor/Spark compiles are ~0.2s each; slow tier only. Each fixture
+  # is compiled exactly once in setup_all and shared.
   use ExUnit.Case, async: true
 
-  alias AshPPlan.Throttle.{Cooldown, Gate, Verdict}
-  alias AshPPlan.Verifiers.VerifyThrottleLoop
+  @moduletag :slow
 
   defmodule Noop do
     use Reactor.Step
@@ -38,44 +39,59 @@ defmodule AshPPlan.ThrottleTest do
 
   defp steps, do: "step :a, #{inspect(Noop)}\nstep :b, #{inspect(Noop)}"
 
-  test "acyclic choice graph compiles; the same graph plus a back edge is refused" do
-    body = fn extra ->
-      """
-      powl do
-        kind :choice_graph
-        edge :start, :a
-        edge :a, :b
-        edge :b, :end
-        #{extra}
-      end
-      #{steps()}
-      """
+  defp graph(extra) do
+    """
+    powl do
+      kind :choice_graph
+      edge :start, :a
+      edge :a, :b
+      edge :b, :end
+      #{extra}
     end
+    #{steps()}
+    """
+  end
 
-    assert :ok = compile(body.(""))
+  setup_all do
+    %{
+      acyclic: compile(graph("")),
+      back_edge: compile(graph("edge :b, :a")),
+      retry:
+        compile("""
+        powl do
+          kind :choice_graph
+          edge :start, :a
+          edge :a, :b
+          edge :b, :a
+          edge :b, :end
+        end
+        #{steps()}
+        """)
+    }
+  end
+
+  test "acyclic choice graph compiles; the same graph plus a back edge is refused", ctx do
+    assert :ok = ctx.acyclic
 
     # Falsifier: proves the extension is active, so the :ok above is not vacuous.
-    assert {:raised, %Spark.Error.DslError{message: msg}} = compile(body.("edge :b, :a"))
+    assert {:raised, %Spark.Error.DslError{message: msg}} = ctx.back_edge
     assert msg =~ "POWL throttle: cyclic choice-graph retry"
   end
 
-  test "cyclic choice-graph retry fails compile with the exact error" do
-    assert {:raised, %Spark.Error.DslError{message: msg}} =
-             compile("""
-             powl do
-               kind :choice_graph
-               edge :start, :a
-               edge :a, :b
-               edge :b, :a
-               edge :b, :end
-             end
-             #{steps()}
-             """)
+  test "cyclic choice-graph retry fails compile with the exact error", ctx do
+    assert {:raised, %Spark.Error.DslError{message: msg}} = ctx.retry
 
     assert msg =~
              "POWL throttle: cyclic choice-graph retry :a -> :b -> :a; " <>
                "model retries with `kind :loop`"
   end
+end
+
+defmodule AshPPlan.ThrottleTest do
+  use ExUnit.Case, async: true
+
+  alias AshPPlan.Throttle.{Cooldown, Gate, Verdict}
+  alias AshPPlan.Verifiers.VerifyThrottleLoop
 
   test "cycle/1 finds nothing in a DAG and a self-loop in a self-loop" do
     assert VerifyThrottleLoop.cycle([{:a, :b}, {:b, :c}, {:a, :c}]) == nil

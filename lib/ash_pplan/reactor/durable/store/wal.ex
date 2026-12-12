@@ -164,7 +164,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   defp with_row_lock(%__MODULE__{index_table: table} = wal, scope, fun, deadline, tries) do
     key = {:lock, scope}
     now = System.monotonic_time(:millisecond)
-    deadline = deadline || now + @lock_wait_ms
+    deadline = deadline || now + Application.get_env(:ash_pplan, :wal_lock_wait_ms, @lock_wait_ms)
 
     ref = make_ref()
 

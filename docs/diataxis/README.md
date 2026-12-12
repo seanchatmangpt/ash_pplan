@@ -31,9 +31,9 @@ Recipes for readers working on a real application problem.
 - [Validate a FOND policy](how-to/validate-a-fond-policy.md) — check or
   synthesize strong and strong-cyclic policies over a nondeterministic domain,
   without actuating anything.
-- [Schedule work with AshOban](how-to/schedule-work-with-ashoban.md) — describe
-  a resource's resolved AshOban triggers and build a trigger changeset at the
-  CONSTRUCT boundary.
+- [Schedule delayed work with AshPPlan.Scheduler](how-to/schedule-work-with-ashoban.md) —
+  supervise the in-memory scheduler, schedule `{:send, ...}`, `{m, f, a}` and
+  function jobs, cancel them, and re-schedule from durable recovery after a restart.
 - [Add a durable store backend](how-to/add-a-durable-store-backend.md) —
   implement the `AshPPlan.Reactor.Durable.Store` behaviour and qualify it with
   the generated conformance suite.

@@ -34,10 +34,10 @@ end
 
 `ash_pplan` v26.12.1 compiles against this Ash ecosystem set (`mix.exs`,
 `deps/0` in this repository): `ash ~> 3.0 and >= 3.38.0`,
-`reactor ~> 1.0`, `spark ~> 2.7`, `ash_state_machine ~> 0.2.13`,
-`ash_oban ~> 0.9`. If your app already uses Ash, keep your existing versions
-and let the resolver reconcile; if you start fresh, the four `{:ash, ...}`,
-`{:reactor, ...}`, `{:spark, ...}` entries above are the ones to add first.
+`reactor ~> 1.0`, `spark ~> 2.7`, `ash_state_machine ~> 0.2.13`. If your app already uses Ash, keep your
+existing versions and let the resolver reconcile; if you start fresh, the
+`{:ash, ...}`, `{:reactor, ...}`, `{:spark, ...}` entries above are the ones
+to add first.
 
 Whether a published Hex package exists for this version: UNKNOWN (not
 verified in this session). Two alternatives that do not depend on Hex:
@@ -60,7 +60,8 @@ mix deps.get
 
 `ash_pplan` is a semantic/control-plane layer, not a fourth workflow engine.
 Reactor executes graphs, Ash owns actions/policies, AshStateMachine owns
-persistent lifecycle legality, AshOban/Oban own background delivery.
+persistent lifecycle legality; background delivery stays with your
+application's own job runner.
 `ash_pplan` adds what those runtimes do not compose by themselves
 (`lib/ash_pplan.ex`, moduledoc). Its surface, from `lib/ash_pplan/`:
 
@@ -72,7 +73,6 @@ persistent lifecycle legality, AshOban/Oban own background delivery.
 | Ash generic-action boundary | `lib/ash_pplan/action/run.ex` (`AshPPlan.Action.Run`) |
 | FOND policy validation/synthesis | `lib/ash_pplan/fond.ex` |
 | State machine descriptor | `lib/ash_pplan/state_machine.ex` |
-| Oban descriptor | `lib/ash_pplan/oban.ex` |
 | Composed control plane | `lib/ash_pplan/control_plane.ex` |
 | Durable run ledger | `lib/ash_pplan/reactor/` (`AshPPlan.Reactor.Durable.*`) |
 
@@ -261,7 +261,7 @@ never the catalog by hand) and re-run manufacture.
 ## What you learned
 
 - `ash_pplan` adds a semantic control plane over Ash/Reactor/
-  AshStateMachine/AshOban; it executes nothing itself.
+  AshStateMachine; it executes nothing itself.
 - Plans are projected from `ontology.ttl`; the catalogs under
   `lib/ash_pplan/catalog/` are the manufactured read surface.
 - A plan executes when you map each step IRI to a `Reactor.Step` handler and

@@ -3,7 +3,7 @@ defmodule AshPPlan.MirrorSim.Ext07Test do
   Real-socket courts for ext07: every surface answers over Bandit with parity against a
   direct call on the same inputs, plus typed 422 refusals (never 500).
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.Airbus.Transpiler
   alias AshPPlan.Dsl.PPlan.Lift

@@ -1,5 +1,5 @@
 defmodule AshPPlan.MirrorSim.ProvidersTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.MirrorSim.{Providers, Server}
   alias AshPPlan.Providers.{Index, Qualify, Registry}

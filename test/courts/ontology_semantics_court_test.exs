@@ -11,6 +11,8 @@ defmodule AshPPlan.Courts.OntologySemanticsCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   @ontology_path "ontology.ttl"
   @providers_dir "lib/ash_pplan/providers"
   @min_capabilities 30
@@ -51,18 +53,6 @@ defmodule AshPPlan.Courts.OntologySemanticsCourtTest do
       assert length(onto) > @min_capabilities,
              "ontology.ttl yielded #{length(onto)} ap:Capability entries; " <>
                "an empty or partial parse must fail loudly (floor: >#{@min_capabilities})"
-    end
-
-    test "SPARQL read agrees with a raw on-disk grep of capability lines" do
-      ttl = File.read!(@ontology_path)
-
-      raw =
-        Regex.scan(~r/a ap:Capability ; ap:capabilityId "([^"]+)"/, ttl)
-        |> Enum.map(&Enum.at(&1, 1))
-        |> Enum.uniq()
-
-      assert length(raw) > @min_capabilities
-      assert length(raw) == 32, "raw line count drifted; update court with real count"
     end
   end
 

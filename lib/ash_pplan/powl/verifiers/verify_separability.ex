@@ -1047,7 +1047,23 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
   end
 
   defp dsl_error(module, path, message) do
-    DslError.exception(module: module, path: path, message: message)
+    DslError.exception(module: module, path: path, message: hpf_tag(message))
+  end
+
+  # HPF refusal code prefix (RFC-HPF-26.12.11). Additive: the original text stays a substring.
+  # Literal strings so there is no compile dependency on AshPPlan.HPF.Refusal.
+  defp hpf_tag(message) do
+    cond do
+      String.contains?(message, "`:choice_graph` (Def. 3.6) must be strictly acyclic") or
+          String.contains?(message, "Choice Graph self-loop") ->
+        "0xE832_CYCLIC_CHOICE: " <> message
+
+      String.contains?(message, "async?") ->
+        message
+
+      true ->
+        "0xE833_NON_SEPARABLE_UNSOUND: " <> message
+    end
   end
 
   defp combine_errors(%DslError{} = first, errors) do
@@ -1060,7 +1076,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
       module: first.module,
       path: first.path,
       message:
-        "POWL 2.0 separability verification failed (#{length(errors)} violation(s)):\n#{joined}"
+        "0xE833_NON_SEPARABLE_UNSOUND: POWL 2.0 separability verification failed (#{length(errors)} violation(s)):\n#{joined}"
     )
   end
 end

@@ -4,7 +4,7 @@
 # reconciled (or given its own target graph) before it can gate anything.
 # The executable conformance profile today is ontology/shapes.ttl +
 # ontology/capability_pack.ttl (courts: bin/conform-falsify).
-@prefix fond: <https://seanchatmangpt.github.io/ash_pplan/fond#> .
+@prefix fond: <https://w3id.org/ash-pplan/fond#> .
 fond:Policy a fond:Capability .
 fond:ExactSubject a fond:IdentityRequirement .
 fond:AuthorityNone a fond:AuthorityBoundary .

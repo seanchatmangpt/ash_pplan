@@ -2,14 +2,15 @@ defmodule AshPPlan do
   @moduledoc """
   P-PLAN/PROV-O semantic projection into the existing Ash process stack.
 
-  `AshPPlan` intentionally owns no scheduler, queue, retry engine, transaction
+  `AshPPlan` intentionally owns no queue, retry engine, transaction
   engine, state-machine executor, or workflow executor. Those capabilities
-  remain with Reactor, its Ash integration, AshStateMachine, AshOban/Oban, and Ash.
+  remain with Reactor, its Ash integration, AshStateMachine, and Ash. Delayed
+  dispatch is a plain OTP timer (`AshPPlan.Scheduler`).
 
   It owns the semantic control-plane layer those runtimes do not provide as one
   composition: hierarchical process semantics, FOND policy validation, durable
-  ledger admission, and adapters that expose Ash lifecycle and activation
-  capabilities without stealing their authority.
+  ledger admission, and adapters that expose Ash lifecycle capabilities
+  without stealing their authority.
   """
 
   alias AshPPlan.{
@@ -22,7 +23,6 @@ defmodule AshPPlan do
     StateMachine
   }
 
-  alias AshPPlan.Oban, as: ObanProjection
   alias AshPPlan.StateMachine.Charts, as: StateMachineCharts
   alias AshPPlan.Catalog.{InputAdmission, Plan, Projection}
 
@@ -157,33 +157,7 @@ defmodule AshPPlan do
   def state_machine_diagram(resource, type \\ :state),
     do: StateMachineCharts.render(resource, type)
 
-  @doc "Returns the resolved AshOban descriptor for a resource."
-  @spec oban(module()) :: {:ok, map()} | {:error, map()}
-  def oban(resource), do: ObanProjection.describe_resource(resource)
-
-  @doc "Returns resource-specific AshOban capability facts."
-  @spec oban_capabilities(module()) :: {:ok, map()} | {:error, map()}
-  def oban_capabilities(resource), do: ObanProjection.capabilities(resource)
-
-  @doc "Returns all AshOban trigger and scheduled-action descriptors for a resource."
-  @spec oban_activations(module()) :: {:ok, [map()]} | {:error, map()}
-  def oban_activations(resource), do: ObanProjection.activations(resource)
-
-  @doc "Returns one AshOban activation descriptor by name."
-  @spec oban_activation(module(), atom()) :: {:ok, map()} | {:error, map()}
-  def oban_activation(resource, name), do: ObanProjection.fetch_activation(resource, name)
-
-  @doc "Constructs, but does not insert, an AshOban trigger job changeset."
-  @spec construct_oban_trigger(struct(), atom() | AshOban.Trigger.t(), keyword()) ::
-          {:ok, term()} | {:error, map()}
-  def construct_oban_trigger(record, trigger, opts \\ []),
-    do: ObanProjection.construct_trigger(record, trigger, opts)
-
-  @doc "Classifies an AshOban/Oban result as a bounded planner observation."
-  @spec oban_observation(term()) :: map()
-  def oban_observation(result), do: ObanProjection.observation(result)
-
-  @doc "Composes Ash actions, lifecycle transitions and background/temporal activations."
+  @doc "Composes Ash actions and lifecycle transitions into one control-plane closure."
   @spec control_plane(module()) :: {:ok, map()} | {:error, map()}
   def control_plane(resource), do: ControlPlane.describe(resource)
 

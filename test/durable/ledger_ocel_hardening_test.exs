@@ -16,6 +16,8 @@ defmodule AshPPlan.Reactor.Durable.LedgerOCELHardeningTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.ProcessEvidence
   alias AshPPlan.ProcessEvidence.Event
   alias AshPPlan.Reactor.Durable.LedgerOCEL
@@ -107,6 +109,7 @@ defmodule AshPPlan.Reactor.Durable.LedgerOCELHardeningTest do
   # -- 1. 10k-event export memory profile ------------------------------------------------------
 
   @tag :burn_in
+  @tag :slow
   test "10k-event export: bounded process-memory delta, no unbounded accumulator" do
     events = synthetic_events(10_000)
 
@@ -128,6 +131,7 @@ defmodule AshPPlan.Reactor.Durable.LedgerOCELHardeningTest do
   end
 
   @tag :burn_in
+  @tag :slow
   test "LedgerOCEL over a 10k-checkpoint run: events, export and digest all complete" do
     store = @ets_name
     populate(store, Ets, "burn10k", 10_000)

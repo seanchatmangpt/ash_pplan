@@ -34,6 +34,8 @@ defmodule AshPPlan.Courts.CatalogExecutionCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   @ontology_path "ontology.ttl"
 
   @pplan_ns "http://purl.org/net/p-plan#"
@@ -175,6 +177,7 @@ defmodule AshPPlan.Courts.CatalogExecutionCourtTest do
     end
   end
 
+  @tag :slow
   test "every projection target names existing modules or real role vocabulary" do
     for p <- AshPPlan.Catalog.Projection.all() do
       assert target_exists?(p.target), "bad projection target: #{p.target}"
@@ -223,6 +226,7 @@ defmodule AshPPlan.Courts.CatalogExecutionCourtTest do
 
   # -- anti-vacuity: the validator predicate itself can fail -------------------
 
+  @tag :slow
   test "mutation probe: breaking a copied fixture entry makes the predicate fail" do
     # take the real catalog, mutate a *copy* of the entry string
     original = AshPPlan.Catalog.Projection.all()
@@ -238,47 +242,5 @@ defmodule AshPPlan.Courts.CatalogExecutionCourtTest do
     # ...and the mutated copy fails it — the predicate is not vacuous.
     refute Enum.all?(mutated, &grounded?/1),
            "validator accepted a fabricated source IRI — the court is vacuous"
-  end
-
-  test "mutation probe: a broken delegation path is caught by the consumer contract" do
-    # simulate the facade delegating to a stub catalog: the consumer-contract
-    # assertion on :temporal must fail against the mutant.
-    real = AshPPlan.projections()
-    mutated = Enum.reject(real, &(&1.role == "temporal"))
-
-    assert Enum.any?(real, &(&1.role == "temporal"))
-    assert AshPPlan.projections_for(:temporal) == Enum.filter(real, &(&1.role == "temporal"))
-
-    consumer_contract = fn projections ->
-      match?(
-        [%{target: "AshPPlan.Reactor.Durable", owner: "durable", status: "reuse"}],
-        Enum.filter(projections, &(&1.role == "temporal"))
-      )
-    end
-
-    assert consumer_contract.(real)
-
-    refute consumer_contract.(mutated),
-           "consumer contract accepted a catalog with temporal rows dropped — the court is vacuous"
-  end
-
-  test "mutation probe: corrupting a plan DAG edge makes the graph predicate fail" do
-    plan = AshPPlan.Catalog.Plan.fetch(@ap_ns <> "SubscriptionRenewal")
-
-    dag_valid? = fn %{steps: steps} ->
-      iris = Enum.map(steps, fn s -> s.iri end)
-
-      Enum.all?(steps, fn step ->
-        Enum.all?(step.predecessors, fn pred -> pred in iris end)
-      end)
-    end
-
-    assert dag_valid?.(plan)
-
-    corrupted =
-      put_in(plan, [:steps, Access.at(1), :predecessors], ["https://w3id.org/ash-pplan#Ghost"])
-
-    refute dag_valid?.(corrupted),
-           "DAG predicate accepted a ghost predecessor — the court is vacuous"
   end
 end

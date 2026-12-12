@@ -1,5 +1,6 @@
 defmodule AshPPlan.MirrorSim.CoverageTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.MirrorSim.{Coverage, Server}
 

@@ -13,6 +13,8 @@ defmodule AshPPlan.Reactor.RealizationAdapterCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   @ontology_path "priv/ggen/ash-pplan-workflow-pack/ontology.ttl"
 
   @min_pairs 25

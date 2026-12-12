@@ -15,6 +15,7 @@ defmodule AshPPlan.Examples.WorkflowCourt.QualifiedFulfillmentTest do
   a task removed is refused by `Subject.verify_projection/3`.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Test.Examples.ProviderIndex
   alias AshPPlan.Providers.Registry

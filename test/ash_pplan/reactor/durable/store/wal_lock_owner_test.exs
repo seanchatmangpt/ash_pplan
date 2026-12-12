@@ -12,6 +12,7 @@ defmodule AshPPlan.Reactor.Durable.Store.WalLockOwnerTest do
     * release      -> a normal operation leaves no lock row behind
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Store.Wal
 
@@ -42,8 +43,19 @@ defmodule AshPPlan.Reactor.Durable.Store.WalLockOwnerTest do
     :ok = Wal.close(wal)
   end
 
-  @tag timeout: 30_000
+  # Contention wait is bounded by :wal_lock_wait_ms (50ms here); the stamp is aged by
+  # writing an ancient stamp, never by waiting.
   test "a lock row held by a LIVE process is never stolen, however old its stamp", %{wal: wal} do
+    previous = Application.fetch_env(:ash_pplan, :wal_lock_wait_ms)
+    Application.put_env(:ash_pplan, :wal_lock_wait_ms, 50)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, v} -> Application.put_env(:ash_pplan, :wal_lock_wait_ms, v)
+        :error -> Application.delete_env(:ash_pplan, :wal_lock_wait_ms)
+      end
+    end)
+
     parent = self()
 
     holder =

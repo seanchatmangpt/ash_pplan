@@ -134,6 +134,7 @@ defmodule AshPPlan.Reactor.Durable.StoreHardeningBothTest do
   fails one side only.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Store.Dets
   alias AshPPlan.Reactor.Durable.Store.Ets
@@ -141,6 +142,7 @@ defmodule AshPPlan.Reactor.Durable.StoreHardeningBothTest do
 
   for tag <- Keyword.keys(H.stores()) do
     describe "#{tag}" do
+      @tag :slow
       test "mixed_op_storm" do
         s = boot(unquote(tag))
 
@@ -198,6 +200,9 @@ defmodule AshPPlan.Reactor.Durable.StoreDetsCrashHardeningTest do
     :ok
   end
 
+  # measured 0.72s: sync-per-write DETS cost plus kill+reopen repair; not reducible without
+  # weakening the acknowledged-write durability property
+  @tag :slow
   test "reopen after unclean kill preserves every acknowledged write and the sequence" do
     path = H.tmp_path()
     on_exit(fn -> File.rm(path) end)
@@ -245,6 +250,8 @@ defmodule AshPPlan.Reactor.Durable.StoreDetsCrashHardeningTest do
     _ = {cp, w}
   end
 
+  # measured 0.33s: three DETS opens with sync-on-write and a clean-stop reopen
+  @tag :slow
   test "second concurrent open of the same path is refused, not silently double-opened" do
     path = H.tmp_path()
     on_exit(fn -> File.rm(path) end)

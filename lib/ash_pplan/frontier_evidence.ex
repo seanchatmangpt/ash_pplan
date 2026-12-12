@@ -3,7 +3,7 @@ defmodule AshPPlan.FrontierEvidence do
   Deterministic FrontierEvidence v1 projection for ash_pplan control-plane data.
 
   The input descriptors and FOND validation results must already exist. This
-  adapter performs no Ash action, lifecycle transition, Oban insertion/schedule,
+  adapter performs no Ash action, lifecycle transition, job scheduling,
   Reactor execution, or continuation resume. It preserves ash_pplan's descriptive
   SELECT/CONSTRUCT boundary while making that evidence portable to a downstream
   admission court.
@@ -33,8 +33,7 @@ defmodule AshPPlan.FrontierEvidence do
       refused: [
         "ash_action_execution",
         "state_transition",
-        "oban_insert",
-        "oban_schedule",
+        "job_schedule",
         "reactor_execution",
         "actuation_authority"
       ]

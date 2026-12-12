@@ -65,10 +65,12 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentDurableTest do
     {:halted, id} = Durable.run(store, "run-5", "order-11")
     {:ok, _} = Durable.resume(store, id, :approved)
 
-    assert {:ok, %{record: record, job: job}} = Followup.schedule(id)
+    scheduler = start_supervised!({AshPPlan.Scheduler, name: nil})
+
+    assert {:ok, %{record: record, job: job}} = Followup.schedule(id, server: scheduler)
     assert record.run_ref == id
-    assert job.valid?
-    assert %{primary_key: _} = Ecto.Changeset.get_field(job, :args)
+    assert is_integer(job)
+    assert_receive {:check_delivery_status, %{run_ref: ^id}}, 2_000
 
     assert {:ok, checked} =
              record

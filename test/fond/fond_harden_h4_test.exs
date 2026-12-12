@@ -15,6 +15,8 @@ defmodule AshPPlan.FONDHardenH4Test do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.FOND
 
   alias AshPPlan.FOND.{

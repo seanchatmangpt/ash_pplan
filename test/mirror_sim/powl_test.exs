@@ -2,7 +2,7 @@ defmodule AshPPlan.MirrorSim.PowlTest do
   # Wire courts: a real Bandit listener serves AshPPlan.MirrorSim.Powl; the
   # client is :httpc over the real socket. Parity differential: wire response
   # == direct call on the real AshPPlan.POWL modules.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.MirrorSim.Powl, as: Sim
   alias AshPPlan.POWL

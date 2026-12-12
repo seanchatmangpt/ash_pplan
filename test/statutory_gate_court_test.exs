@@ -81,6 +81,8 @@ defmodule AshPPlan.StatutoryGateCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   import ExUnit.CaptureLog
 
   alias AshPPlan.Reactor.Durable.{Clock, StatutoryGate}
@@ -112,6 +114,7 @@ defmodule AshPPlan.StatutoryGateCourtTest do
   # Mutation that flips it: any refusal case below (the gate must tell a
   # lawful graph from an unlawful one; case 2 proves the negative).
   # ------------------------------------------------------------------
+  @tag :slow
   test "conformant graph admits and the step body runs exactly once" do
     set(posture: :enforce, ontology_dir: @repo)
 
@@ -370,6 +373,7 @@ defmodule AshPPlan.StatutoryGateCourtTest do
   # repo graph fires :admitted exactly once. This proves a zero count in
   # case 9 means the gate was silent, not that the handlers were deaf.
   # ------------------------------------------------------------------
+  @tag :slow
   test "positive control: the exact-event handlers witness :disabled and :admitted" do
     try do
       assert :ok =

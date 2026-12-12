@@ -7,6 +7,8 @@ defmodule AshPPlan.FOND.PolicySupervisor.OffersFuzzTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.FOND
   alias AshPPlan.FOND.PolicySupervisor.Offers
 

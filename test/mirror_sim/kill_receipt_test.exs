@@ -3,7 +3,8 @@ defmodule AshPPlan.MirrorSim.KillReceiptTest do
   Kills mutants RCP-05-reference-not-canonical and RCP-15-digest-version-bump
   against `AshPPlan.ExecutionReceipt.outcome_digest/1`.
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.ExecutionReceipt
 

@@ -13,6 +13,7 @@ defmodule AshPPlan.Reactor.Durable.AdversarialUnwindTest do
   Design derived from mbuhot/magma (MIT per its mix.exs).
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.{Clock, Engine, Key, Status, Unwind}
   alias AshPPlan.Reactor.Durable.Store.Ets

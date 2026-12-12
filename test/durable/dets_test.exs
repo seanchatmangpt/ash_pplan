@@ -7,7 +7,7 @@ defmodule AshPPlan.Reactor.Durable.DetsTest do
   `async: false` because this court intentionally kills the node-local `PathLock` owner,
   supervisor, and ETS table to prove recovery and zero orphan-daemon leaks.
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
 
@@ -131,6 +131,7 @@ defmodule AshPPlan.Reactor.Durable.DetsTest do
     GenServer.stop(s2, :normal)
   end
 
+  @tag :slow
   test "concurrent cold-start open burst spawns exactly one supervised pair with zero orphan daemons",
        %{path: base_path} do
     teardown_lock_daemon()

@@ -18,6 +18,7 @@ defmodule AshPPlan.Workflow.StandingFalsifierMutationTest do
   production source with one mechanical break.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.ProcessEvidence.Event
   alias AshPPlan.Standing
@@ -110,6 +111,7 @@ defmodule AshPPlan.Workflow.StandingFalsifierMutationTest do
     assert receipt.standing.value == "REFUSED(observed_consequence_correct)"
   end
 
+  @tag :slow
   test "MUTATION (consequence layer dropped): the same run is issued an ALIVE receipt" do
     Code.put_compiler_option(:ignore_module_conflict, true)
     compile_mutated!()

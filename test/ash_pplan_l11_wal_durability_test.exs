@@ -1,5 +1,6 @@
 defmodule AshPPlan.L11WalDurabilityTest do
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Store.Wal
 

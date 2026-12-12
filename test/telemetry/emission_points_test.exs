@@ -13,6 +13,8 @@ defmodule AshPPlan.Telemetry.EmissionPointsTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Reactor.Durable.Engine
   alias AshPPlan.Reactor.Durable.HealthGate
   alias AshPPlan.Reactor.Durable.Store.Ets

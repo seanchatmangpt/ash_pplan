@@ -7,6 +7,8 @@ defmodule AshPPlan.ControlPlaneFuzzTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.ControlPlane
 
   @garbage [
@@ -111,9 +113,7 @@ defmodule AshPPlan.ControlPlaneFuzzTest do
         assert MapSet.new(Map.keys(action)) == MapSet.new(descriptor_keys)
       end
 
-      link_keys =
-        descriptor_keys ++
-          [:state_transition?, :activations, :background_activation?, :temporal_activation?]
+      link_keys = descriptor_keys ++ [:state_transition?]
 
       for link <- plane.action_links do
         assert MapSet.new(Map.keys(link)) == MapSet.new(link_keys)
@@ -130,8 +130,7 @@ defmodule AshPPlan.ControlPlaneFuzzTest do
       for resource <- [
             AshPPlan.ControlPlaneIntegrationResource,
             AshPPlan.DescriptorFixtures.PlainResource,
-            AshPPlan.DescriptorFixtures.MinimalLifecycle,
-            AshPPlan.ObanIntegrationResource
+            AshPPlan.DescriptorFixtures.MinimalLifecycle
           ] do
         assert {:ok, plane} = ControlPlane.describe(resource)
 
@@ -145,23 +144,14 @@ defmodule AshPPlan.ControlPlaneFuzzTest do
                    :lifecycle_policy_preflight?,
                    :lifecycle_atomic_transition?,
                    :lifecycle_possible_next_states?,
-                   :background_activation?,
-                   :temporal_activation?,
-                   :retry_delivery?,
-                   :snooze_cancel_control?,
-                   :actor_propagation?,
-                   :tenant_propagation?,
-                   :shared_job_context?,
-                   :chunk_processing?,
-                   :stable_background_identity?
+                   :timer_dispatch?
                  ])
 
         assert MapSet.new(Map.keys(plane.authority)) ==
                  MapSet.new([
                    :domain_state,
                    :lifecycle_legality,
-                   :background_and_temporal_delivery,
-                   :queue_runtime,
+                   :timer_dispatch,
                    :saga_execution,
                    :policy_validation,
                    :semantic_compilation,

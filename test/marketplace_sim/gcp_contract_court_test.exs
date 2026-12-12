@@ -205,6 +205,7 @@ defmodule MarketplaceSim.GcpContractCourtTest do
 
   # --- regeneration (anti-vacuity on the sync itself) ---
 
+  @tag :slow
   @tag timeout: 900_000
   test "pack re-syncs byte-identically into a run-unique scratch manifest dir" do
     # Run-unique, project-local scratch (manufacture_test precedent) so
@@ -216,33 +217,18 @@ defmodule MarketplaceSim.GcpContractCourtTest do
 
     on_exit(fn -> File.rm_rf!(scratch_root) end)
 
-    # Subprocess CLI sync: the same `mix ggen_igniter.sync` invocation the
-    # manufacture scripts use, so the court exercises the real transport,
-    # including the reactor's own `mix compile` verification, without
-    # depending on the host ExUnit VM.
-    {output, code} =
-      System.cmd(
-        "mix",
-        [
-          "ggen_igniter.sync",
-          "--pack-dir",
-          @pack,
-          "--template",
-          Path.join(@pack, "templates/gcp_validation.ex.eex"),
-          "--engine",
-          "oxigraph",
-          "--out",
-          out,
-          "--manifest-dir",
-          scratch,
-          "--verify-cwd",
-          @root
-        ],
-        cd: @root,
-        stderr_to_stdout: true
-      )
-
-    assert code == 0, "sync failed (exit #{code}):\n#{output}"
+    # In-process sync (default oxigraph engine) with a trivial verify project; a
+    # failing sync raises with the task's own message.
+    AshPPlan.Test.GgenSync.render_jobs!(
+      [
+        %{
+          pack_dir: @pack,
+          template: Path.join(@pack, "templates/gcp_validation.ex.eex"),
+          out: "gcp_generated_validation.ex"
+        }
+      ],
+      scratch
+    )
 
     assert File.regular?(out)
 

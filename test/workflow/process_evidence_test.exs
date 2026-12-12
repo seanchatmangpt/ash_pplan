@@ -1,5 +1,6 @@
 defmodule AshPPlan.ProcessEvidenceTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.ProcessEvidence
   alias AshPPlan.Workflow.Runtime

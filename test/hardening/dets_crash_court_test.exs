@@ -17,6 +17,7 @@ defmodule AshPPlan.Reactor.Durable.DetsCrashCourtTest do
        continues past the highest acknowledged seq - no id reuse.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Store.Dets
 
@@ -37,6 +38,7 @@ defmodule AshPPlan.Reactor.Durable.DetsCrashCourtTest do
 
   # -- law 1: concurrent open -------------------------------------------------------------------
 
+  @tag :slow
   test "N racers on one path: exactly one winner, typed refusals for the rest" do
     path = court_path()
     me = self()
@@ -195,7 +197,7 @@ defmodule AshPPlan.Reactor.Durable.DetsCrashCourtTest do
     me = self()
 
     # raw spawned tasks run eagerly; an unconsumed Task.async_stream would never start
-    Enum.each(1..200, fn n ->
+    Enum.each(1..60, fn n ->
       Task.start(fn ->
         case Dets.deliver_signal(s, "r1", "go#{n}", n) do
           {:ok, sig} ->
@@ -261,7 +263,8 @@ defmodule AshPPlan.Reactor.Durable.DetsCrashCourtTest do
     receive do
       {:acked, id, seq} -> drain_acked([{id, seq} | acc])
     after
-      2_000 -> Enum.reverse(acc)
+      # store is dead: any ack that was sent before the kill is already in the mailbox
+      0 -> Enum.reverse(acc)
     end
   end
 

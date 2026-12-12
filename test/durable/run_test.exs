@@ -11,6 +11,7 @@ defmodule AshPPlan.Reactor.Durable.RunTest do
   "replay value equals original" test still passes but `worker_claim_test` double-run fails.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   Code.require_file("lane_b_fixture.exs", __DIR__)
 

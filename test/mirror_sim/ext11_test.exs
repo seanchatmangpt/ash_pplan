@@ -1,8 +1,8 @@
 defmodule AshPPlan.MirrorSim.Ext11Test do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.MirrorSim.Ext11, as: Sim
-  alias AshPPlan.MirrorSim.Oban, as: SimOban
+  alias AshPPlan.MirrorSim.Run, as: SimRun
   alias AshPPlan.MirrorSim.Server
   alias AshPPlan.Reactor.GenericActionBridge, as: Bridge
   alias AshPPlan.Reactor.Middleware.Observation
@@ -54,10 +54,10 @@ defmodule AshPPlan.MirrorSim.Ext11Test do
     end
   end
 
-  defp rt(term), do: term |> SimOban.jsonable() |> Jason.encode!() |> Jason.decode!()
+  defp rt(term), do: term |> SimRun.jsonable() |> Jason.encode!() |> Jason.decode!()
 
   test "surfaces declared and listed by the router", %{base: base} do
-    assert length(Sim.surfaces()) == 13
+    assert length(Sim.surfaces()) == 12
     assert {200, %{"mounted" => mounted}} = get(base, "/surfaces")
     assert Enum.any?(mounted, &(&1["area"] == "ext11"))
   end
@@ -149,30 +149,6 @@ defmodule AshPPlan.MirrorSim.Ext11Test do
 
         assert bt == to_string(reason)
     end
-  end
-
-  test "AshPPlan.Oban.describe/2 parity per activation", %{base: base} do
-    resource = AshPPlan.ObanIntegrationResource
-    {:ok, acts} = AshPPlan.Oban.activations(resource)
-    assert acts != []
-
-    structs = AshOban.Info.oban_triggers_and_scheduled_actions(resource)
-
-    for s <- structs do
-      assert {200, %{"ok" => wire}} =
-               get(base, "/ext11/oban/describe?name=#{s.name}")
-
-      assert wire == rt(AshPPlan.Oban.describe(resource, s))
-      assert wire["name"] == Atom.to_string(s.name)
-    end
-  end
-
-  test "Oban.describe/2 typed refusals", %{base: base} do
-    assert {422, %{"refused" => true, "broken_term" => "unknown_resource_or_activation"}} =
-             get(base, "/ext11/oban/describe?name=__nope__")
-
-    assert {422, %{"refused" => true}} =
-             get(base, "/ext11/oban/describe?resource=Nope&name=x")
   end
 
   test "unknown route is a typed 404, never 500", %{base: base} do

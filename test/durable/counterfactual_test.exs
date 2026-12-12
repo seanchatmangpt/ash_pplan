@@ -16,6 +16,7 @@ defmodule AshPPlan.Reactor.Durable.CounterfactualTest do
   closure fails the provider-swap and outcome-flip assertions.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Realization
   alias AshPPlan.Reactor.Durable.{Clock, Counterfactual, Engine}

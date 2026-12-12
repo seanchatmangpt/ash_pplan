@@ -17,6 +17,8 @@ defmodule AshPPlan.Reactor.Durable.ErrorPathHardeningTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Reactor.Durable.{Clock, Engine, Key, Unwind}
   alias AshPPlan.Reactor.Durable.Store.Ets
   alias AshPPlan.Test.Effects

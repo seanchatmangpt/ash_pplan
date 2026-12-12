@@ -5,6 +5,7 @@ defmodule AshPPlan.Reactor.Durable.DetsTerminateLockReleaseTest do
   reopens.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Store.Dets
 

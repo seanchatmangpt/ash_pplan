@@ -1,5 +1,6 @@
 defmodule AshPPlan.FOND.ReplayTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.FOND
   alias AshPPlan.FOND.Replay

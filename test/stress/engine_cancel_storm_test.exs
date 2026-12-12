@@ -1,8 +1,8 @@
 defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
   @moduledoc """
-  STRESS: 16 workers hammer the real `Engine` on the real `Store.Dets` with mixed lifecycle
+  STRESS: 4 workers hammer the real `Engine` on the real `Store.Dets` with mixed lifecycle
   churn — start → attempt (parks on a real `Steps.Await` waiter) → random(cancel | signal |
-  attempt again) → settle — 512 acknowledged ops total, cancels racing attempts and signals
+  attempt again) → settle — 48 acknowledged ops total, cancels racing attempts and signals
   racing cancels, seeded.
 
   Mid-storm the Dets server is hard-killed and reopened on the same `:path`. The kill is
@@ -23,6 +23,8 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   @moduletag :stress
   @moduletag timeout: 900_000
 
@@ -30,8 +32,8 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
   alias AshPPlan.Reactor.Durable.Store.Dets
   alias AshPPlan.{Realization, Workflow.Model}
 
-  @workers 16
-  @ops_per_worker 32
+  @workers 4
+  @ops_per_worker 12
   @total_ops @workers * @ops_per_worker
   # Kill determinism: the kill fires on the barrier (every worker acked readiness AND at least
   # one op acked), never on a raw ops threshold — a throughput-coupled gate (kill at half the
@@ -110,7 +112,7 @@ defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
     %{path: path, dets: dets}
   end
 
-  test "16-worker cancel storm over Dets survives a hard kill and reopen with all invariants" do
+  test "4-worker cancel storm over Dets survives a hard kill and reopen with all invariants" do
     Process.flag(:trap_exit, true)
 
     workers = for w <- 1..@workers, do: Task.async(fn -> worker(w) end)

@@ -14,6 +14,8 @@ defmodule AshPPlan.StandingLadderPropertyTest do
   """
 
   use ExUnit.Case, async: true
+
+  @moduletag :slow
   use ExUnitProperties
 
   alias AshPPlan.Standing

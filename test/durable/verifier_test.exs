@@ -8,6 +8,7 @@ defmodule AshPPlan.Reactor.Durable.VerifierTest do
   refusal tests fail; make it refuse every Await -> the top-level admit test fails.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.{Run, Verifier}
   alias AshPPlan.Reactor.Durable.Steps.{Await, Poll}

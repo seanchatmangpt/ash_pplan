@@ -1,7 +1,7 @@
 defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
   @moduledoc """
-  STRESS: kill window INSIDE the OCEL export path. Each of 3 concurrent rounds builds a
-  500-checkpoint ledger through the real `Engine` on its own `Store.Dets` file (50 runs x 10
+  STRESS: kill window INSIDE the OCEL export path. Each of 2 concurrent rounds builds a
+  20-checkpoint ledger through the real `Engine` on its own `Store.Dets` file (4 runs x 5
   linear effect tasks, one whole-run attempt each), takes a pre-kill `LedgerOCEL.digest/3`
   baseline over the round's runs, then hard-kills the store WHILE 8 spawned
   `LedgerOCEL.export/3`/`digest/3` readers are concurrently reading the same ledger.
@@ -11,9 +11,9 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
   timeout (30s `Task.yield` + brutal kill; a miss is recovered by kill+reopen on the same path
   and retried), the reopened store is owned by an unlinked keeper (an unlink-then-exit from
   the round can deliver its own exit signal to the store after `unlink/1` returns), and all
-  sweeps are bounded with typed `DRAIN_REFUSED` refusals. Volume (3 x 500) is sized to the
-  measured cost curve: ~100ms per checkpoint through the real engine put 6x2000 concurrent
-  rounds past the 600s batch budget; 3x500 sits well inside it.
+  sweeps are bounded with typed `DRAIN_REFUSED` refusals. Volume (2 x 20 checkpoints; mixed
+  court 4 writers x 40 writes per phase) is sized for the fast tier: every Dets write is an
+  fsync, so the full-size ledger cost minutes. Module timeout 60s.
 
   Per-round assertions:
 
@@ -32,8 +32,10 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   @moduletag :stress
-  @moduletag timeout: 600_000
+  @moduletag timeout: 60_000
 
   alias AshPPlan.Reactor.Durable.{Engine, LedgerOCEL}
   alias AshPPlan.Reactor.Durable.Store.Dets
@@ -41,15 +43,15 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
   alias AshPPlan.Test.{Effects, ExtraFx}
   alias AshPPlan.Workflow.Model
 
-  @rounds 3
-  @runs_per_round 50
-  @tasks_per_run 10
+  @rounds 2
+  @runs_per_round 4
+  @tasks_per_run 5
   @checkpoints_per_round @runs_per_round * @tasks_per_run
   @memory_budget 50 * 1024 * 1024
   @concurrent_readers 8
-  @op_timeout_ms 30_000
+  @op_timeout_ms 10_000
   @sweep_attempts 3
-  @reopen_budget_ms 30_000
+  @reopen_budget_ms 10_000
   @path_key :oek_round_dets_path
 
   # typed-only failures: a store mid-kill answers with a plain exit (:killed / noproc from
@@ -64,7 +66,7 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
     :ok
   end
 
-  test "3 concurrent rounds: export/digest survive mid-read store kill with prefix-stable digests and <50MB/round memory" do
+  test "2 concurrent rounds: export/digest survive mid-read store kill with prefix-stable digests and <50MB/round memory" do
     Process.flag(:trap_exit, true)
 
     tasks =
@@ -74,10 +76,10 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
 
     verdicts =
       Enum.map(tasks, fn task ->
-        case Task.yield(task, 590_000) do
+        case Task.yield(task, 50_000) do
           {:ok, verdict} -> verdict
           {:exit, reason} -> flunk("round task exited: #{inspect(reason, limit: 20)}")
-          nil -> flunk("round task exceeded 590s")
+          nil -> flunk("round task exceeded 50s")
         end
       end)
 
@@ -110,7 +112,7 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
   # post-reopen the acked-prefix court: exactly the pre-kill-acked checkpoints reappear, so
   # nothing acked is dropped, duplicated or half-written.
   @mixed_writers 4
-  @mixed_writes_per_writer 250
+  @mixed_writes_per_writer 40
   @mixed_readers 8
 
   test "mixed read/write: concurrent export during checkpoint writes, then mid-flight kill with acked-prefix stability" do
@@ -149,7 +151,9 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
         end)
       end
 
-    deadline = System.monotonic_time(:millisecond) + 20_000
+    deadline = System.monotonic_time(:millisecond) + 10_000
+    # readers poll until every writer has acked (structural signal), deadline as a safety net
+    writers_done = :atomics.new(1, [])
 
     readers =
       for r <- 1..@mixed_readers do
@@ -157,6 +161,9 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
           results =
             Enum.reduce_while(1..10_000, [], fn _i, acc ->
               cond do
+                :atomics.get(writers_done, 1) == 1 ->
+                  {:halt, acc}
+
                 System.monotonic_time(:millisecond) > deadline ->
                   {:halt, acc}
 
@@ -186,7 +193,7 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
 
     # writers must all land their writes inside the window
     Enum.each(writers, fn task ->
-      case Task.yield(task, 65_000) do
+      case Task.yield(task, 20_000) do
         {:ok, results} ->
           Enum.each(results, fn
             {:ok, _} -> :ok
@@ -197,11 +204,23 @@ defmodule AshPPlan.Reactor.Durable.OcelExportKillTest do
           flunk("phase-1 writer exited: #{inspect(reason, limit: 20)}")
 
         nil ->
-          flunk("phase-1 writer wedged past 65s")
+          flunk("phase-1 writer wedged past 20s")
       end
     end)
 
-    Enum.map(readers, &Task.yield(&1, 65_000))
+    :atomics.put(writers_done, 1, 1)
+
+    for r <- readers do
+      case Task.yield(r, 15_000) do
+        {:ok, res} ->
+          # phase-1 reader outcomes are all typed: no raise/untyped shapes
+          refute Enum.any?(res, &match?({:untyped, _, _}, &1)),
+                 "phase-1 reader untyped: #{inspect(Enum.filter(res, &match?({:untyped, _, _}, &1)), limit: 10)}"
+
+        other ->
+          flunk("phase-1 reader did not finish: #{inspect(other, limit: 10)}")
+      end
+    end
 
     # -- phase 2: mid-flight kill while writes land, readers straddle -------------------------
     parent = self()

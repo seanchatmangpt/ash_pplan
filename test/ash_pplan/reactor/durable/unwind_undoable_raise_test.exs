@@ -3,6 +3,7 @@ defmodule AshPPlan.Reactor.Durable.UnwindUndoableRaiseTest do
   An `undoable?` check that raises leaves the checkpoint unresolved and logged, not silently skipped.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   import ExUnit.CaptureLog
 

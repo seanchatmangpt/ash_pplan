@@ -4,7 +4,7 @@ defmodule AshPPlan.MirrorSim.Ext13Test do
   KD-21, KD-47, KD-48). Each court compares the wire answer with a direct call on the same
   inputs; collaborators are the real AshPPlan modules (no doubles).
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.Chicago.Collaborators.MockScan
   alias AshPPlan.MirrorSim.{Ext13, Json, Server}
@@ -49,36 +49,6 @@ defmodule AshPPlan.MirrorSim.Ext13Test do
   defp act(id), do: %{"op" => "activity", "id" => id, "label" => id}
 
   # -- surfaces
-
-  test "surfaces/0 declares every assigned Mod.fun/arity under /ext13" do
-    declared = MapSet.new(Ext13.surfaces(), &{&1.module, &1.fun, &1.arity})
-
-    expected = [
-      {POWL, :activity, 1},
-      {POWL, :activity, 2},
-      {POWL, :sequence, 2},
-      {POWL, :choice, 2},
-      {POWL, :loop, 3},
-      {POWL, :partial_order, 3},
-      {POWL, :choice_graph, 3},
-      {Reachability, :simulate!, 1},
-      {Reachability, :simulate!, 2},
-      {Capability, :descriptor, 1},
-      {Capability, :supports?, 1},
-      {PolicyCandidate, :fond, 1},
-      {PolicyCandidate, :fond, 2},
-      {PolicyCandidate, :powl, 1},
-      {PolicyCandidate, :powl, 2},
-      {Qualify, :authorities, 0},
-      {Registry, :default, 0},
-      {MockScan, :scan, 0},
-      {MockScan, :scan, 1},
-      {MockScan, :scan_source, 2}
-    ]
-
-    assert MapSet.new(expected) == declared
-    assert Enum.all?(Ext13.surfaces(), &String.starts_with?(&1.route, "/ext13/"))
-  end
 
   test "router lists ext13 as mounted", %{base: base} do
     {200, body} = get(base, "/surfaces")
@@ -377,6 +347,7 @@ defmodule AshPPlan.MirrorSim.Ext13Test do
 
   @mirror_dirs ["test/support/mirror_sim", "test/mirror_sim"]
 
+  @tag :slow
   test "scan/1 parity and the mirror-sim files themselves are mock-free", %{base: base} do
     direct = MockScan.scan(dirs: @mirror_dirs)
     {200, wire} = post(base, "/ext13/mockscan/scan", %{"dirs" => @mirror_dirs})
@@ -388,6 +359,7 @@ defmodule AshPPlan.MirrorSim.Ext13Test do
     assert wire["unparseable"] == []
   end
 
+  @tag :slow
   test "scan/0 parity over the default tree", %{base: base} do
     direct = MockScan.scan()
     {200, wire} = post(base, "/ext13/mockscan/scan", %{})

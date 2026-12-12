@@ -16,6 +16,8 @@ defmodule AshPPlan.Courts.SemanticCompilerCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.Compiler
 
   defmodule RecordingStep do

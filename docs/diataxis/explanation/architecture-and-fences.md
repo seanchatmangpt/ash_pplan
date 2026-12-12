@@ -12,8 +12,9 @@ Ash applications do not lack execution machinery. Reactor owns DAG and saga
 execution — concurrency, retries, compensation, undo, halt and resume
 (`docs/architecture.md`, ownership table). Ash owns validation, authorization,
 policies, actors and tenancy. AshStateMachine owns the legality of persistent
-resource lifecycle transitions. AshOban and Oban own background delivery,
-scheduling, queues, uniqueness and retries. Each of these is the authority for
+resource lifecycle transitions. The application's job runner (for example
+Oban) owns background delivery, scheduling, queues, uniqueness and retries;
+`ash_pplan` carries no Oban adapter. Each of these is the authority for
 its concern; `ash_pplan` treats them as owners, not as competitors.
 
 A fourth workflow engine would duplicate that authority, and duplicated
@@ -30,17 +31,16 @@ owner expresses; none of them re-expresses a concern an owner already owns.
 The consequence is a one-way dependency of responsibilities. A FOND policy can
 *select* an Ash action, but only an authorized Ash action may perform it. A
 Reactor graph may *contain* an AshStateMachine transition, but the legality of
-that transition is judged only by AshStateMachine. An AshOban trigger may
+that transition is judged only by AshStateMachine. A background job may
 *deliver* work, but the durable state of the work is not Oban's job record.
 `docs/architecture.md` states the negative forms directly: AshStateMachine does
 not become the workflow engine, Reactor does not become the persistent domain
 state machine, Oban jobs do not become authoritative domain state, and a FOND
 state is planner state — identical to a resource state only when an
 application explicitly chooses that projection. The same discipline applies to
-outcomes: `AshPPlan.Oban.observation/1` classifies delivery as
-`:succeeded`/`:snoozed`/`:cancelled`/`:failed`, and `AshPPlan.ReactorOutcome`
-classifies graph results, but a delivery state is not automatically a domain
-state — a downstream FOND model must make that mapping explicitly.
+outcomes: `AshPPlan.ReactorOutcome` classifies graph results, but a delivery
+state is not automatically a domain state — a downstream FOND model must make
+that mapping explicitly.
 
 ## Why ontology-first, with generated projections
 
@@ -88,13 +88,9 @@ three claims:
    performed an effect.
 
 The reason for the law is that installing an extension is not evidence that
-any optional capability is in use. The AshOban adapter
-(`lib/ash_pplan/oban.ex`, described in `docs/architecture.md`) derives its
-capability map from resolved configuration, never from extension presence:
-`max_attempts > 1` is evidence for retry delivery; a missing actor persister or
-a `scheduler_cron: false` is evidence *against* actor propagation or temporal
-activation. AshStateMachine installed says nothing about whether a given
-resource declares transitions.
+any optional capability is in use. A descriptor derives its capability map
+from resolved configuration, never from extension presence: AshStateMachine
+installed says nothing about whether a given resource declares transitions.
 
 The rule that empty collections must not create positive claims through
 vacuous predicates is the guard against the subtle failure: a descriptor that
@@ -114,11 +110,8 @@ policy *selection* (SELECT) grant no actuation authority. *Construction* of a
 changeset or a plan (CONSTRUCT) is also not actuation. Only a *DO* — an
 authorized action performed by the owning runtime — changes the world.
 
-The Oban boundary shows the fence precisely: `AshPPlan.construct_oban_trigger/3`
-delegates to `AshOban.build_trigger/3` and returns a changeset. Building a
-changeset is CONSTRUCT. Insertion, scheduling and execution remain AshOban/Oban
-operations behind the application's authorized path
-(`docs/architecture.md`, AshOban adapter). The FOND validator is fenced the
+Building a changeset is CONSTRUCT; insertion, scheduling and execution remain
+operations of the owning runtime behind the application's authorized path. The FOND validator is fenced the
 same way from the other side: `AshPPlan.FOND` validates or synthesizes
 strong and strong-cyclic policies as pure data, and "the validator is pure —
 it does not call Reactor, Ash actions, external APIs, jobs, queues, or
@@ -189,16 +182,13 @@ the code: the engine was re-implemented against Reactor 1.0.7 and Ash 3.33.
 What is *not* depended on is magma itself, Oban or Postgres. Keeping the
 ledger free of an Oban/Postgres dependency is what lets it sit behind the
 Store behaviour as a neutral run ledger, orthogonal to the delivery layer
-that AshOban already owns.
+that the application's job runner already owns.
 
 ## Public compile-time contracts over reflection
 
 First-class dependencies are integrated through their public compile-time
 contracts (`AGENTS.md`, public-contract law). `AshPPlan.StateMachine` calls
-`AshStateMachine.Info`, `possible_next_states/1,2` and `Charts` directly;
-`AshPPlan.Oban` reads the combined introspection boundary
-`AshOban.Info.oban_triggers_and_scheduled_actions/1` (`docs/architecture.md`,
-adapter sections). The alternative — hiding API access behind
+`AshStateMachine.Info`, `possible_next_states/1,2` and `Charts` directly. The alternative — hiding API access behind
 `Module.concat/1` and `apply/3` — converts contract drift from a compile error
 into a runtime failure on whatever path the tests happen not to reach. With
 public modules, `mix compile --warnings-as-errors` is the falsifier: if

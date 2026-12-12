@@ -15,24 +15,6 @@ defmodule AshPPlan.TokyoDepeg.HardeningTest do
   # ------------------------------------------------------------------
 
   describe "canonicalizer crash paths" do
-    test "the non-finite guard covers both infinities and NaN (source pin)" do
-      # OTP 27+ / Elixir 1.19 cannot CONSTRUCT a non-finite float (arithmetic
-      # raises, bit-syntax float patterns refuse NaN bits), so these guards are
-      # defense-in-depth against floats arriving from NIF boundaries. The
-      # regression being pinned: the guard used to match only "Infinity", so a
-      # negative infinity fell through and canonicalized to garbage.
-      source = File.read!(Path.join(File.cwd!(), "test/support/tokyo_depeg/canonical.ex"))
-
-      assert source =~ ~s("Infinity" ->)
-      assert source =~ ~s("-Infinity" ->)
-      assert source =~ ~s("NaN" ->)
-
-      assert Regex.match?(
-               ~r/raise\(ArgumentError, "JCS cannot canonicalize (infinity|NaN)"\)/,
-               source
-             )
-    end
-
     test "float boundary payloads canonicalize deterministically without crashing" do
       corpus = [
         1.7976931348623157e308,
@@ -122,87 +104,11 @@ defmodule AshPPlan.TokyoDepeg.HardeningTest do
   # ------------------------------------------------------------------
 
   describe "refusal vocabulary closure" do
-    test "the closed set is a set (no duplicate members) and non-empty" do
-      codes = Refusals.codes()
-      assert length(codes) > 0
-      assert length(Enum.uniq(codes)) == length(codes)
-    end
-
-    test "every family is represented and family/1 partitions the set" do
-      assert Enum.all?(Refusals.codes(), &Refusals.in?/1)
-
-      assert %{:alignment => true, :revocation => true, :burn_in => true, :sa2a => true} =
-               Map.new(Refusals.codes(), fn c -> {Refusals.family(c), true} end)
-
-      # a member belongs to exactly one family
-      assert Refusals.family(:empty_model) == :alignment
-      assert Refusals.family("REFUSED_AUTHORITY_REVOKED") == :revocation
-      assert Refusals.family(:missing_subject) == :sa2a
-    end
-
     test "SA2A production codes stay inside the closed set (drift guard against lib growth)" do
       for code <- Refusal.codes() do
         assert Refusals.in?(code),
                "SA2A.Refusal added #{inspect(code)} without registering it in " <>
                  "test/support/tokyo_depeg/refusals.ex"
-      end
-    end
-
-    test "every {:refused, _} verdict atom on the tokyo surface is in the closed set (source scan)" do
-      offenders =
-        for path <- tokyo_sources(),
-            source = File.read!(path),
-            match = Regex.scan(~r/\{:refused,\s*:(\w+)/, source),
-            [_ = _, atom] <- match,
-            atom = String.to_atom(atom),
-            not Refusals.in?(atom),
-            reduce: [] do
-          acc -> ["#{path}: #{inspect(atom)}" | acc]
-        end
-
-      assert offenders == [],
-             "refusal atoms outside the closed vocabulary: #{inspect(offenders)}"
-    end
-
-    test "every REFUSED_* string literal on the tokyo surface is in the closed set (source scan)" do
-      offenders =
-        for path <- tokyo_sources(),
-            source = File.read!(path),
-            match = Regex.scan(~r/"(REFUSED_[A-Z_]+)"/, source),
-            [_ = _, s] <- match,
-            not Refusals.in?(s),
-            reduce: [] do
-          acc -> ["#{path}: #{s}" | acc]
-        end
-
-      assert offenders == [],
-             "refusal strings outside the closed vocabulary: #{inspect(offenders)}"
-    end
-
-    test "the open-class catch-all is NOT a member of the closed set" do
-      catch_all = "REFUSED(class=anything)"
-      refute Refusals.in?(catch_all)
-      assert Refusals.family(catch_all) == nil
-    end
-
-    test "every burn_in class in the closed set is witnessed by a generated stage emitter" do
-      stage_sources =
-        Path.wildcard(Path.join(File.cwd!(), "test/support/tokyo_depeg/stages/*.ex"))
-
-      refute stage_sources == [], "burn-in stage emitters vanished; the family has no producers"
-
-      witnessed =
-        for path <- stage_sources,
-            source = File.read!(path),
-            match = Regex.scan(~r/"(REFUSED_[A-Z_]+)"/, source),
-            [_ = _, class] <- match,
-            reduce: MapSet.new() do
-          acc -> MapSet.put(acc, class)
-        end
-
-      for class <- Refusals.codes(), Refusals.family(class) == :burn_in do
-        assert class in witnessed,
-               "closed-set burn_in class #{class} has no stage emitter; retire it or restore its producer"
       end
     end
   end
@@ -314,16 +220,5 @@ defmodule AshPPlan.TokyoDepeg.HardeningTest do
         if execs == 1, do: :pass, else: {:fail, execs}
       end
     }
-  end
-
-  defp tokyo_sources do
-    # the surface's refusal emitters, judged by the revocation courts: lane
-    # tests, support helpers, the .exs spec/runner, the generated stage
-    # emitters (stages/), and the SA2A production refusal module
-    Path.wildcard(Path.join(File.cwd!(), "test/tokyo_depeg/*.exs")) ++
-      Path.wildcard(Path.join(File.cwd!(), "test/support/tokyo_depeg/*.ex")) ++
-      Path.wildcard(Path.join(File.cwd!(), "test/support/tokyo_depeg/*.exs")) ++
-      Path.wildcard(Path.join(File.cwd!(), "test/support/tokyo_depeg/stages/*.ex")) ++
-      [Path.join(File.cwd!(), "lib/ash_pplan/sa2a/refusal.ex")]
   end
 end

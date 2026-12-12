@@ -14,6 +14,7 @@ defmodule AshPPlan.Reactor.Durable.ExtraCompositeTest do
   the group refusal test fails.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.{Clock, Key, Run, Verifier}
   alias AshPPlan.Reactor.Durable.Steps.Await

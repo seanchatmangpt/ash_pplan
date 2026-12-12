@@ -1,13 +1,14 @@
 # ash_pplan
 
-**P-PLAN/PROV-O control plane over Ash, AshStateMachine, Reactor and AshOban** (the `description` in
+**P-PLAN/PROV-O control plane over Ash, AshStateMachine and Reactor** (see the `description` in
 `mix.exs`, package `:ash_pplan` v26.12.1, MIT). `ash_pplan` is an Elixir library that owns the
 semantic/control-plane layer between the Ash-process runtimes: hierarchical process representation,
 FOND policy validation, compile-checked extension introspection, capability composition, Reactor
 outcome observations, content-addressed execution evidence, and a native durable run ledger
-(`AshPPlan.Reactor.Durable.*`). As `lib/ash_pplan.ex` states in its moduledoc, it owns no scheduler,
-queue, retry engine, transaction engine, state-machine executor or workflow executor; those stay with
-Reactor, Ash.Reactor, AshStateMachine, AshOban/Oban and Ash itself. `ontology.ttl` is canonical
+(`AshPPlan.Reactor.Durable.*`). As `lib/ash_pplan.ex` states in its moduledoc, it owns no queue,
+retry engine, transaction engine, state-machine executor or workflow executor (those stay with
+Reactor, Ash.Reactor, AshStateMachine and Ash); its only timer is `AshPPlan.Scheduler`, plain OTP
+delayed dispatch. `ontology.ttl` is canonical
 (`AGENTS.md`): P-PLAN and PROV-O terms outrank Elixir names, generated files and documentation prose.
 The repository README's own tagline ("P-PLAN/PROV-O semantics projected into an Ash-native process
 control plane", `README.md`) is prose, not the `mix.exs` description.
@@ -23,7 +24,7 @@ control plane", `README.md`) is prose, not the `mix.exs` description.
 | application DO boundary | authorized Ash generic action |
 | dynamic P-PLAN DO adapter | `AshPPlan.Action.Run` |
 | Reactor outcome | `AshPPlan.ReactorOutcome` planner observation |
-| background/temporal activation | AshOban/Oban + `AshPPlan.Oban` descriptor |
+| background/temporal activation | `AshPPlan.Scheduler` (in-memory, `Process.send_after`) |
 | semantic execution | `AshPPlan.Compiler` -> Reactor.Builder |
 | durable run ledger (checkpoints, signals, waiters) | `AshPPlan.Reactor.Durable.Engine` over a `Store` |
 | durable stores (shipped) | `Store.Ets` (single node, non-persistent), `Store.Dets` (one local file), `Store.Wal` |
@@ -141,8 +142,7 @@ AshPPlan.Reactor.Durable.Store.Dets.get_run(restarted, "rel-1")  #=> the run is 
    actuating them.
 8. `AshPPlan.StateMachine` calls the public AshStateMachine contract and projects its resolved
    lifecycle without reproducing lifecycle validation.
-9. `AshPPlan.Oban` calls the public AshOban introspection contract and derives capability facts from
-   resolved resource configuration rather than extension presence.
+9. `AshPPlan.Scheduler` is pure OTP delayed dispatch (`Process.send_after/3`); no Oban or Postgres.
 10. `AshPPlan.ControlPlane` joins already-resolved descriptors; it does not rediscover or execute
     extension behavior.
 11. Dynamic process execution should normally enter through an authorized Ash generic action using
@@ -278,30 +278,22 @@ is invented. `ash_pplan` never mutates the resource: applications still transiti
 authorized Ash actions, and AshStateMachine remains authoritative for transition legality, atomic
 transition behavior, preflight checks, initial-state rules, and diagrams.
 
-## AshOban descriptor
+## Scheduler
 
-AshOban/Oban remain authoritative for workers, schedulers, queues, insertion, retries, uniqueness
-and durable delivery. `ash_pplan` observes the resolved DSL through `AshOban.Info`:
-
-```elixir
-{:ok, oban} = AshPPlan.oban(MyApp.Subscription)
-{:ok, capabilities} = AshPPlan.oban_capabilities(MyApp.Subscription)
-{:ok, trigger} = AshPPlan.oban_activation(MyApp.Subscription, :renew)
-```
-
-The capability map is configuration-derived. Installing AshOban does not imply that a resource has
-actor propagation, tenant fan-out, retry delivery, chunking, shared context, or an enabled cron
-scheduler; those flags become true only when the resolved resource configuration supplies the
-corresponding evidence.
-
-`AshPPlan.construct_oban_trigger/3` is deliberately a CONSTRUCT boundary:
+`AshPPlan.Scheduler` is a supervised `GenServer` over `Process.send_after/3`. There is no Oban,
+Postgres, queue or retry engine; supervision owns restarts. A job is `{:send, pid_or_name, msg}`,
+`{module, function, args}` or a zero-arity function (the last two run in a fresh unlinked task):
 
 ```elixir
-{:ok, changeset} = AshPPlan.construct_oban_trigger(subscription, :renew)
+{:ok, id} = AshPPlan.Scheduler.schedule({:send, self(), :tick}, 500)
+[^id] = AshPPlan.Scheduler.pending()
+:ok = AshPPlan.Scheduler.cancel(id)
 ```
 
-It delegates to `AshOban.build_trigger/3` and does not insert the job. Scheduling and execution stay
-behind the application's authorized Ash/AshOban DO path.
+Jobs live in memory and do not survive a scheduler restart. Callers needing restart-survival record
+the continuation in `AshPPlan.Reactor.Durable` and re-`schedule/3` from their own recovery path.
+Invalid jobs or delays return a typed `{:error, %{reason: ...}}` refusal. Add it to a supervision
+tree with `{AshPPlan.Scheduler, name: AshPPlan.Scheduler}`.
 
 ## Composed control plane
 
@@ -314,7 +306,7 @@ behind the application's authorized Ash/AshOban DO path.
 ```text
 Ash action
   x AshStateMachine lifecycle membership
-  x AshOban trigger/schedule membership
+  x in-memory delayed dispatch (AshPPlan.Scheduler)
   x FOND policy surface
   x Reactor observation surface
   x durable run ledger
@@ -485,7 +477,7 @@ of control-plane data: it takes already-resolved control-plane descriptors and F
 results and emits a schema-`frontier-evidence/v1`, content-addressed (`sha256:` `artifact_hash`)
 evidence envelope carrying a `CONSTRUCT` authority ceiling, for a downstream admission court. The
 adapter refuses nothing and actuates nothing: no Ash action, lifecycle transition, Oban
-insertion/schedule, Reactor execution, or durable run attempt.
+job scheduling, Reactor execution, or durable run attempt.
 
 Execution-side evidence rides the same boundary: `AshPPlan.ProcessEvidence` converts an
 `AshPPlan.ExecutionReceipt` and its subject into task-level events (`task_attempted`,

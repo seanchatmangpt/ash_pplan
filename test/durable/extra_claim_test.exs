@@ -12,6 +12,7 @@ defmodule AshPPlan.Reactor.Durable.ExtraClaimTest do
   in `Engine.claim_and_run/4` -> the concurrent test counts > 1 per step.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.{Clock, Engine, Run}
   alias AshPPlan.Reactor.Durable.Store.Ets

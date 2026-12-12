@@ -216,31 +216,10 @@ defmodule AshPPlan.MirrorSim.MutantsWorkflow do
         @cp_court
       ),
       m(
-        "CP-06",
-        @cp,
-        "&(&1.active? and &1.kind == :trigger)",
-        "&(&1.kind == :trigger)",
-        @cp_court
-      ),
-      m(
         "CP-07",
         @cp,
         "persistent_resource_lifecycle?: state_machine.available?,",
         "persistent_resource_lifecycle?: true,",
-        @cp_court
-      ),
-      m(
-        "CP-08",
-        @cp,
-        "defp temporal_activation?(%{kind: :scheduled_action}), do: true",
-        "defp temporal_activation?(%{kind: :scheduled_action}), do: false",
-        @cp_court
-      ),
-      m(
-        "CP-09",
-        @cp,
-        "Map.get(activation, :scheduler_cron) not in [nil, false]",
-        "Map.get(activation, :scheduler_cron) in [nil, false]",
         @cp_court
       ),
       m(
@@ -262,13 +241,6 @@ defmodule AshPPlan.MirrorSim.MutantsWorkflow do
         @cp,
         "universal_continuation_store?: false,",
         "universal_continuation_store?: true,",
-        @cp_court
-      ),
-      m(
-        "CP-13",
-        @cp,
-        "Map.get(delivery, :stable_worker_identity?, false) &&",
-        "Map.get(delivery, :stable_worker_identity?, false) ||",
         @cp_court
       ),
       m(

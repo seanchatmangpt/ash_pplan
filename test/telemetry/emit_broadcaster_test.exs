@@ -1,5 +1,6 @@
 defmodule AshPPlan.Telemetry.EmitBroadcasterTest do
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Store.Wal
   alias AshPPlan.Telemetry.Broadcaster
@@ -85,6 +86,7 @@ defmodule AshPPlan.Telemetry.EmitBroadcasterTest do
       assert Enum.map(received_mirror, & &1.seq) == Enum.to_list(1..length(events))
     end
 
+    @tag :slow
     test "does not duplicate when topic is already wal:telemetry" do
       server = start_supervised!({Broadcaster, name: nil})
       Broadcaster.subscribe(server, "wal:telemetry")
@@ -123,6 +125,7 @@ defmodule AshPPlan.Telemetry.EmitBroadcasterTest do
   end
 
   describe "Store.Wal live telemetry emissions" do
+    @tag :slow
     test "emits wal_frame_committed on WAL writes and wal_integrity on CRC mismatch" do
       start_supervised!(Broadcaster)
       Application.put_env(:ash_pplan, :emit_impl, EmitBroadcaster)

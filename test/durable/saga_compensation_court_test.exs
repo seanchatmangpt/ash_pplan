@@ -6,6 +6,7 @@ defmodule AshPPlan.Reactor.Durable.SagaCompensationCourtTest do
   generated compensate/4 callbacks, no mocks.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.{Engine, Store.Ets}
   alias AshPPlan.Reactor.Durable.Compensations.{Dispatch, Poll}

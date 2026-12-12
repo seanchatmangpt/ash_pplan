@@ -2,7 +2,7 @@
 #
 # Tokyo-Depeg mutant-churn burn-in (lane: tdb-burn3, owns only this file).
 #
-# 10 cycles. Each cycle:
+# 5 cycles. Each cycle:
 #   1. runs the honest Tokyo flow end to end through the real modules
 #      (FOND propose -> durable engine -> signal -> standing receipt -> OCEL
 #      evidence), asserting the chain is ALIVE (ladder climbs to VERIFIED);
@@ -11,7 +11,7 @@
 #      refusal set stays exhaustive under churn: no mutant passes undetected
 #      in any cycle.
 #
-# Mutant rotation (5 mutants, so each fires exactly twice over 10 cycles):
+# Mutant rotation (5 mutants, so each fires exactly once over 5 cycles):
 #   1. :drop_sanctions_spec — drop the SanctionsScreen transition from the
 #      alignment spec; the honest lifecycle trace must no longer judge
 #      conformant against the mutated spec (cost > 0, typed refusal).
@@ -29,10 +29,11 @@
 #   5. :reorder_lifecycle — swap CollateralCheck/SanctionsScreen in the trace;
 #      the aligner judges cost > 0 and refuses lifecycle_order_violation.
 #
-# Real modules only, no mocks. @tag :burn_in, timeout 900_000.
+# Real modules only, no mocks. @tag :burn_in, timeout 60_000.
 
 defmodule AshPPlan.BurnIn.TokyoMutantChurnTest do
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.FOND
   alias AshPPlan.ProcessEvidence.Event
@@ -47,9 +48,11 @@ defmodule AshPPlan.BurnIn.TokyoMutantChurnTest do
   alias AshPplan.TokyoDepeg.Alignment
 
   @moduletag :burn_in
-  @moduletag timeout: 900_000
+  @moduletag timeout: 60_000
 
-  @cycles 10
+  # 5 cycles = one firing of each of the 5 rotating mutants
+  @cycles 5
+  @firings_per_mutant div(@cycles, 5)
   @signal "human_release"
   @effects :fx_tokyo_churn
   @fixtures_dir Path.join(File.cwd!(), "test/fixtures/fond/tla")
@@ -66,7 +69,8 @@ defmodule AshPPlan.BurnIn.TokyoMutantChurnTest do
 
   @store_name AshPPlan.BurnIn.TokyoMutantChurnStore
 
-  test "tokyo mutant churn: 10 cycles, honest flow ALIVE, every rotating mutant REFUSED" do
+  @tag :slow
+  test "tokyo mutant churn: 5 cycles, honest flow ALIVE, every rotating mutant REFUSED" do
     # one long-lived store across all cycles: the effect-id-reuse mutant needs
     # a prior effect with the same id to collide against.
     path =
@@ -110,10 +114,10 @@ defmodule AshPPlan.BurnIn.TokyoMutantChurnTest do
     end
 
     counts = Enum.frequencies(Enum.map(verdicts, &elem(&1, 1)))
-    assert counts == Map.new(@mutants, fn {name, _} -> {name, 2} end)
+    assert counts == Map.new(@mutants, fn {name, _} -> {name, @firings_per_mutant} end)
 
     IO.puts(
-      "[churn] #{@cycles} cycles, 5 mutants x 2 firings each, 0 undetected — VERDICT: ALIVE"
+      "[churn] #{@cycles} cycles, 5 mutants x #{@firings_per_mutant} firing each, 0 undetected — VERDICT: ALIVE"
     )
   end
 

@@ -11,6 +11,8 @@ defmodule AshPPlan.Hardening.ReceiptsFuzzTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.ExecutionReceipt
   alias AshPPlan.ReleaseReceipt
 

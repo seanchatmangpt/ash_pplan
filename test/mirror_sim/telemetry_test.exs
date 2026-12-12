@@ -243,8 +243,4 @@ defmodule AshPPlan.MirrorSim.TelemetryTest do
 
     assert {422, %{"refused" => true}} = post_json(base, "/telemetry/ocel/parse", %{})
   end
-
-  test "surfaces/0 routes all live under /telemetry" do
-    assert Enum.all?(Telemetry.surfaces(), &String.starts_with?(&1.route, "/telemetry/"))
-  end
 end

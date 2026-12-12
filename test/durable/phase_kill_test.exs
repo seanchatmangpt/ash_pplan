@@ -134,6 +134,7 @@ defmodule AshPPlan.Reactor.Durable.PhaseKillTest do
   2), proving the exactly-once assertion can fail.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.{Clock, CrashStore, Engine, Testing}
   alias AshPPlan.Reactor.Durable.Store.Ets

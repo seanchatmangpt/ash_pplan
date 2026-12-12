@@ -12,6 +12,7 @@ defmodule AshPPlan.Chaos.KillAfterParkTest do
   never killed fires zero kills.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
   use ExUnitProperties
 
   alias AshPPlan.Test.Chaos.{Generators, Harness, Invariants}

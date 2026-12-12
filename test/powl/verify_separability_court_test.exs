@@ -43,6 +43,11 @@ defmodule AshPPlan.POWL.VerifySeparabilityCourtTest do
 
   use ExUnit.Case, async: true
 
+  # Every case compiles a real Spark/Reactor module (0.2-0.6s each); module names
+  # are unique per call so the file is async-safe, but the cost belongs to the
+  # slow tier.
+  @moduletag :slow
+
   alias AshPPlan.POWL.VerifySeparabilityCourtSteps, as: S
 
   defp compile_reactor(body) do

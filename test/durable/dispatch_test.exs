@@ -109,6 +109,7 @@ defmodule AshPPlan.Reactor.Durable.DispatchTest do
   deleting the `Status.terminal?` check in `outcome` selection makes the recovery court fail.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.{ChildError, Clock, Engine, Key, Testing}
   alias AshPPlan.Reactor.Durable.Steps.Dispatch

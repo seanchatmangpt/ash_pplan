@@ -312,6 +312,7 @@ defmodule AshPPlan.Reactor.Durable.RingBufferTest do
     assert RingBuffer.prune(1) == :ok
   end
 
+  @tag :slow
   test "resilience: concurrent cold-start pushes and concurrent prune never clobber sequence head" do
     if :ets.whereis(:ash_pplan_ring_buffer) != :undefined do
       :ets.delete(:ash_pplan_ring_buffer)

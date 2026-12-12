@@ -10,6 +10,8 @@ defmodule AshPPlan.Reactor.Steps.DomainActionAuthorizeCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Reactor.Steps.DomainAction
   alias AshPPlan.Test.DomainActionTenantFixtures.TenantNote
 

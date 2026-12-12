@@ -15,6 +15,7 @@ defmodule AshPPlan.Workflow.SemanticRealityAuthorityCourtTest do
   STILL does not execute.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Providers.EventState
   alias AshPPlan.Reactor.Adapters.Local

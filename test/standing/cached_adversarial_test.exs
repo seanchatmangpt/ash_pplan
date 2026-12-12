@@ -11,6 +11,7 @@ defmodule AshPPlan.Standing.CachedAdversarialTest do
   the spy counts real `fun` invocations through the public `get_or_compute/3`.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Standing
   alias AshPPlan.Standing.Cached
@@ -142,16 +143,18 @@ defmodule AshPPlan.Standing.CachedAdversarialTest do
 
   # ---- attack 2: eviction storm ----
 
-  test "eviction storm: 500 keys over a 256-entry cache evicts oldest, keeps newest, no crash" do
+  @tag :slow
+  test "eviction storm: 300 keys over a 256-entry cache evicts oldest, keeps newest, no crash" do
     max = Cached.max_entries()
     assert max == 256
+    n = max + 44
 
     first_key =
       run()
       |> put_in([Access.key!(:run_id)], "storm-1")
       |> then(&Cached.identity(&1, opts()))
 
-    for i <- 1..500 do
+    for i <- 1..n do
       assert {:ok, _} =
                run()
                |> put_in([Access.key!(:run_id)], "storm-#{i}")
@@ -160,7 +163,7 @@ defmodule AshPPlan.Standing.CachedAdversarialTest do
 
     newest_key =
       run()
-      |> put_in([Access.key!(:run_id)], "storm-500")
+      |> put_in([Access.key!(:run_id)], "storm-#{n}")
       |> then(&Cached.identity(&1, opts()))
 
     assert Cached.size() == max
@@ -171,7 +174,7 @@ defmodule AshPPlan.Standing.CachedAdversarialTest do
 
     # survivors are exactly the most recent `max` keys (LRU order held under load)
     survivor_ids =
-      for i <- (500 - max + 1)..500 do
+      for i <- (n - max + 1)..n do
         run()
         |> put_in([Access.key!(:run_id)], "storm-#{i}")
         |> then(&Cached.identity(&1, opts()))

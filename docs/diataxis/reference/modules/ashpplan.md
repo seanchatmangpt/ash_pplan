@@ -34,12 +34,6 @@ P-PLAN/PROV-O semantic projection into the existing Ash process stack.
 | `state_machine_next_states(record), do: StateMachine.possible_next_states(record)` | True |
 | `state_machine_next_states(record, action),` | True |
 | `state_machine_diagram(resource, type \\ :state),` | True |
-| `oban(resource), do: ObanProjection.describe_resource(resource)` | True |
-| `oban_capabilities(resource), do: ObanProjection.capabilities(resource)` | True |
-| `oban_activations(resource), do: ObanProjection.activations(resource)` | True |
-| `oban_activation(resource, name), do: ObanProjection.fetch_activation(resource, name)` | True |
-| `construct_oban_trigger(record, trigger, opts \\ []),` | True |
-| `oban_observation(result), do: ObanProjection.observation(result)` | True |
 | `control_plane(resource), do: ControlPlane.describe(resource)` | True |
 | `reactor_outcome_state(outcome), do: ReactorOutcome.state(outcome)` | True |
 | `compile_plan(plan_iri, handlers), do: Compiler.compile(plan_iri, handlers)` | True |

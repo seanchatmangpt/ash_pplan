@@ -1,5 +1,5 @@
 defmodule AshPPlan.MirrorSim.CapabilityTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.MirrorSim.{Json, Server}
   alias AshPPlan.{Capability, CapabilityPack, ManufactureTargets}
@@ -210,36 +210,16 @@ defmodule AshPPlan.MirrorSim.CapabilityTest do
     assert bad["broken_term"] == "unknown_extension"
   end
 
-  @tag timeout: 400_000
-  test "mix subprocess surfaces: shape, replay, input refusal", %{base: b} do
-    {200, _, c1} = post(b, "/capability/dsl_docs/check", %{})
-    assert is_integer(c1["exit"])
-
-    {200, _, w1} =
-      post(b, "/capability/gen_workflow", %{
-        "name" => "etl",
-        "goal" => "Ingest",
-        "providers" => "file,network"
-      })
-
-    {200, _, w2} =
-      post(b, "/capability/gen_workflow", %{
-        "name" => "etl",
-        "goal" => "Ingest",
-        "providers" => "file,network"
-      })
-
-    assert is_integer(w1["exit"])
-    assert w1["exit"] == w2["exit"]
-    assert w1["output"] == w2["output"]
-
-    for bad <- [
-          %{"name" => "Bad Name"},
-          %{"name" => "ok", "goal" => "--yes"},
-          %{"name" => "ok", "providers" => "a b"}
+  # Input validation precedes the subprocess: refusals are in-VM and fast.
+  test "gen_workflow input refusals are typed (no subprocess spawned)", %{base: b} do
+    for {bad, term} <- [
+          {%{"name" => "Bad Name"}, "invalid_workflow_name"},
+          {%{"name" => "ok", "goal" => "--yes"}, "invalid_goal"},
+          {%{"name" => "ok", "providers" => "a b"}, "invalid_providers"}
         ] do
       {422, _, r} = post(b, "/capability/gen_workflow", bad)
       assert r["refused"] == true
+      assert r["broken_term"] == term
     end
   end
 

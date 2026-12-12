@@ -12,6 +12,7 @@ defmodule AshPPlan.Reactor.Durable.AdversarialRaceTest do
   `release_claim` ignore `claimed_by` fails the claim-lapse test.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   Code.require_file("lane_b_fixture.exs", __DIR__)
 

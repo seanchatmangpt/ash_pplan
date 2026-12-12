@@ -10,6 +10,8 @@ defmodule AshPPlan.Test.Hardening.SA2ARefusalFuzzTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.SA2A.{Capability, Provider, Refusal, Replay, SubjectGuard}
 
   @codes MapSet.new(Refusal.codes())

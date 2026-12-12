@@ -6,6 +6,8 @@ defmodule Support.MarketplaceSim.MeteringBillingCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias Vendor.Billing
   alias Vendor.MeteringServer
 

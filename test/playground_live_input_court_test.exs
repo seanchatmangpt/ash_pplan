@@ -9,6 +9,8 @@ defmodule AshPPlan.PlaygroundLiveInputCourtTest do
   """
 
   use ExUnit.Case, async: false
+
+  @moduletag :slow
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
 

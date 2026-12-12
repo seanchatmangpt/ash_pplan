@@ -7,6 +7,8 @@ defmodule AshPPlan.Reactor.GenericActionBridgeCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Reactor.GenericActionBridge
 
   test "runs the bound Reactor through the real Ash generic action" do

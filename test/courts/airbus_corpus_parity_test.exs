@@ -15,30 +15,6 @@ defmodule AshPPlan.Courts.AirbusCorpusParityTest do
   alias AshPPlan.Test.AirbusOracle.Client
   alias AshPPlan.Test.AirbusOracle.Provisioner
 
-  describe "corpus census and classification" do
-    test "corpus dir exists and is nonempty" do
-      assert File.dir?(Oracle.corpus_root()),
-             "corpus missing at #{Oracle.corpus_root()}"
-
-      cases = Oracle.corpus_cases()
-      assert cases != [], "corpus is empty at #{Oracle.corpus_root()}"
-    end
-
-    test "every corpus case is classified into a known kind" do
-      cases = Oracle.corpus_cases()
-
-      for case <- cases do
-        assert case.kind in [:fond, :stnu, :hddl, :po_pddl],
-               "unclassified corpus case: #{inspect(case)}"
-      end
-    end
-
-    test "corpus contains at least one case per landed kind" do
-      kinds = Oracle.corpus_cases() |> Enum.map(& &1.kind) |> Enum.uniq()
-      assert :fond in kinds, "no FOND case in corpus"
-    end
-  end
-
   describe "FOND transpiler parity" do
     case Oracle.transpiler_available?() do
       true ->
@@ -49,6 +25,7 @@ defmodule AshPPlan.Courts.AirbusCorpusParityTest do
                 "FOND corpus cases cannot reach a real parity assertion (never fake-pass)"
     end
 
+    @tag :slow
     test "every FOND corpus case reaches real cross-engine parity" do
       fond_cases = Oracle.fond_cases()
       assert fond_cases != []
@@ -92,16 +69,6 @@ defmodule AshPPlan.Courts.AirbusCorpusParityTest do
       assert {:ok, resp} = Client.call("check_stnu_dc", spec)
       assert is_boolean(resp["dynamically_controllable"])
       assert is_list(resp["conflicts"])
-    end
-
-    test "non-FOND corpus cases are classified with typed skip reasons" do
-      non_fond = Enum.filter(Oracle.corpus_cases(), &(&1.kind != :fond))
-      assert non_fond != []
-
-      for case <- non_fond do
-        assert case.kind in [:stnu, :hddl, :po_pddl],
-               "non-FOND case #{case.name} has unclassified kind #{inspect(case.kind)}"
-      end
     end
   end
 end

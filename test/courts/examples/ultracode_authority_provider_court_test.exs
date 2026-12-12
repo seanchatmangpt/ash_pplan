@@ -16,6 +16,7 @@ defmodule AshPPlan.Examples.ProviderCourt.UltracodeAuthorityTest do
   capability has a different Subject.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Providers.Registry
   alias AshPPlan.Realization
@@ -30,7 +31,13 @@ defmodule AshPPlan.Examples.ProviderCourt.UltracodeAuthorityTest do
     m
   end
 
-  defp op_of(cap), do: cap |> String.downcase() |> String.replace(".", "_") |> String.to_atom()
+  defp op_of(cap) when is_binary(cap) do
+    if cap in @provider.capabilities() do
+      cap |> String.downcase() |> String.replace(".", "_") |> String.to_existing_atom()
+    else
+      raise ArgumentError, "undeclared capability: #{inspect(cap)}"
+    end
+  end
 
   defp step_for_loaded? do
     Code.ensure_loaded?(AshPPlan.Reactor) and function_exported?(AshPPlan.Reactor, :step_for, 1)
@@ -124,6 +131,21 @@ defmodule AshPPlan.Examples.ProviderCourt.UltracodeAuthorityTest do
 
     assert {:error, %{reason: _}} =
              Registry.resolve(Registry.new([@provider]), %{capability: undeclared})
+  end
+
+  test "op_of maps a declared capability to an existing atom" do
+    cap = hd(@provider.capabilities())
+    assert is_atom(op_of(cap))
+  end
+
+  test "anti-vacuity: op_of refuses an undeclared capability without minting an atom" do
+    undeclared = "Court.Undeclared.Op"
+    refute undeclared in @provider.capabilities()
+    assert_raise ArgumentError, ~r/undeclared capability/, fn -> op_of(undeclared) end
+
+    assert_raise ArgumentError, fn ->
+      String.to_existing_atom("court_undeclared_op_never_minted")
+    end
   end
 
   test "anti-vacuity: a different capability yields a different subject" do

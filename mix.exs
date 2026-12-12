@@ -20,7 +20,7 @@ defmodule AshPPlan.MixProject do
       docs: docs(),
       aliases: aliases(),
       package: package(),
-      description: "P-PLAN/PROV-O control plane over Ash, AshStateMachine, Reactor and AshOban",
+      description: "P-PLAN/PROV-O control plane over Ash, AshStateMachine, and Reactor",
       source_url: @source_url,
       homepage_url: @source_url
     ]
@@ -34,7 +34,7 @@ defmodule AshPPlan.MixProject do
   # Without this the alias refuses in :dev and the release gate's central step
   # exits without running a single test.
   def cli do
-    [preferred_envs: [check: :test]]
+    [preferred_envs: [check: :test, "test.full": :test]]
   end
 
   defp fmam_popcorn?, do: System.get_env("FMAM_POPCORN") == "1"
@@ -59,7 +59,6 @@ defmodule AshPPlan.MixProject do
   defp popcorn_excluded?(path) do
     String.starts_with?(path, "lib/ash_pplan/chicago/") or
       path in [
-        "lib/ash_pplan/oban.ex",
         "lib/ash_pplan/reactor/adapters/reactor_req.ex",
         "lib/ash_pplan/reactor/adapters/reactor_file.ex",
         "lib/ash_pplan/reactor/durable/store/wal.ex",
@@ -149,7 +148,6 @@ defmodule AshPPlan.MixProject do
       # vendored: upstream 0.5.0 pins `reactor == 1.0.6`; relaxed to `~> 1.0` (see vendor/README.md)
       {:reactor_process, path: "vendor/reactor_process", only: [:dev, :test]},
       {:ash_state_machine, "~> 0.2.13"},
-      {:ash_oban, "~> 0.9"},
       # AshPPlan.Compiler applies Reactor's own behaviour check when admitting a
       # step implementation, so spark is a direct call, not a transitive.
       {:spark, "~> 2.7"},
@@ -179,21 +177,11 @@ defmodule AshPPlan.MixProject do
       # the constraints are declared test-only and lock-stable. bandit (above)
       # serves the test endpoint's adapter.
       {:phoenix, "~> 1.7", only: [:dev, :test]},
-      # Petal UI kit: ash_pplan imports only PetalComponents.* (badges/cards/
-      # tables) — published on Hex; badges/cards render the marketplace-sim
-      # explorer and the fleet dashboard. The former test/petal_framework clone
-      # was deleted (commit 9de1277, 2026-11-07 session); Petal is Hex-only.
-      {:petal_components, "~> 2.8", only: [:dev, :test]},
       # Phoenix.LiveViewTest element/DOM helpers need an HTML parser.
+      # (Card/badge are plain Phoenix.Component functions in the marketplace-sim
+      # LiveViews; the third-party UI kit and its dependency overrides were
+      # removed so no database-adapter package is locked transitively.)
       {:lazy_html, "~> 0.1", only: [:dev, :test]},
-      # petal_components pins gettext ~> 0.26 while cinder (via ash_admin) pins
-      # ~> 1.0 — override to the lock's 1.x (transitive requirer: petal_components ~> 2.8); petal_components uses the stable
-      # dgettext surface, which 1.x keeps.
-      {:gettext, "~> 1.0", override: true, only: [:dev, :test]},
-      # petal_components pins websock_adapter ~> 0.5.7 while phoenix (via bandit)
-      # is on 0.6 (transitive requirer: petal_components ~> 2.8) — override to the lock's 0.6 line; the adapter API surface
-      # petal_components touches is stable across 0.5/0.6.
-      {:websock_adapter, "~> 0.6", override: true, only: [:dev, :test]},
       {:phoenix_live_view, "~> 1.0", only: [:dev, :test]},
       # jason is already a prod requirement of ash — a scoped entry is rejected
       # by the resolver, so it is declared unscoped to keep the court explicit.
@@ -202,9 +190,16 @@ defmodule AshPPlan.MixProject do
     ]
   end
 
+  defp test_full(args) do
+    System.put_env("ASH_PPLAN_TIER", "full")
+    Mix.Task.run("test", args)
+  end
+
   defp aliases do
     [
-      check: ["format --check-formatted", "test"],
+      check: ["format --check-formatted", "test.full"],
+      # fast tier = `mix test` (excludes :slow, <= 5s); full tier = every test (<= 30s)
+      "test.full": &test_full/1,
       # Spark extension toolchain (docs + formatter), matching ash_state_machine:
       # both first-party extensions register through the same spark.* tasks.
       "spark.formatter": "spark.formatter --extensions AshPPlan.Dsl.PPlan,AshPPlan.Workflow.Dsl",

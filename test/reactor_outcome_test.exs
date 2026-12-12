@@ -1,5 +1,6 @@
 defmodule AshPPlan.ReactorOutcomeTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.ReactorOutcome
   alias AshPPlan.ReactorOutcomeFixtures.{Fails, Halts, Succeeds}

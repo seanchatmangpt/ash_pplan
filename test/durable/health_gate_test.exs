@@ -1,5 +1,6 @@
 defmodule AshPPlan.Reactor.Durable.HealthGateTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.HealthGate
 

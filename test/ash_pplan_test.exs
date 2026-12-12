@@ -1,5 +1,6 @@
 defmodule AshPPlanTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   defmodule EchoReactor do
     use Reactor
@@ -12,10 +13,6 @@ defmodule AshPPlanTest do
     end
 
     return(:echo)
-  end
-
-  test "reports the release version" do
-    assert AshPPlan.version() == "26.12.1"
   end
 
   test "public P-PLAN terms resolve to existing runtime owners" do

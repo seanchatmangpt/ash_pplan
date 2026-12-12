@@ -3,12 +3,13 @@ defmodule AshPPlan.SubprojectAdaptersTest do
   Court for the subproject adapters after the durable engine replaced the third-party ones.
 
   bb_reactor still resolves every op to a loadable `Reactor.Step` or a typed unsupported error.
-  The retired `ash_durable_reactor` and `ash_oban` adapters are gone from the table, and the
+  The retired `ash_durable_reactor` adapter is gone from the table, and the
   capabilities they served (human approval, deferred scheduling) resolve through the native
   `durable` adapter. Mutations: an absent implementation and an unknown op are typed unsupported
   rather than crashing; a retired adapter id is refused rather than silently routed.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.{Realization, Reactor}
   alias AshPPlan.Reactor.Adapters.Durable
@@ -30,13 +31,12 @@ defmodule AshPPlan.SubprojectAdaptersTest do
   end
 
   test "retired adapters are gone from the table" do
-    for id <- ~w(ash_durable_reactor ash_oban)a do
+    for id <- ~w(ash_durable_reactor)a do
       refute Map.has_key?(Reactor.adapters(), id)
       refute id in Realization.adapters()
     end
 
     refute Code.ensure_loaded?(AshPPlan.Reactor.Adapters.AshDurableReactor)
-    refute Code.ensure_loaded?(AshPPlan.Reactor.Adapters.AshOban)
     refute Code.ensure_loaded?(AshPPlan.Continuation)
   end
 
@@ -73,7 +73,7 @@ defmodule AshPPlan.SubprojectAdaptersTest do
   end
 
   test "mutation: a retired adapter id is refused, not routed" do
-    for id <- ~w(ash_durable_reactor ash_oban)a do
+    for id <- ~w(ash_durable_reactor retired_queue_adapter)a do
       assert {:error, _} = Reactor.step_for(real(id, :human_approve))
     end
   end

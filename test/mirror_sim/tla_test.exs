@@ -9,7 +9,7 @@ defmodule AshPPlan.MirrorSim.TLATest do
   need a real checker are tagged with a loud `[SKIP]` reason (never a fake pass) and become
   mandatory under `ASH_PPLAN_REQUIRE_TLA=1` / `ASH_PPLAN_REQUIRE_TLC=1`.
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.FOND
   alias AshPPlan.FOND.TLA.{JSON, Manifest}

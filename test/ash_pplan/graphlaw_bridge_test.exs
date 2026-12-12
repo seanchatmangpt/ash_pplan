@@ -1,5 +1,6 @@
 defmodule AshPPlan.GraphLawBridgeTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.GraphLawBridge
   alias AshPPlan.Workflow.Model
@@ -25,6 +26,7 @@ defmodule AshPPlan.GraphLawBridgeTest do
       refute GraphLawBridge.available?(graphlaw_module: AshPPlan.NonExistentGraphLaw)
     end
 
+    @tag :slow
     test "capabilities/1 fails closed with {:error, {:unsupported, :ash_graphlaw}}" do
       assert {:error, {:unsupported, :ash_graphlaw}} = GraphLawBridge.capabilities()
 

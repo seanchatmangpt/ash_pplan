@@ -1,5 +1,5 @@
 defmodule AshPPlan.MirrorSim.DslTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.Catalog.Plan
   alias AshPPlan.Compiler

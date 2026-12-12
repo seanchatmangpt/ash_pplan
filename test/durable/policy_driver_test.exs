@@ -12,6 +12,7 @@ defmodule AshPPlan.Reactor.Durable.PolicyDriverTest do
   test fails; drop `ceiling`/`authority` defaults -> the no-authority test fails.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.FOND
   alias AshPPlan.Reactor.Durable.PolicyDriver

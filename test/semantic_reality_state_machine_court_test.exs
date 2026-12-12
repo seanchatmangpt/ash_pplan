@@ -18,6 +18,8 @@ defmodule AshPPlan.SemanticRealityStateMachineCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.StateMachine
 
   @moduletag :capture_log

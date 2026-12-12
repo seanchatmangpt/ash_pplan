@@ -9,6 +9,8 @@ defmodule AshPPlan.Hardening.AuthorityCeilingFuzzTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.PolicyClosure.AuthorityCeiling
 
   @members [:observe, :select, :construct]

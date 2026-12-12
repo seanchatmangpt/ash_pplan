@@ -23,6 +23,8 @@ defmodule AshPPlan.Reactor.Durable.StressTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   @moduletag :stress
 
   Code.require_file("lane_b_fixture.exs", Path.join(__DIR__, "../durable"))
@@ -327,6 +329,7 @@ defmodule AshPPlan.Reactor.Durable.StressTest do
 
   # -- 4. store GenServer contention ------------------------------------------------------------
 
+  @tag :slow
   test "store contention: 16 processes x 2000 mixed ops, no deadlock", %{store: store} do
     ids =
       for i <- 1..8 do

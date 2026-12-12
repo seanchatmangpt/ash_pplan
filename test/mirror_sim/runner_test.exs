@@ -1,5 +1,5 @@
 defmodule AshPPlan.MirrorSim.RunnerTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.MirrorSim.Runner
 

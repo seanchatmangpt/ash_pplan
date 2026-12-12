@@ -6,6 +6,8 @@ defmodule AshPPlan.Pm4ExUnit.HtnPowlControlPlaneTest do
   """
 
   use ExUnit.Case, async: true
+
+  @moduletag :slow
   use Pm4ExUnit
 
   @moduletag :pm4exunit

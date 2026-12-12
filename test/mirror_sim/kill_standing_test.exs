@@ -3,7 +3,8 @@ defmodule AshPPlan.MirrorSim.KillStandingTest do
   Kills the surviving mirror-sim mutants of `AshPPlan.Standing` and `AshPPlan.Obligation`
   (STD-07/10/11/15/17/18, OBL-01/03/04). Real modules, final-state assertions only.
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Obligation
   alias AshPPlan.ProcessEvidence

@@ -1,5 +1,6 @@
 defmodule AshPPlan.Workflow.RuntimeTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Workflow.{Model, Runtime}
   alias AshPPlan.Examples.UltraCode.Steps

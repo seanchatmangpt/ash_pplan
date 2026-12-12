@@ -16,6 +16,8 @@ defmodule AshPPlan.Action.RunAllowlistCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Action.Run.Refusal
 
   @counter __MODULE__.Counter

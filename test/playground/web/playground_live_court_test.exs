@@ -14,6 +14,11 @@ defmodule AshPPlan.Playground.Web.PlaygroundLiveCourtTest do
   """
 
   use ExUnit.Case, async: false
+
+  # Every test performs a full LiveView mount (measured 0.09-0.14s each); the endpoint and
+  # PubSub are already started once in setup_all, so the per-test cost is the mount itself.
+  @moduletag :slow
+
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
 

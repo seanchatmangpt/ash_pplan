@@ -12,6 +12,8 @@ defmodule AshPPlan.Sim.Marketplace.MarketplaceSimTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Examples.UltraCode.Steps
   alias AshPPlan.Reactor.Durable.{Clock, Store.Ets}
   alias AshPPlan.Reactor.Durable.LedgerOCEL

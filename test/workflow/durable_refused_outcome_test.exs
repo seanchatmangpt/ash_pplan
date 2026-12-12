@@ -14,6 +14,7 @@ defmodule AshPPlan.Workflow.DurableRefusedOutcomeTest do
   option is not forwarded the refusal test fails loudly (the run completes instead).
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Examples.UltraCode.Steps
   alias AshPPlan.Reactor.Durable.{Clock, Engine}

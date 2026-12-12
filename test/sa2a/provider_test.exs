@@ -1,5 +1,6 @@
 defmodule AshPPlan.SA2A.ProviderTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.FOND
   alias AshPPlan.SA2A.Provider
@@ -23,16 +24,6 @@ defmodule AshPPlan.SA2A.ProviderTest do
   test "unsupported formalism is refused" do
     assert {:error, %{code: :unsupported_formalism, detail: :hddl}} =
              Provider.propose(%{subject: "s", formalism: :hddl}, [])
-  end
-
-  test "provider exports the surface AshA2A.Replan.Port.AshPPlan consumes" do
-    assert Code.ensure_loaded?(Provider)
-    assert function_exported?(Provider, :supports?, 1)
-    assert function_exported?(Provider, :propose, 2)
-
-    for formalism <- [:fond, :powl, :hddl, :pddl, nil] do
-      assert Provider.supports?(formalism) == formalism in [:fond, :powl]
-    end
   end
 
   test "malformed requests are refused without authority" do

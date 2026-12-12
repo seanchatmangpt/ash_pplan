@@ -3,7 +3,7 @@ defmodule AshPPlan.SA2A.Provider do
   Owner-side provider surface consumed by AshA2A.Replan.Port.AshPPlan.
 
   The adapter constructs planner candidates only. It never executes Reactor,
-  resumes continuations, inserts Oban work, or grants authority.
+  resumes continuations, schedules jobs, or grants authority.
 
   Exports `supports?/1` and `propose/2`. `propose/2` returns either
   `{:ok, candidate}` with `authority: :none` and `standing: :candidate`, or

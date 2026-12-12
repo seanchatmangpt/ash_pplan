@@ -58,6 +58,8 @@ defmodule AshPPlan.POWL.VerifySagaResidualCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.POWL.VerifySagaResidualSteps, as: S
 
   @rev "powl do\n  reversible? true\nend\n"
@@ -136,11 +138,13 @@ defmodule AshPPlan.POWL.VerifySagaResidualCourtTest do
     # Reactor.Builder.Compose.compose/5 itself has no clause for an empty %Reactor{} struct
     # child, so a struct child never reaches the verifier through the DSL; only module
     # children do.
+    @tag :slow
     test "module child control compiles" do
       good = plain_child("step :inner, #{inspect(S.WithUndo)}")
       compiles!(compose_body(inspect(good)))
     end
 
+    @tag :slow
     test "falsifier: a module child that is not a Reactor still reports :not_a_reactor" do
       refused!(compose_body(inspect(S.WithUndo)), [
         "`:sub`",
@@ -151,6 +155,7 @@ defmodule AshPPlan.POWL.VerifySagaResidualCourtTest do
   end
 
   describe "X9b: can?/2 that raises" do
+    @tag :slow
     test "raising can?/2 yields a DslError naming the step and module" do
       refused!(
         @rev <> "\nstep :charge, #{inspect(S.RaisingCan)}\n",
@@ -158,10 +163,12 @@ defmodule AshPPlan.POWL.VerifySagaResidualCourtTest do
       )
     end
 
+    @tag :slow
     test "control: can?/2 answering true for :undo compiles" do
       compiles!(@rev <> "\nstep :charge, #{inspect(S.ReversibleCan)}\n")
     end
 
+    @tag :slow
     test "falsifier: can?/2 answering false is refused with the can? reason, not a crash" do
       refused!(
         @rev <> "\nstep :charge, #{inspect(S.WithoutUndo)}\n",
@@ -169,17 +176,20 @@ defmodule AshPPlan.POWL.VerifySagaResidualCourtTest do
       )
     end
 
+    @tag :slow
     test "control: raising can?/2 is not consulted when reversible? is false" do
       compiles!("step :charge, #{inspect(S.RaisingCan)}\n")
     end
   end
 
   describe "X9c: non-POWL child reactor in a reversible parent" do
+    @tag :slow
     test "reversible plain child compiles" do
       good = plain_child("step :inner, #{inspect(S.WithUndo)}")
       compiles!(compose_body(inspect(good)))
     end
 
+    @tag :slow
     test "irreversible plain child is refused with the exact violation count" do
       bad = plain_child("step :inner, #{inspect(S.WithoutUndo)}")
 
@@ -190,6 +200,7 @@ defmodule AshPPlan.POWL.VerifySagaResidualCourtTest do
       ])
     end
 
+    @tag :slow
     test "control: the same irreversible plain child compiles under a non-reversible parent" do
       bad = plain_child("step :inner, #{inspect(S.WithoutUndo)}")
 

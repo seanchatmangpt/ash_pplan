@@ -7,6 +7,7 @@ defmodule AshPPlan.ProviderQualificationPm4Test do
   `ProviderRegistry.select/2`); no event is fabricated.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
   use Pm4ExUnit
 
   alias AshPPlan.{Capability, CapabilityPack}
@@ -87,6 +88,7 @@ defmodule AshPPlan.ProviderQualificationPm4Test do
   end
 
   describe "capability parse and families" do
+    @tag :slow
     test "every declared family is accepted", %{pm4_session: session} do
       for family <- Capability.families() do
         id = "#{Macro.camelize(Atom.to_string(family))}.Probe"

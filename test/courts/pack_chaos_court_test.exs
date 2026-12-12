@@ -31,6 +31,8 @@ defmodule AshPPlan.Courts.PackChaosCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   @repo Path.expand("../..", __DIR__)
   @pack "priv/ggen/vendor/ash-pplan-chaos-pack"
   @invariant_template "templates/invariant_property.exs.eex"
@@ -54,34 +56,27 @@ defmodule AshPPlan.Courts.PackChaosCourtTest do
     dir
   end
 
-  defp sync(pack_dir, template_rel, out_template) do
-    args = [
-      "ggen_igniter.sync",
-      "--pack-dir",
-      pack_dir,
-      "--template",
-      template_rel,
-      "--out",
-      out_template
-    ]
-
-    case System.cmd("mix", args, cd: @repo, stderr_to_stdout: true) do
-      {out, 0} -> out
-      {out, code} -> flunk("mix #{Enum.join(args, " ")} exited #{code}:\n#{out}")
-    end
+  defp invariant_job(pack) do
+    %{
+      pack_dir: pack,
+      template: Path.join(pack, @invariant_template),
+      out: "<%= invariantId %>_property_test.exs",
+      for_each: nil
+    }
   end
 
   defp render_dir(name, pack_dir \\ nil) do
     dir = scratch(name)
     pack = pack_dir || Path.join(@repo, @pack)
 
-    sync(
-      pack,
-      Path.join(pack, @invariant_template),
-      Path.join(dir, "<%= invariantId %>_property_test.exs")
-    )
+    kill = %{
+      pack_dir: pack,
+      template: Path.join(pack, @kill_template),
+      out: "kill_<%= phaseId %>_test.exs",
+      for_each: nil
+    }
 
-    sync(pack, Path.join(pack, @kill_template), Path.join(dir, "kill_<%= phaseId %>_test.exs"))
+    AshPPlan.Test.GgenSync.render_jobs!([invariant_job(pack), kill], dir)
     dir
   end
 
@@ -124,6 +119,7 @@ defmodule AshPPlan.Courts.PackChaosCourtTest do
   # template per scratch); under a loaded lane-fanned machine the default 60s
   # ExUnit timeout trips mid-render. Same 600s ceiling the protocol court
   # (pack_protocol_court_test.exs) already carries for identical legs.
+  @tag :slow
   @tag timeout: 600_000
   test "render: 6 invariant suites + 4 kill suites, non-empty, parseable Elixir" do
     dir = render_dir("render")
@@ -147,6 +143,7 @@ defmodule AshPPlan.Courts.PackChaosCourtTest do
   # Court 2: determinism
   # ---------------------------------------------------------------------------
 
+  @tag :slow
   @tag timeout: 600_000
   test "determinism: two independent full renders are byte-identical" do
     a = snapshot(render_dir("render-a"))
@@ -173,6 +170,7 @@ defmodule AshPPlan.Courts.PackChaosCourtTest do
   # Court 4: anti-vacuity mutation (tmp pack copy only)
   # ---------------------------------------------------------------------------
 
+  @tag :slow
   @tag timeout: 600_000
   test "anti-vacuity: corrupting one Invariant in a tmp pack copy changes gate + render output" do
     # Fresh full render as the baseline snapshot.
@@ -201,11 +199,7 @@ defmodule AshPPlan.Courts.PackChaosCourtTest do
 
     # (b) RENDER SENSITIVITY: re-render from the corrupted pack copy; the
     # invariant file set must lose at_most_once and never gain the killed row.
-    sync(
-      corrupt_pack,
-      Path.join(corrupt_pack, @invariant_template),
-      Path.join(corrupt, "<%= invariantId %>_property_test.exs")
-    )
+    AshPPlan.Test.GgenSync.render_jobs!([invariant_job(corrupt_pack)], corrupt)
 
     mutated_files = Path.wildcard(Path.join(corrupt, "*_property_test.exs")) |> Enum.sort()
 

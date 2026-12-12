@@ -5,7 +5,7 @@ defmodule AshPPlan.MirrorSim.FondTest do
   library. No doubles; the only simulated input is the independent-checker verdict
   for `/differential` (a real TLC run is infeasible in-process).
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.FOND
 

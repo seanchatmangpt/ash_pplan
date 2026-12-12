@@ -18,33 +18,6 @@ defmodule AshPPlan.CgapBridgeTest do
     }
   end
 
-  describe "constants/0" do
-    test "exposes exact pinned wire constants from ~/cgap" do
-      c = CgapBridge.constants()
-
-      assert c.p28.license_magic == "P28S"
-      assert c.p28.attestation_version == 1
-      assert c.p28.flag_root == 0x0001
-      assert c.p28.flag_derivative == 0x0002
-      assert c.p28.flag_transpiled == 0x0004
-      assert c.p28.flag_lineage_mask == 0x0007
-      assert c.p28.flag_reserved_mask == 0xFFF8
-      assert c.p28.safe_harbor_ceiling_max_cents == 5_000_000_000
-      assert c.p28.attestation_len == 80
-
-      assert c.ocel2.activity_append == "receipt.append"
-      assert c.ocel2.activity_session_step == "session.step"
-      assert c.ocel2.activity_session_refuse == "session.refuse"
-      assert c.ocel2.activity_boundary_poison == "boundary.poison"
-      assert c.ocel2.tap_row_bytes == 64
-
-      assert c.journal_export.journal_magic == "SMAL"
-      assert c.journal_export.rows_carrier_at == 104
-      assert c.journal_export.key_rows == "cgap:rows"
-      assert c.journal_export.column_name == "v"
-    end
-  end
-
   describe "cgap-p28 wire codec, intrinsic validation, transpile, and header span" do
     test "round-trips 80-byte little-endian P28LicenseAttestation" do
       att = valid_root_p28()

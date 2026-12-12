@@ -4,6 +4,7 @@ defmodule AshPPlan.StandingMalformedEventsTest do
   crashes; the ex4pm status stays in its closed vocabulary.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.ProcessEvidence.Event
   alias AshPPlan.Standing

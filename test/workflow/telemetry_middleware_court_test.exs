@@ -8,6 +8,8 @@ defmodule AshPPlan.Workflow.TelemetryMiddlewareCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Reactor.Middleware.Telemetry
   alias AshPPlan.Workflow.{Model, Subject}
 
@@ -157,6 +159,7 @@ defmodule AshPPlan.Workflow.TelemetryMiddlewareCourtTest do
     assert before == after_map
   end
 
+  @tag :slow
   test "step :stop and :error track real elapsed monotonic duration (sync and async) with zero process residue" do
     for async? <- [false, true] do
       {_m, {:ok, :done}, ok_evs} = run("tm-slow-ok-#{async?}", SlowOk, async?)

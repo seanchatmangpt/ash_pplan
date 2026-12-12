@@ -25,6 +25,10 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
+  alias AshPPlan.Test.GgenSync
+
   @repo Path.expand("../..", __DIR__)
   @pack "priv/ggen/ash-pplan-durable-chaos-pack"
   @invariant_template "templates/invariant_property.exs.eex"
@@ -39,53 +43,40 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
   # Helpers
   # ---------------------------------------------------------------------------
 
+  # name "shared" is cleaned by the module-level setup_all, not per test.
   defp scratch(name) do
     dir =
       Path.join(@repo, "tmp/court-5courts-dchaos-#{name}-#{System.unique_integer([:positive])}")
 
     File.mkdir_p!(dir)
 
-    ExUnit.Callbacks.on_exit(fn -> File.rm_rf!(dir) end)
+    if name != "shared", do: ExUnit.Callbacks.on_exit(fn -> File.rm_rf!(dir) end)
     dir
   end
 
-  defp sync(pack_dir, template_rel, out_template, foreach) do
-    args =
-      [
-        "ggen_igniter.sync",
-        "--pack-dir",
-        pack_dir,
-        "--template",
-        template_rel,
-        "--out",
-        out_template
-      ] ++ if foreach, do: ["--for-each", foreach], else: []
-
-    case System.cmd("mix", args, cd: @repo, stderr_to_stdout: true) do
-      {out, 0} -> out
-      {out, code} -> flunk("mix #{Enum.join(args, " ")} exited #{code}:\n#{out}")
-    end
+  defp invariant_job(pack) do
+    %{
+      pack_dir: pack,
+      template: Path.join(pack, @invariant_template),
+      out: "<%= invariantId %>_property_test.exs",
+      for_each: "invariants"
+    }
   end
 
+  defp kill_job(pack) do
+    %{
+      pack_dir: pack,
+      template: Path.join(pack, @kill_template),
+      out: "kill_<%= phaseId %>_test.exs",
+      for_each: "kill_phases"
+    }
+  end
+
+  # Both templates render concurrently in ONE in-process call.
   defp render_dir(name, pack_dir \\ nil) do
     dir = scratch(name)
     pack = pack_dir || Path.join(@repo, @pack)
-
-    sync(
-      pack,
-      Path.join(pack, @invariant_template),
-      Path.join(dir, "<%= invariantId %>_property_test.exs"),
-      "invariants"
-    )
-
-    sync(
-      pack,
-      Path.join(pack, @kill_template),
-      Path.join(dir, "kill_<%= phaseId %>_test.exs"),
-      "kill_phases"
-    )
-
-    dir
+    GgenSync.render_jobs!([invariant_job(pack), kill_job(pack)], dir)
   end
 
   defp rendered_files(dir), do: Path.wildcard(Path.join(dir, "**/*.exs")) |> Enum.sort()
@@ -119,9 +110,34 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
   # Court 1: render
   # ---------------------------------------------------------------------------
 
+  # One real render shared by the render, determinism and anti-vacuity courts
+  # (each previously paid for its own full mix subprocess renders).
+  # Rendered lazily by the first slow court (so the fast tier, which excludes
+  # :slow, never pays for it); cleanup is registered here, cheaply.
+  setup_all do
+    key = {__MODULE__, :shared, System.unique_integer([:positive])}
+    on_exit(fn -> with dir when is_binary(dir) <- :persistent_term.get(key, nil), do: File.rm_rf!(dir) end)
+    {:ok, shared_key: key}
+  end
+
+  defp shared_dir(key) do
+    case :persistent_term.get(key, nil) do
+      nil ->
+        dir = render_dir("shared")
+        :persistent_term.put(key, dir)
+        dir
+
+      dir ->
+        dir
+    end
+  end
+
+  @tag :slow
   @tag timeout: 600_000
-  test "render: 6 invariant suites + 4 kill suites, non-empty, parseable Elixir" do
-    dir = render_dir("render")
+  test "render: 6 invariant suites + 4 kill suites, non-empty, parseable Elixir", %{
+    shared_key: key
+  } do
+    dir = shared_dir(key)
     files = rendered_files(dir)
 
     assert length(files) == 10,
@@ -142,9 +158,10 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
   # Court 2: determinism
   # ---------------------------------------------------------------------------
 
+  @tag :slow
   @tag timeout: 600_000
-  test "determinism: two independent full renders are byte-identical" do
-    a = snapshot(render_dir("render-a"))
+  test "determinism: two independent full renders are byte-identical", %{shared_key: key} do
+    a = snapshot(shared_dir(key))
     b = snapshot(render_dir("render-b"))
 
     assert map_size(a) == 10
@@ -168,9 +185,11 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
   # Court 4: anti-vacuity mutation (tmp pack copy only)
   # ---------------------------------------------------------------------------
 
+  @tag :slow
   @tag timeout: 600_000
-  test "anti-vacuity: corrupting one Invariant in a tmp pack copy changes gate + render output" do
-    baseline = snapshot(render_dir("mutation-baseline"))
+  test "anti-vacuity: corrupting one Invariant in a tmp pack copy changes gate + render output",
+       %{shared_key: key} do
+    baseline = snapshot(shared_dir(key))
 
     corrupt = scratch("mutation-corrupt-pack")
     corrupt_pack = Path.join(corrupt, "pack")
@@ -194,12 +213,7 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
 
     # (b) RENDER SENSITIVITY: re-render from the corrupted pack copy; the
     # invariant file set must lose at_most_once and never gain the killed row.
-    sync(
-      corrupt_pack,
-      Path.join(corrupt_pack, @invariant_template),
-      Path.join(corrupt, "<%= invariantId %>_property_test.exs"),
-      "invariants"
-    )
+    GgenSync.render_jobs!([invariant_job(corrupt_pack)], corrupt)
 
     mutated_files = Path.wildcard(Path.join(corrupt, "*_property_test.exs")) |> Enum.sort()
 

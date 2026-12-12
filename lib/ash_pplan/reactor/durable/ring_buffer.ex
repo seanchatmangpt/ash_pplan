@@ -52,7 +52,7 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
 
   The table is owned by a dedicated unlinked `TableOwner` GenServer paired with
   a `TableHeir` GenServer (`{:heir, heir_pid, :ring_buffer_heir}`), so termination
-  of any calling process (ephemeral `Task`, `Reactor` step, `Oban` worker, or test
+  of any calling process (ephemeral `Task`, `Reactor` step, scheduler task, or test
   process) never destroys the table, loses entries, or resets sequence numbers.
 
   Idempotent and concurrency-safe; safe to call from any process.

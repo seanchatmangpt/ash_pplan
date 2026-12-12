@@ -115,7 +115,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
             dsl_error(
               cfg.module,
               [:powl, :transition, name, :compensated_by],
-              "Transition `#{inspect(name)}` cannot declare itself as `compensated_by`."
+              "0xE834_MISSING_SAGA_COMPENSATOR: Transition `#{inspect(name)}` cannot declare itself as `compensated_by`."
             )
             | errs
           ]
@@ -127,6 +127,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
     Enum.reduce(workflow_steps, acc, fn wf_step, errs ->
       name = Map.fetch!(wf_step, :name)
       comp = Map.get(wf_step, :compensated_by)
+      known = Map.get(cfg, :known_compensators, MapSet.new())
 
       cond do
         is_nil(comp) ->
@@ -137,18 +138,18 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
             dsl_error(
               cfg.module,
               [:workflow, name, :compensated_by],
-              "Workflow step `#{inspect(name)}` cannot declare itself as `compensated_by`."
+              "0xE834_MISSING_SAGA_COMPENSATOR: Workflow step `#{inspect(name)}` cannot declare itself as `compensated_by`."
             )
             | errs
           ]
 
         is_atom(comp) and MapSet.size(workflow_names) > 0 and
-            not MapSet.member?(workflow_names, comp) ->
+          not MapSet.member?(workflow_names, comp) and not MapSet.member?(known, comp) ->
           [
             dsl_error(
               cfg.module,
               [:workflow, name, :compensated_by],
-              "Workflow step `#{inspect(name)}` declares unknown `compensated_by` step `#{inspect(comp)}`."
+              "0xE834_MISSING_SAGA_COMPENSATOR: Workflow step `#{inspect(name)}` declares unknown `compensated_by` step `#{inspect(comp)}`."
             )
             | errs
           ]
@@ -158,7 +159,18 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
             dsl_error(
               cfg.module,
               [:workflow, name, :compensated_by],
-              "Workflow step `#{inspect(name)}` declares an empty `compensated_by` IRI."
+              "0xE834_MISSING_SAGA_COMPENSATOR: Workflow step `#{inspect(name)}` declares an empty `compensated_by` IRI."
+            )
+            | errs
+          ]
+
+        MapSet.size(known) > 0 and not MapSet.member?(workflow_names, comp) and
+            not MapSet.member?(known, comp) ->
+          [
+            dsl_error(
+              cfg.module,
+              [:workflow, name, :compensated_by],
+              "0xE834_MISSING_SAGA_COMPENSATOR: Workflow step `#{inspect(name)}` declares `compensated_by` `#{inspect(comp)}` that is neither a declared step nor a member of `known_compensators`."
             )
             | errs
           ]
@@ -194,7 +206,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
           dsl_error(
             cfg.module,
             path,
-            "Mutating Ash.Reactor step `#{inspect(name)}` (`#{inspect(mod)}`) cannot be marked as a silent `:tau` step to bypass Saga rollback."
+            "0xE835_TAU_STATE_LEAK: Mutating Ash.Reactor step `#{inspect(name)}` (`#{inspect(mod)}`) cannot be marked as a silent `:tau` step to bypass Saga rollback."
           )
           | errs
         ]
@@ -211,7 +223,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
           dsl_error(
             cfg.module,
             path,
-            "Container step `#{inspect(name)}` (`#{inspect(mod)}`) cannot be marked as a silent `:tau` step because it contains a mutating Ash.Reactor step."
+            "0xE835_TAU_STATE_LEAK: Container step `#{inspect(name)}` (`#{inspect(mod)}`) cannot be marked as a silent `:tau` step because it contains a mutating Ash.Reactor step."
           )
           | errs
         ]
@@ -252,7 +264,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
           dsl_error(
             cfg.module,
             path,
-            "Container step `#{inspect(name)}` (`Reactor.Dsl.Map`) cannot be marked as a silent `:tau` step because it contains a mutating Ash.Reactor step."
+            "0xE835_TAU_STATE_LEAK: Container step `#{inspect(name)}` (`Reactor.Dsl.Map`) cannot be marked as a silent `:tau` step because it contains a mutating Ash.Reactor step."
           )
           | errs
         ]
@@ -420,7 +432,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
             dsl_error(
               cfg.module,
               path ++ [:undo],
-              "Reversible POWL Saga step `#{inspect(name)}` is missing an `undo` handler#{hint}"
+              "0xE834_MISSING_SAGA_COMPENSATOR: Reversible POWL Saga step `#{inspect(name)}` is missing an `undo` handler#{hint}"
             )
             | errs
           ]
@@ -451,7 +463,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
             dsl_error(
               cfg.module,
               path ++ [:undo],
-              "Reversible POWL Saga anonymous step `#{inspect(name)}` must provide an `undo` function#{hint}"
+              "0xE834_MISSING_SAGA_COMPENSATOR: Reversible POWL Saga anonymous step `#{inspect(name)}` must provide an `undo` function#{hint}"
             )
             | errs
           ]
@@ -744,7 +756,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
             dsl_error(
               cfg.module,
               path,
-              "Reversible POWL workflow step `#{inspect(name)}` must declare `compensated_by`."
+              "0xE834_MISSING_SAGA_COMPENSATOR: Reversible POWL workflow step `#{inspect(name)}` must declare `compensated_by`."
             )
             | errs
           ]
@@ -752,12 +764,13 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
         is_nil(comp) ->
           errs
 
-        is_atom(comp) and not MapSet.member?(workflow_names, comp) ->
+        is_atom(comp) and not MapSet.member?(workflow_names, comp) and
+            not MapSet.member?(Map.get(cfg, :known_compensators, MapSet.new()), comp) ->
           [
             dsl_error(
               cfg.module,
               path,
-              "Workflow step `#{inspect(name)}` has compensator `#{inspect(comp)}` (from `compensated_by`) that is not a workflow step."
+              "0xE834_MISSING_SAGA_COMPENSATOR: Workflow step `#{inspect(name)}` has compensator `#{inspect(comp)}` (from `compensated_by`) that is not a workflow step."
             )
             | errs
           ]
@@ -777,7 +790,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
             dsl_error(
               cfg.module,
               path,
-              "Workflow step `#{inspect(name)}` is compensated by `#{inspect(comp)}`, which is a silent `:tau` step and cannot compensate."
+              "0xE835_TAU_STATE_LEAK: Workflow step `#{inspect(name)}` is compensated by `#{inspect(comp)}`, which is a silent `:tau` step and cannot compensate."
             )
             | errs
           ]

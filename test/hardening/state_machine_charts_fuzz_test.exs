@@ -8,6 +8,8 @@ defmodule AshPPlan.Hardening.StateMachineChartsFuzzTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.StateMachine.Charts
 
   @resource AshPPlan.StateMachineChartsIntegrationResource
@@ -66,6 +68,7 @@ defmodule AshPPlan.Hardening.StateMachineChartsFuzzTest do
     end
   end
 
+  @tag :slow
   test "random non-resource atoms are typed refusals for both arity paths" do
     atoms =
       for i <- 1..100 do
@@ -84,6 +87,7 @@ defmodule AshPPlan.Hardening.StateMachineChartsFuzzTest do
     end
   end
 
+  @tag :slow
   test "deterministic under seed replay" do
     run = fn ->
       r = rng()

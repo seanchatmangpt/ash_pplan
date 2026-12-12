@@ -25,6 +25,8 @@ defmodule AshPPlan.Courts.PackGateMutationCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   @root Path.expand("../..", __DIR__)
   @gates [
     %{

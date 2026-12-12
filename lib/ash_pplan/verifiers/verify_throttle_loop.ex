@@ -25,7 +25,7 @@ defmodule AshPPlan.Verifiers.VerifyThrottleLoop do
              module: cfg.module,
              path: [:powl, :kind],
              message:
-               "POWL throttle: cyclic choice-graph retry #{Enum.map_join(path, " -> ", &inspect/1)}; " <>
+               "0xE832_CYCLIC_CHOICE: POWL throttle: cyclic choice-graph retry #{Enum.map_join(path, " -> ", &inspect/1)}; " <>
                  "model retries with `kind :loop` (bounded redo under WIP backpressure)."
            )}
       end

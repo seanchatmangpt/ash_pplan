@@ -212,6 +212,7 @@ defmodule AshPPlan.FONDHardeningTest do
   describe "scaling" do
     # A 20k-state retry chain took tens of seconds with the per-layer rescans.
     # The budget is generous; it only has to catch quadratic regressions.
+    @tag :slow
     @tag timeout: 60_000
     test "validation and synthesis stay near-linear on a 20k-state chain" do
       size = 20_000

@@ -1,5 +1,6 @@
 defmodule AshPPlan.FrontierEvidenceTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   test "projects control-plane evidence without taking runtime authority" do
     descriptor = %{
@@ -8,12 +9,11 @@ defmodule AshPPlan.FrontierEvidenceTest do
       closure: %{
         hierarchical_process_semantics?: true,
         nondeterministic_policy_validation?: true,
-        background_activation?: true
+        timer_dispatch?: true
       },
       authority: %{
         lifecycle_legality: AshStateMachine,
-        background_and_temporal_delivery: AshOban,
-        queue_runtime: Oban,
+        timer_dispatch: AshPPlan.Scheduler,
         saga_execution: Reactor
       }
     }
@@ -30,7 +30,7 @@ defmodule AshPPlan.FrontierEvidenceTest do
     assert fragment.producer == "ash_pplan"
     assert fragment.authority_ceiling == "CONSTRUCT"
     assert fragment.artifact_hash =~ ~r/^sha256:[0-9a-f]{64}$/
-    assert "oban_schedule" in fragment.refused
+    assert "job_schedule" in fragment.refused
     assert "reactor_execution" in fragment.refused
   end
 

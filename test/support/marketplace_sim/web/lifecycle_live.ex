@@ -49,8 +49,32 @@ defmodule AshPPlan.MarketplaceSim.LifecycleLive do
 
   use Phoenix.LiveView
 
-  import PetalComponents.Card, only: [card: 1]
-  import PetalComponents.Badge, only: [badge: 1]
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  defp card(assigns) do
+    ~H"""
+    <div class="rounded-lg border bg-white p-4 shadow-sm" {@rest}>
+      {render_slot(@inner_block)}
+    </div>
+    """
+  end
+
+  attr :color, :string, default: "gray"
+  attr :size, :string, default: "md"
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  defp badge(assigns) do
+    ~H"""
+    <span
+      class={["inline-block rounded px-2 py-0.5 font-medium", @size == "xs" && "text-xs", "badge-#{@color}"]}
+      {@rest}
+    >
+      {render_slot(@inner_block)}
+    </span>
+    """
+  end
 
   @graph AshPPlan.MarketplaceSim.TTL.graph()
   @ttl_text AshPPlan.MarketplaceSim.TTL.text()

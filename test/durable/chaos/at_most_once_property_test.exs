@@ -13,6 +13,7 @@ defmodule AshPPlan.Chaos.AtMostOncePropertyTest do
   feeds the check an observation corrupted to violate the invariant and requires it to fail.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
   use ExUnitProperties
 
   alias AshPPlan.Test.Chaos.{Generators, Harness, Invariants}

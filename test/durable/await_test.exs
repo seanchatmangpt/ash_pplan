@@ -7,6 +7,7 @@ defmodule AshPPlan.Reactor.Durable.AwaitTest do
   deadline makes the deadline court fail.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   doctest AshPPlan.Reactor.Durable.Steps.Await
 

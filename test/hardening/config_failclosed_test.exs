@@ -6,6 +6,8 @@ defmodule AshPPlan.Hardening.ConfigFailClosedTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   # ---- Config fail-closed seams (P19) ----------------------------------------------------------
 
   describe "config fail-closed seams" do

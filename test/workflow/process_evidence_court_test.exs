@@ -9,6 +9,7 @@ defmodule AshPPlan.Workflow.ProcessEvidenceCourtTest do
   self-report with no post-state event (no standing).
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Examples.UltraCode.Steps
   alias AshPPlan.ExecutionReceipt

@@ -18,7 +18,7 @@ spark_locals_without_parens = [
 ]
 
 [
-  import_deps: [:ash, :ash_state_machine, :ash_oban, :spark, :reactor],
+  import_deps: [:ash, :ash_state_machine, :spark, :reactor],
   inputs: ["{mix,.formatter}.exs", "{config,lib,test}/**/*.{ex,exs}"],
   # vendored phoenix demo-clone bytes; do not reformat upstream files
   excludes: ["test/petal_framework/**"],

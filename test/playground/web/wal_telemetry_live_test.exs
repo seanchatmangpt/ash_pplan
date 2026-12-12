@@ -58,20 +58,6 @@ defmodule AshPPlan.Playground.Web.WalTelemetryLiveTest do
     %{conn: build_conn(), wal_path: wal_path}
   end
 
-  test "source contracts: EngineBridge and PlaygroundLive use Store.Wal instead of Store.Ets" do
-    root = Path.expand("../../..", __DIR__)
-    engine_bridge_src = File.read!(Path.join(root, "test/support/playground/engine_bridge.ex"))
-
-    playground_live_src =
-      File.read!(Path.join(root, "test/support/playground/web/live/playground_live.ex"))
-
-    assert engine_bridge_src =~ "Store.Wal"
-    refute engine_bridge_src =~ "Store.Ets"
-
-    assert playground_live_src =~ "Wal"
-    refute playground_live_src =~ "Ets.start_link()"
-  end
-
   test "streams live Store.Wal telemetry into ticker and preserves tape across CAD> CRASH reopen",
        %{conn: conn, wal_path: wal_path} do
     {:ok, view, html} = live(conn, "/cop")

@@ -21,6 +21,8 @@ defmodule AshPPlan.Workflow.SemanticRealityRuntimeCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Examples.UltraCode.Steps
   alias AshPPlan.Providers.DurableGate
   alias AshPPlan.Reactor.Durable.{Engine, Testing}

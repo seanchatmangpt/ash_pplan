@@ -1,12 +1,11 @@
 defmodule AshPPlan.Examples.QualifiedFulfillment.Followup do
   @moduledoc """
-  AshOban-based scheduling of `CheckDeliveryStatus` after shipment commit.
+  Timer-based scheduling of `CheckDeliveryStatus` after shipment commit.
 
   The `DeliveryCheck` record carries the run reference (the
   `AshPPlan.Reactor.Durable.Engine` run id of the durable run) so the deferred check is
-  traceable to the run that committed the shipment. Job construction goes
-  through `AshPPlan.Oban.construct_trigger/3`; AshOban/Oban keep delivery
-  authority.
+  traceable to the run that committed the shipment. Dispatch goes through
+  `AshPPlan.Scheduler` (a supervised `Process.send_after/3` GenServer).
   """
 
   defmodule Domain do
@@ -22,33 +21,11 @@ defmodule AshPPlan.Examples.QualifiedFulfillment.Followup do
     @moduledoc "Deferred delivery-status check carrying a durable run reference."
     use Ash.Resource,
       domain: AshPPlan.Examples.QualifiedFulfillment.Followup.Domain,
-      data_layer: Ash.DataLayer.Ets,
-      extensions: [AshOban]
-
-    oban do
-      domain AshPPlan.Examples.QualifiedFulfillment.Followup.Domain
-
-      triggers do
-        trigger :check_delivery_status do
-          action :check_delivery_status
-          where expr(checked != true)
-          scheduler_cron false
-          max_attempts 3
-          worker_read_action :read
-
-          worker_module_name AshPPlan.Examples.QualifiedFulfillment.Followup.CheckDeliveryStatusWorker
-        end
-      end
-    end
+      data_layer: Ash.DataLayer.Ets
 
     actions do
       default_accept :*
-      defaults [:create]
-
-      read :read do
-        primary? true
-        pagination keyset?: true
-      end
+      defaults [:create, :read]
 
       update :check_delivery_status do
         change set_attribute(:checked, true)
@@ -74,11 +51,26 @@ defmodule AshPPlan.Examples.QualifiedFulfillment.Followup do
     |> Ash.create()
   end
 
-  @doc "Constructs (does not insert) the Oban job for `CheckDeliveryStatus`."
-  @spec schedule(String.t()) :: {:ok, %{record: struct(), job: term()}} | {:error, term()}
-  def schedule(run_ref) do
+  @doc """
+  Records the check and schedules `{:check_delivery_status, record}` for delivery
+  to `:notify` (default `self()`) after `:delay_ms` (default 0).
+
+  Options: `:server` (scheduler pid or name), `:delay_ms`, `:notify`.
+  """
+  @spec schedule(String.t(), keyword()) ::
+          {:ok, %{record: struct(), job: AshPPlan.Scheduler.id()}} | {:error, term()}
+  def schedule(run_ref, opts \\ []) do
+    notify = Keyword.get(opts, :notify, self())
+    delay_ms = Keyword.get(opts, :delay_ms, 0)
+    sched_opts = Keyword.take(opts, [:server])
+
     with {:ok, record} <- record(run_ref),
-         {:ok, job} <- AshPPlan.Oban.construct_trigger(record, :check_delivery_status) do
+         {:ok, job} <-
+           AshPPlan.Scheduler.schedule(
+             {:send, notify, {:check_delivery_status, record}},
+             delay_ms,
+             sched_opts
+           ) do
       {:ok, %{record: record, job: job}}
     end
   end

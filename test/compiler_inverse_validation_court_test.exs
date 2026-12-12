@@ -8,6 +8,8 @@ defmodule AshPPlan.CompilerInverseValidationCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.Compiler
   alias AshPPlan.Compiler.Error
 

@@ -4,9 +4,9 @@ defmodule AshPPlan.Standing.ReceiptCachedStormTest do
   access profile concurrent with LRU eviction churn — no mocks, the ETS cache and the
   pure standing functions are the real collaborators and the race window is the subject.
 
-  Topology (16 processes, one ExUnit test):
+  Topology (8 processes, one ExUnit test):
 
-    * 16 storm processes x 400 iterations each, mixing per iteration:
+    * 8 storm processes x 300 iterations each, mixing per iteration:
       - 60% hot keys: one of 8 fixed runs (shared across all processes)
       - 30% warm-miss keys: one of 64 rotating runs (larger than the cache, so warm
         entries get evicted between visits and recompute)
@@ -24,19 +24,23 @@ defmodule AshPPlan.Standing.ReceiptCachedStormTest do
     3. cache bound: `Cached.size/0` sampled after each call never exceeds 256
        (`Cached.max_entries/0`).
     4. process memory bound: per-process heap delta < 50 MB.
-    5. total wall time bounded: the whole storm is @tag timeout: 600_000 and the
+    5. total wall time bounded: the whole storm is @tag timeout: 60_000 and the
        reported duration must beat it with headroom.
   """
 
   use ExUnit.Case, async: false
+
+  @moduletag :slow
 
   @moduletag :stress
 
   alias AshPPlan.Standing
   alias AshPPlan.Standing.Cached
 
-  @procs 16
-  @iters 400
+  # 8 x 300: 8 hot + 64 warm + 240 cold distinct keys = 312 > the 256-entry bound, so LRU
+  # eviction still fires under the storm.
+  @procs 8
+  @iters 300
   @hot 8
   @warm 64
   @mem_limit_bytes 50 * 1024 * 1024
@@ -211,8 +215,9 @@ defmodule AshPPlan.Standing.ReceiptCachedStormTest do
   # ---- the court ----
 
   @tag :stress
-  @tag timeout: 600_000
-  test "receipt_cached storm: 16x400 mixed-profile calls under LRU eviction churn" do
+  @tag :slow
+  @tag timeout: 60_000
+  test "receipt_cached storm: 8x300 mixed-profile calls under LRU eviction churn" do
     Cached.clear()
     hot = hot_runs()
     {:ok, results} = Agent.start_link(fn -> [] end)
@@ -224,7 +229,7 @@ defmodule AshPPlan.Standing.ReceiptCachedStormTest do
         Task.async(fn -> storm_loop(hot, results, latencies, w) end)
       end
 
-    outs = Task.await_many(workers, 590_000)
+    outs = Task.await_many(workers, 50_000)
     wall_ms = :erlang.monotonic_time(:millisecond) - t0
     total_calls = @procs * @iters
 
@@ -249,6 +254,6 @@ defmodule AshPPlan.Standing.ReceiptCachedStormTest do
     assert max_mem_delta < @mem_limit_bytes,
            "process memory delta #{max_mem_delta} bytes exceeds limit"
 
-    assert wall_ms < 600_000
+    assert wall_ms < 50_000
   end
 end

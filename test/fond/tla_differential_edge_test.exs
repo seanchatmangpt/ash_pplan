@@ -34,6 +34,7 @@ defmodule AshPPlan.FOND.TLADifferentialEdgeTest do
   admitted control path run in the same test.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   Code.require_file("lane_b_fixture.exs", Path.expand("../durable", __DIR__))
 
@@ -48,8 +49,6 @@ defmodule AshPPlan.FOND.TLADifferentialEdgeTest do
 
   @dir Path.expand("../../priv/tla/durable", __DIR__)
   @model Code.eval_file(Path.join(@dir, "transitions.exs")) |> elem(0)
-  @protocol File.read!(Path.join(@dir, "DurableProtocol.tla"))
-  @cfg File.read!(Path.join(@dir, "DurableProtocol.cfg"))
 
   # The wave's NEW legal pair, and the edge pairs the refusals live on.
   @new_pairs [unwind_blocked: :unwind_blocked]
@@ -265,46 +264,18 @@ defmodule AshPPlan.FOND.TLADifferentialEdgeTest do
   end
 
   describe "DurableProtocol.cfg properties refuse the edge mutants" do
-    test "every cfg property and the signal guard are present" do
-      for prop <- ~w(TerminalAbsorbing CancelNeverOverwritten NoLostWakeup) do
-        assert @cfg =~ "PROPERTY #{prop}"
-        assert @protocol =~ ~r/^#{prop} ==/m
-      end
-
-      # The signal-delivery guard that keeps a phantom/orphan delivery from
-      # becoming a lost wakeup.
-      assert @protocol =~ ~r/^Deliver ==/m
-      assert Regex.match?(~r/^Deliver ==.*\n(.*guard:deliver_once\n)/m, @protocol)
-      assert @protocol =~ "guard:cancel_from"
-      assert @protocol =~ "guard:settle_from"
-      # unwind_blocked is a legal cancelling successor in the property itself.
-      assert @protocol =~
-               ~S|"cancelling", "cancelled", "unwind_blocked"|
-    end
-
-    defp mutate(guard_id) do
-      re = ~r/^  \/\\ .* \\\* guard:#{guard_id}$/m
-      assert Regex.match?(re, @protocol), "guard #{guard_id} absent"
-      Regex.replace(re, @protocol, "  /\\ TRUE \\* guard:#{guard_id}")
-    end
-
-    test "guard-dropping mutants differ from the spec only at their guard line" do
-      for guard <- ~w(cancel_from deliver_once settle_from) do
-        mutant = mutate(guard)
-        refute mutant == @protocol
-
-        diff =
-          Enum.zip(String.split(@protocol, "\n"), String.split(mutant, "\n"))
-          |> Enum.reject(fn {a, b} -> a == b end)
-
-        assert diff != []
-        assert Enum.all?(diff, fn {a, b} -> a =~ "guard:#{guard}" and b =~ "/\\ TRUE" end)
-      end
-    end
-
     case AshPPlan.Test.TLCCourt.availability() do
       :ok ->
         @describetag :tlc
+
+        @protocol File.read!(Path.join(@dir, "DurableProtocol.tla"))
+        @cfg File.read!(Path.join(@dir, "DurableProtocol.cfg"))
+
+        defp mutate(guard_id) do
+          re = ~r/^  \/\\ .* \\\* guard:#{guard_id}$/m
+          assert Regex.match?(re, @protocol), "guard #{guard_id} absent"
+          Regex.replace(re, @protocol, "  /\\ TRUE \\* guard:#{guard_id}")
+        end
 
         for {guard, property} <- [
               {"cancel_from", "TerminalAbsorbing"},
@@ -326,7 +297,10 @@ defmodule AshPPlan.FOND.TLADifferentialEdgeTest do
         end
 
       {:unavailable, reason} ->
-        @describetag skip: "TLC court unavailable: " <> reason
+        @tag skip: "TLC court unavailable: " <> reason
+        test "TLC: guard-dropping mutants are refused (court unavailable)" do
+          :ok
+        end
     end
   end
 

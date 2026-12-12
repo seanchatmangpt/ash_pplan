@@ -4,6 +4,7 @@ defmodule AshPPlan.Reactor.Durable.VerifierUnwalkableCompositeTest do
   verifier refuses it with a typed `:unverifiable_nesting` instead of raising.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Verifier
 

@@ -39,7 +39,7 @@ Integration resources (`test/support/`):
 | file | LOC |
 |---|---|
 | control_plane_integration_resource.ex | 64 |
-| oban_integration_resource.ex | 67 |
+| oban_integration_resource.ex (REMOVED: AshPPlan.Oban deleted; file absent) | 67 |
 | state_machine_integration_resource.ex | 47 |
 | **sum** | **178** |
 

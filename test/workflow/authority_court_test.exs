@@ -5,6 +5,7 @@ defmodule AshPPlan.Workflow.AuthorityCourtTest do
   `:do` poisons an otherwise valid model, and the court must refuse it.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Workflow.{Authority, Model}
 

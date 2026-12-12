@@ -4,7 +4,7 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
   adapters over a real Bandit socket and compares with a direct call on the same inputs
   (JSON round trip), plus typed 422 refusals. No mocks; no sleeps.
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.ExecutionReceipt
   alias AshPPlan.MirrorSim.{Ext10, Server}
@@ -12,7 +12,8 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
   alias AshPPlan.ProcessEvidence.{AshEx4pm, Ex4pm, Xaas}
   alias AshPPlan.ProcessEvidence.Event, as: PEvent
 
-  setup do
+  # One real Bandit socket for the whole module; every court is stateless over HTTP.
+  setup_all do
     {:ok, _} = Application.ensure_all_started(:inets)
     pid = start_supervised!({Server, port: 0})
     {:ok, base: Server.base_url(pid)}
@@ -358,6 +359,8 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
       assert g2["status"] == "ingested"
     end
 
+    # First introspection of the Ash resource + module-existence probes measured 0.28s.
+    @tag :slow
     test "activities of a real ex4pm resource, and typed refusals", %{base: base} do
       assert {200, %{"activities" => acts}} =
                post(base, "/ext10/ashex4pm/activities", %{

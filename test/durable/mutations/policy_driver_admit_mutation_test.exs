@@ -17,6 +17,8 @@ defmodule AshPPlan.Reactor.Durable.Mutations.PolicyDriverAdmitMutationTest do
   """
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.FOND
   alias AshPPlan.Reactor.Durable.PolicyDriver
 

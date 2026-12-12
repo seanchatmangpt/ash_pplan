@@ -197,6 +197,12 @@ defmodule AshPPlan.POWL.Dsl do
         type: {:list, :atom},
         default: [],
         doc: "Step names treated as silent τ-transitions (`l(t) = :tau`)."
+      ],
+      known_compensators: [
+        type: {:list, {:or, [:atom, :string]}},
+        default: [],
+        doc:
+          "Externally declared compensator names/IRIs accepted by `compensated_by` in addition to declared steps."
       ]
     ]
   }
@@ -236,6 +242,7 @@ defmodule AshPPlan.POWL.Dsl do
           do_branch: atom() | nil,
           redo_branch: atom() | nil,
           silent_steps: MapSet.t(atom()),
+          known_compensators: MapSet.t(atom() | String.t()),
           edges: [Edge.t()],
           transitions: %{optional(atom()) => Transition.t()}
         }
@@ -275,6 +282,13 @@ defmodule AshPPlan.POWL.Dsl do
       do_branch: Transformer.get_option(dsl_state, [:powl], :do_branch),
       redo_branch: Transformer.get_option(dsl_state, [:powl], :redo_branch),
       silent_steps: MapSet.new(explicit_silent ++ transition_silent),
+      known_compensators:
+        MapSet.new(
+          case Transformer.get_option(dsl_state, [:powl], :known_compensators) do
+            list when is_list(list) -> list
+            _ -> []
+          end
+        ),
       edges: edges,
       transitions: transitions
     }

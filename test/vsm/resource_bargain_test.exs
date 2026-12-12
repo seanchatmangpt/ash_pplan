@@ -1,5 +1,6 @@
 defmodule AshPPlan.VSM.ResourceBargainTest do
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.VSM.ResourceBargain
 

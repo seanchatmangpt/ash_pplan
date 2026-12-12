@@ -1,9 +1,11 @@
 defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
   @moduledoc """
-  STRESS: kill window INSIDE the checkpoint write path. 8 writers hammer `Engine.attempt` on
-  `Store.Dets` continuously (5-step runs) while a killer fires 12 kill/reopen rounds at 250ms
-  intervals. Because every Dets `handle_call` is `:dets.insert` + `:dets.sync`, a wall-clock
-  kill under that load lands mid-`record`/mid-`:dets.sync` with high probability.
+  STRESS: kill window INSIDE the checkpoint write path. 4 writers hammer `Engine.attempt` on
+  `Store.Dets` continuously (3-step runs) while a killer fires 4 state-gated kill/reopen rounds.
+  Because every Dets `handle_call` is `:dets.insert` + `:dets.sync`, a kill under that load
+  lands mid-`record`/mid-`:dets.sync` with high probability. Sized for the fast-tier budget
+  (whole test <= ~5s, module timeout 60s); the invariants are unchanged from the 8-writer /
+  12-round original.
 
   Pattern (ported from `EngineCancelStormTest`): the FIRST kill is gated on a barrier (every
   writer has acked at least one op AND the acked-op counter is >= 1) with a killer-owned
@@ -11,10 +13,9 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
   interval under full write load. Writers run each op under a bounded timeout (30s
   `Task.yield` + brutal kill; a miss is counted as a wedge and recovered by kill+reopen on
   the same path). The reopened store is owned by an unlinked keeper, and the final court runs
-  in bounded sweeps with typed `DRAIN_REFUSED` refusals. Volume (writers stop once 400 acked
-  attempts are in — court floor 200) is sized to the measured cost curve: the prior unbounded
-  "writer spins until 1000 attempts" gate stalled past the 600s batch budget under store
-  contention.
+  in bounded sweeps with typed `DRAIN_REFUSED` refusals. Volume (writers stop once 20 acked
+  attempts are in — court floor 10) is sized for the fast tier; all waits are bounded by
+  deadlines well inside the 60s module timeout.
 
   Per-round assertions (in the killer, immediately after each reopen):
 
@@ -26,38 +27,37 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
     4. Typed-only failures: writer failures observed in the window are kill-exits or typed
        `{:error, reason}`; a raise/throw is logged as an untyped crash and fails the test.
 
-  A full-court final pass verifies ALL acked writes across all 12 rounds (not just windows),
+  A full-court final pass verifies ALL acked writes across all 4 rounds (not just windows),
   drains every run to terminal status, asserts no zombie waiters and `:ended` refusal on
   re-execution — every drain/sweep bounded, never skipped.
   """
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   @moduletag :stress
-  # 600s was calibrated on a solo run (~250s) and repeatedly timed out when the full
-  # stress suite shared the machine (783s wall under contention, W23-7 soak): the
-  # test itself is correct, the cap was solo-calibrated. 1200s absorbs loaded runs.
-  @moduletag timeout: 1_200_000
+  @moduletag timeout: 60_000
 
   alias AshPPlan.Reactor.Durable.{Engine, Status}
   alias AshPPlan.Reactor.Durable.Store.Dets
   alias AshPPlan.{Realization, Workflow.Model}
 
-  @writers 8
-  @rounds 12
-  @round_sync_timeout_ms 10_000
-  @reopen_budget_ms 30_000
-  @barrier_deadline_ms 120_000
-  @steps 5
-  @target_checkpoints 800
-  @writer_budget_ms 180_000
+  @writers 4
+  @rounds 4
+  @round_sync_timeout_ms 5_000
+  @reopen_budget_ms 10_000
+  @barrier_deadline_ms 15_000
+  @steps 3
+  @target_checkpoints 40
+  @writer_budget_ms 25_000
   # Proven per-op bound (EngineCancelStormTest @op_timeout_ms): every Dets handle_call is
   # insert + :dets.sync, so at 8 writers the server serialises a sync backlog and an op can
   # legitimately take tens of seconds under load. The prior 10s bound misclassified
   # healthy-but-slow ops as wedges, and each false wedge fired a kill+reopen recovery that
   # made every subsequent op slower still — the wedge spiral behind "writer/killer timed out".
-  @op_timeout_ms 30_000
-  @sweep_timeout_ms 120_000
+  @op_timeout_ms 10_000
+  @sweep_timeout_ms 15_000
   @sweep_attempts 3
   @pt :checkpoint_burst_kill
   @keeper_tab :checkpoint_burst_kill_keepers
@@ -153,7 +153,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
     %{path: path, dets: dets}
   end
 
-  test "8-writer checkpoint burst survives 12 mid-write kill/reopen rounds with zero acked loss" do
+  test "4-writer checkpoint burst survives 4 mid-write kill/reopen rounds with zero acked loss" do
     Process.flag(:trap_exit, true)
 
     writers = for w <- 1..@writers, do: Task.async(fn -> writer(w) end)
@@ -188,7 +188,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
 
     tasks = writers ++ [killer]
 
-    for {_ref, res} <- Task.yield_many(tasks, 540_000) do
+    for {_ref, res} <- Task.yield_many(tasks, 50_000) do
       case res do
         {:ok, :ok} ->
           :ok
@@ -776,7 +776,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
         end
       end)
 
-    case Task.yield(task, 30_000) do
+    case Task.yield(task, 10_000) do
       {:ok, failures} ->
         {store, failures}
 

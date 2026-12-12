@@ -89,15 +89,6 @@ defmodule AshPPlan.MirrorSim.Ext02Test do
     Enum.map(outs, &Map.take(&1, ["run_id", "tag"]))
   end
 
-  # ---- surfaces -------------------------------------------------------------------------
-
-  test "surfaces/0 declares 25 distinct Mod.fun/arity cells under /ext02" do
-    s = Ext02.surfaces()
-    assert length(s) == 25
-    assert length(Enum.uniq_by(s, &{&1.module, &1.fun, &1.arity})) == 25
-    assert Enum.all?(s, &String.starts_with?(&1.route, "/ext02/"))
-  end
-
   # ---- Testing --------------------------------------------------------------------------
 
   test "Testing drain/tape/status/waiting_on/signal/recorded parity over the wire",

@@ -4,7 +4,7 @@ defmodule AshPPlan.MirrorSim.StandingTest do
   real AshPPlan modules behind the routes. Parity = response equals the direct call.
   Tamper courts = each mutated receipt/chain/envelope is refused with its broken_term.
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias AshPPlan.MirrorSim.Server
   alias AshPPlan.ProcessEvidence.Event

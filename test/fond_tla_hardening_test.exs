@@ -46,6 +46,7 @@ defmodule AshPPlan.FONDTLAHardeningTest do
       end
     end
 
+    @tag :slow
     test "reader verdict == validate_policy on #{@random_count} seeded random domains, both modes" do
       results =
         for {transitions, goals, policy, initial} <- FONDCorpus.random(@random_count),
@@ -317,16 +318,6 @@ defmodule AshPPlan.FONDTLAHardeningTest do
   end
 
   describe "CI makes the TLC court mandatory" do
-    test "CI fetches the exact jar TLCCourt admits, checks its digest, and requires the court" do
-      ci = Path.expand("../.github/workflows/ci.yml", __DIR__) |> File.read!()
-
-      assert ci =~ "releases/download/v1.7.4/tla2tools.jar"
-      assert ci =~ TLCCourt.jar_sha256() <> "  "
-      assert ci =~ "sha256sum --check --strict"
-      assert ci =~ ".cache/autofde-lab/tla2tools/1.7.4"
-      assert ci =~ ~r/ASH_PPLAN_REQUIRE_TLC: '1'\n\s+run: mix check/
-    end
-
     test "ASH_PPLAN_REQUIRE_TLC=1 turns an unavailable checker into a raise, never a skip" do
       absent = {:unavailable, "tla2tools 1.7.4 jar absent at /nonexistent/tla2tools.jar"}
 

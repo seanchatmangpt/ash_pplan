@@ -20,6 +20,8 @@ defmodule AshPPlan.Workflow.DslVerifiersCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.Workflow
   alias AshPPlan.Workflow.Model
 
@@ -340,6 +342,7 @@ defmodule AshPPlan.Workflow.DslVerifiersCourtTest do
       assert [%{depends_on: [:z_task]}] = Enum.filter(model.tasks, &(&1.id == :a_task))
     end
 
+    @tag :slow
     test "invariant: model identity is deterministic across independent compiles" do
       body = "workflow do\n name :same\n task :a, capability: \"Work.Select\"\n end"
       left = compile_ok!(body)

@@ -23,6 +23,8 @@ defmodule AshPPlan.Hardening.FondPolicyFuzzTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.FOND
 
   @states [:a, :b, :c, :done]

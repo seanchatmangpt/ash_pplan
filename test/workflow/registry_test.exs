@@ -6,6 +6,7 @@ defmodule AshPPlan.Workflow.RegistryTest do
   Anti-vacuity: each filter is broken by a requirement it must reject.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Providers.Registry
 

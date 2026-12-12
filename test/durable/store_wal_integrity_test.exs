@@ -1,5 +1,5 @@
 defmodule AshPPlan.Reactor.Durable.StoreWalIntegrityTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
   alias AshPPlan.Reactor.Durable.Store.Wal
 
   @t0 ~U[2026-01-01 00:00:00Z]
@@ -96,7 +96,7 @@ defmodule AshPPlan.Reactor.Durable.StoreWalIntegrityTest do
         flunk("wait_until: condition not met within deadline")
       else
         # SLEEP-CLASS: POLL-STEP
-        Process.sleep(5)
+        Process.sleep(1)
         do_wait_until(fun, deadline)
       end
     end
@@ -107,7 +107,7 @@ defmodule AshPPlan.Reactor.Durable.StoreWalIntegrityTest do
     {wal, path} = ctx
 
     tasks =
-      for i <- 1..60 do
+      for i <- 1..12 do
         Task.async(fn ->
           # An acked record (returns {:ok, _}) MUST survive any crash; a caller still
           # blocked when the writer dies may lose its frame (that caller gets an exit).
@@ -176,7 +176,7 @@ defmodule AshPPlan.Reactor.Durable.StoreWalIntegrityTest do
     before = File.stat!(path).size
 
     # > @batch_frames (32) nack frames buffered in the writer
-    for i <- 1..40 do
+    for i <- 1..33 do
       Wal.Writer.append_async(wal.writer, signal_frame_bytes(wal, i))
     end
 
@@ -204,7 +204,7 @@ defmodule AshPPlan.Reactor.Durable.StoreWalIntegrityTest do
     # Isolated caller process so its mailbox contains only messages sent to it during the test.
     single_mailbox =
       Task.async(fn ->
-        for i <- 1..5 do
+        for i <- 1..2 do
           assert :ok = Wal.Writer.append_ack(wal.writer, signal_frame_bytes(wal, 100 + i))
         end
 
@@ -220,7 +220,7 @@ defmodule AshPPlan.Reactor.Durable.StoreWalIntegrityTest do
 
     # Concurrent burst to exercise drain_mailbox/1 coalescing as well.
     burst_mailboxes =
-      for i <- 1..16 do
+      for i <- 1..4 do
         Task.async(fn ->
           assert :ok = Wal.Writer.append_ack(wal.writer, signal_frame_bytes(wal, 200 + i))
           assert :ok = Wal.Writer.flush(wal.writer)

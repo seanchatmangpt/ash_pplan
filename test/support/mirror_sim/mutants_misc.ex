@@ -1,6 +1,6 @@
 defmodule AshPPlan.MirrorSim.MutantsMisc do
   @moduledoc """
-  Mutant catalog E (misc side) as data: Oban projection, Action.Run, Capability / CapabilityPack,
+  Mutant catalog E (misc side) as data: Action.Run, Capability / CapabilityPack,
   ManufactureTargets, Airbus Turtle ingest, Telemetry (event / emit / broadcaster / buffering
   emitter), ProcessEvidence (+ Ex4pm, Xaas) and the generated example providers.
 
@@ -16,7 +16,6 @@ defmodule AshPPlan.MirrorSim.MutantsMisc do
   mutate a scratch copy only.
   """
 
-  @ob "lib/ash_pplan/oban.ex"
   @ar "lib/ash_pplan/action/run.ex"
   @ca "lib/ash_pplan/capability.ex"
   @cp "lib/ash_pplan/capability_pack.ex"
@@ -30,7 +29,6 @@ defmodule AshPPlan.MirrorSim.MutantsMisc do
   @ex "lib/ash_pplan/process_evidence/ex4pm.ex"
   @xa "lib/ash_pplan/process_evidence_xaas.ex"
 
-  @c_ob "test/mirror_sim/oban_test.exs"
   @c_ar "test/action_run_test.exs"
   @c_ca "test/mirror_sim/capability_test.exs"
   @c_cp "test/workflow/capability_pack_test.exs"
@@ -47,119 +45,6 @@ defmodule AshPPlan.MirrorSim.MutantsMisc do
   @spec catalog() :: [map()]
   def catalog do
     [
-      # --- oban -------------------------------------------------------------------------------
-      m(
-        "OB-01",
-        @ob,
-        ~S'defp active_state?(state), do: state in [nil, :active]',
-        ~S'defp active_state?(state), do: state in [nil]',
-        @c_ob
-      ),
-      m(
-        "OB-02",
-        @ob,
-        ~S'Map.get(activation, :scheduler_cron) not in [nil, false]',
-        ~S'Map.get(activation, :scheduler_cron) not in [nil]',
-        @c_ob
-      ),
-      m(
-        "OB-03",
-        @ob,
-        ~S'worker_attempts > 1 || scheduler_attempts > 1',
-        ~S'worker_attempts > 1 && scheduler_attempts > 1',
-        @c_ob
-      ),
-      m("OB-04", @ob, ~S'persister not in [nil, :none]', ~S'persister not in [nil]', @c_ob),
-      m("OB-05", @ob, ~S'      [nil] -> false', ~S'      [nil] -> true', @c_ob),
-      m(
-        "OB-06",
-        @ob,
-        ~S'Map.get(activation.authority, :shared_context) not in [nil, false, []]',
-        ~S'Map.get(activation.authority, :shared_context) not in [nil]',
-        @c_ob
-      ),
-      m(
-        "OB-07",
-        @ob,
-        ~S'retryable?: false, reason: reason}',
-        ~S'retryable?: true, reason: reason}',
-        @c_ob
-      ),
-      m(
-        "OB-08",
-        @ob,
-        ~S'def observation(:ok), do: %{state: :succeeded, terminal?: true}',
-        ~S'def observation(:ok), do: %{state: :succeeded, terminal?: false}',
-        @c_ob
-      ),
-      m(
-        "OB-09",
-        @ob,
-        ~S'%{state: :snoozed, terminal?: false, retryable?: true, snooze_for: seconds}',
-        ~S'%{state: :snoozed, terminal?: true, retryable?: true, snooze_for: seconds}',
-        @c_ob
-      ),
-      m(
-        "OB-10",
-        @ob,
-        ~S'when is_integer(seconds) and seconds >= 0 do',
-        ~S'when is_integer(seconds) and seconds > 0 do',
-        @c_ob
-      ),
-      m(
-        "OB-11",
-        @ob,
-        ~S'nil -> %{state: :failed, terminal?: false, retryable?: true, error: error}',
-        ~S'nil -> %{state: :failed, terminal?: false, retryable?: false, error: error}',
-        @c_ob
-      ),
-      m(
-        "OB-12",
-        @ob,
-        ~S'nil -> %{state: :unknown, terminal?: false, value: error}',
-        ~S'nil -> %{state: :failed, terminal?: false, value: error}',
-        @c_ob
-      ),
-      m("OB-13", @ob, ~S'      reason: :discard,', ~S'      reason: :cancel,', @c_ob),
-      m("OB-14", @ob, ~S'if AshOban in Spark.extensions(resource) do', ~S'if true do', @c_ob),
-      m("OB-15", @ob, ~S'if Spark.Dsl.is?(resource, Ash.Resource) do', ~S'if true do', @c_ob),
-      m(
-        "OB-16",
-        @ob,
-        ~S'if trigger in AshOban.Info.oban_triggers(resource) do',
-        ~S'if true do',
-        @c_ob
-      ),
-      m(
-        "OB-17",
-        @ob,
-        ~S'|> Enum.sort_by(&{&1.kind, &1.name})',
-        ~S'|> Enum.sort_by(&{&1.name, &1.kind})',
-        @c_ob
-      ),
-      m(
-        "OB-18",
-        @ob,
-        ~S'Enum.any?(all_activations, &(not active?(&1)))',
-        ~S'Enum.any?(activations, &(not active?(&1)))',
-        @c_ob
-      ),
-      m(
-        "OB-19",
-        @ob,
-        ~S'all_triggers != [] && Enum.all?(all_triggers, &scheduler_identity_stable?/1)',
-        ~S'Enum.all?(all_triggers, &scheduler_identity_stable?/1)',
-        @c_ob
-      ),
-      m(
-        "OB-20",
-        @ob,
-        ~S'chunk_processing_available?: pro?,',
-        ~S'chunk_processing_available?: true,',
-        @c_ob,
-        "Equivalent when the installed AshOban reports pro?() == true; a kill requires a " <>
-          "non-Pro environment and a court asserting chunk_processing_available? false."
-      ),
       # --- action run -------------------------------------------------------------------------
       m("AR-01", @ar, ~S'if plan_iri in plans do', ~S'if true do', @c_ar),
       m(

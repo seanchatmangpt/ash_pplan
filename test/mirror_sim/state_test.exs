@@ -315,6 +315,7 @@ defmodule AshPPlan.MirrorSim.StateTest do
     refused!(base, "/state/realization/op_for", %{capability: 5}, "capability_must_be_string")
   end
 
+  @tag :slow
   test "realization new: legal binding admitted, illegal binding refused", %{base: base} do
     [adapter | _] = Realization.adapters()
     adapter_s = Atom.to_string(adapter)

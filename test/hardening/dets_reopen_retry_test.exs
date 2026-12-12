@@ -12,6 +12,7 @@ defmodule AshPPlan.Reactor.Durable.DetsReopenRetryTest do
   Chicago discipline: real DETS files, real process kills, no mocks.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Store.Dets
 
@@ -35,6 +36,7 @@ defmodule AshPPlan.Reactor.Durable.DetsReopenRetryTest do
     %{path: path}
   end
 
+  @tag :slow
   test "kill mid-sync with large blobs, immediate reopen succeeds within budget" do
     path = get_ctx(:path)
 

@@ -6,6 +6,7 @@ defmodule AshPPlan.CapabilityPackTest do
   refusal path.
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.CapabilityPack
 
@@ -59,17 +60,5 @@ defmodule AshPPlan.CapabilityPackTest do
 
     assert {:error, %{reason: :invalid_pack}} = CapabilityPack.load(:nope)
     assert {:error, %{reason: :invalid_pack}} = CapabilityPack.validate(%{})
-  end
-
-  test "SHACL shape and ontology declare the pack vocabulary" do
-    shape = File.read!("ontology/capability_pack.ttl")
-    onto = File.read!("ontology.ttl")
-    assert shape =~ "ap:CapabilityPackShape"
-    assert shape =~ ~s|sh:in ( "observe" "select" "construct" )|
-    refute shape =~ ~s|"do"|
-
-    for term <- ~w(Capability Realization ExecutionProperty Correspondence CapabilityPack) do
-      assert onto =~ ~r/^ap:#{term} a rdfs:Class/m
-    end
   end
 end

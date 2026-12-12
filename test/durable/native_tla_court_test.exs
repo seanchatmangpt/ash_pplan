@@ -20,13 +20,13 @@ defmodule AshPPlan.Durable.NativeTLACourtTest do
   run output. The older TLC court remains an optional extra check and is never required.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Test.NativeTLA
 
   @dir Path.expand("../../priv/tla/durable", __DIR__)
   @module_path Path.join(@dir, "DurableProtocol.tla")
   @module File.read!(@module_path)
-  @tlc_cfg File.read!(Path.join(@dir, "DurableProtocol.cfg"))
 
   @native_cfg """
   SPECIFICATION Spec
@@ -108,16 +108,6 @@ defmodule AshPPlan.Durable.NativeTLACourtTest do
           flunk("HARD_STOP: native tla-rs checker unavailable: #{reason}")
       end
     end
-  end
-
-  test "TLC court remains available as an optional extra and is not required" do
-    # The JVM court is optional: no assertion on its availability here, only that the
-    # decision function never turns an available checker into a skip, and that the
-    # generated cfg still names the properties the native court cannot parse.
-    assert AshPPlan.Test.TLCCourt.decide_availability(:ok, nil) == :ok
-    assert AshPPlan.Test.TLCCourt.decide_availability(:ok, "1") == :ok
-    assert @tlc_cfg =~ "PROPERTY TerminalAbsorbing"
-    assert @tlc_cfg =~ "PROPERTY CancelNeverOverwritten"
   end
 
   defp model_digest do

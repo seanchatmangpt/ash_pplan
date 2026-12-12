@@ -12,6 +12,7 @@ defmodule AshPPlan.Reactor.Durable.SettleFsmTest do
   `Status` flips the `Status.can?/2` assertion and the mid-run completion test.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   Code.require_file("lane_b_fixture.exs", __DIR__)
 

@@ -19,6 +19,8 @@ defmodule AshPPlan.Reactor.Durable.Mutations.CounterfactualDigestMutationTest do
   """
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Reactor.Durable.{Clock, Counterfactual, Engine}
   alias AshPPlan.Reactor.Durable.Store.Ets
   alias AshPPlan.Test.{DurableFx, Effects}

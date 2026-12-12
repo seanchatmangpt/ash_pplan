@@ -17,6 +17,7 @@ defmodule AshPPlan.Reactor.Durable.Mutations.MigrationOrphanMutationTest do
   the production source itself with one mechanical break.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   Code.require_file("lane_b_fixture.exs", Path.expand("..", __DIR__))
 
@@ -90,6 +91,7 @@ defmodule AshPPlan.Reactor.Durable.Mutations.MigrationOrphanMutationTest do
     assert [:select, :execute] = Enum.map(orphans, & &1.task)
   end
 
+  @tag :slow
   test "MUTATION (orphan refusal removed): the same migration is admitted and the court assertion is violated",
        %{
          store: store,

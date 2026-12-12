@@ -14,6 +14,7 @@ defmodule AshPPlan.Reactor.Durable.StatusFuzzTest do
   (i.e. `can?` must be false for every non-status term).
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Status
 
@@ -67,6 +68,12 @@ defmodule AshPPlan.Reactor.Durable.StatusFuzzTest do
       flunk("Status.#{label} raised on #{inspect(label_axes(label))}: #{Exception.message(e)}")
   end
 
+  defp safe_can(a, b) do
+    Status.can?(a, b)
+  rescue
+    e -> {:raised, Exception.message(e)}
+  end
+
   defp label_axes({f, x}), do: "#{f}(#{inspect(x, limit: 3)})"
   defp label_axes({f, x, y}), do: "#{f}(#{inspect(x, limit: 3)}, #{inspect(y, limit: 3)})"
 
@@ -94,11 +101,12 @@ defmodule AshPPlan.Reactor.Durable.StatusFuzzTest do
     test "can?/2 over every ordered pair of terms" do
       ts = terms()
 
-      for a <- ts, b <- ts do
-        assert_no_raise({:can?, a, b}, fn ->
-          assert is_boolean(Status.can?(a, b))
-        end)
-      end
+      non_boolean =
+        for a <- ts, b <- ts, not is_boolean(safe_can(a, b)) do
+          {a, b}
+        end
+
+      assert non_boolean == []
     end
 
     test "all/0 has no duplicates and covers the documented type" do
@@ -145,10 +153,13 @@ defmodule AshPPlan.Reactor.Durable.StatusFuzzTest do
       # everywhere — total-false over garbage included, no special cases.
       ts = terms()
 
-      for from <- ts, to <- ts do
-        assert Status.can?(from, to) == MapSet.member?(@model_pairs, {from, to}),
-               "can?(#{inspect(from, limit: 2)}, #{inspect(to, limit: 2)}) off-model"
-      end
+      # Messages are built only on mismatch (eager inspect over ~2000 pairs dominated runtime).
+      off_model =
+        for from <- ts, to <- ts, Status.can?(from, to) != MapSet.member?(@model_pairs, {from, to}) do
+          "can?(#{inspect(from, limit: 2)}, #{inspect(to, limit: 2)}) off-model"
+        end
+
+      assert off_model == []
     end
   end
 

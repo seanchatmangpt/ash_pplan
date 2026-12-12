@@ -154,6 +154,7 @@ defmodule AshPPlan.MirrorSim.KillDurableTest do
       the requested milliseconds.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.FOND
   alias AshPPlan.MirrorSim.KillDurableFx, as: Fx

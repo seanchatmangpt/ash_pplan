@@ -1,5 +1,6 @@
 defmodule AshPplan.StoreHardeningTest do
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Store.Wal, as: Wal
   alias Mix.Tasks.AshPplan.Gen.Workflow

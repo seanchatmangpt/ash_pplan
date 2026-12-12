@@ -27,6 +27,8 @@ defmodule AshPPlan.BurnIn.DetsRefusalRestartCourtTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.FOND
   alias AshPPlan.Reactor.Durable.Engine
   alias AshPPlan.Reactor.Durable.PolicyDriver

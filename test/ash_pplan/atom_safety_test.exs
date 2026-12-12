@@ -1,5 +1,6 @@
 defmodule AshPPlan.AtomSafetyTest do
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.{FOND, Realization}
   alias AshPPlan.Airbus.Transpiler

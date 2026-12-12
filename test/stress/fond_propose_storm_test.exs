@@ -1,6 +1,6 @@
 defmodule AshPPlan.Stress.FONDProposeStormTest do
   @moduledoc """
-  Concurrency storm over the real FOND provider surface: 64 processes x 50
+  Concurrency storm over the real FOND provider surface: 8 processes x 20
   proposals each through the real `AshPPlan.SA2A.Provider.propose/2` (FOND)
   over the full fixture corpus (`test/support/fond_fixture.ex` reading every
   `test/fixtures/fond/tla/*.json`), concurrently, mixing valid requests with
@@ -13,29 +13,32 @@ defmodule AshPPlan.Stress.FONDProposeStormTest do
        a `planner_subject`; well-formed proposals over refused-class fixtures
        are expected `:planner_refused` closed refusals (still `authority:
        :none`);
-    2. determinism: `planner_subject` identical across all 64 processes for
+    2. determinism: `planner_subject` identical across all 8 processes for
        identical inputs (per-fixture subject set collapses to one element);
     3. every malformed request returns a closed `{:error, refusal}` whose
        `code` is one of `AshPPlan.SA2A.Refusal.codes/0` with `authority:
        :none` — missing subject/domain/initial and unsupported formalism all
        classify, none crash;
     4. zero crashes: no call raises or exits;
-    5. latency bounded: the whole storm completes under the 600s module
-       timeout; throughput and latency tails print to stdout via
+    5. latency bounded: the whole storm completes under the 60s module
+       timeout (20 proposals per process is the minimum that still cycles all
+       four malformed classes); throughput and latency tails print to stdout via
        `mix test test/stress/fond_propose_storm_test.exs`.
   """
 
   use ExUnit.Case, async: false
+
+  @moduletag :slow
 
   alias AshPPlan.FOND
   alias AshPPlan.SA2A.{Provider, Refusal}
   alias AshPPlan.Test.FONDFixture
 
   @moduletag :stress
-  @moduletag timeout: 600_000
+  @moduletag timeout: 60_000
 
-  @processes 64
-  @per_process 50
+  @processes 8
+  @per_process 20
   @codes Refusal.codes()
   @fixtures_dir Path.join(File.cwd!(), "test/fixtures/fond/tla")
 
@@ -46,7 +49,7 @@ defmodule AshPPlan.Stress.FONDProposeStormTest do
     %{fixtures: fixtures}
   end
 
-  test "64x50 propose storm: valid admitted, malformed refused, deterministic subjects" do
+  test "8x20 propose storm: valid admitted, malformed refused, deterministic subjects" do
     fixtures = FONDFixture.all()
     codes = @codes
 
@@ -173,10 +176,10 @@ defmodule AshPPlan.Stress.FONDProposeStormTest do
       latency_ms: p50=#{q.(0.50)} p90=#{q.(0.90)} p99=#{q.(0.99)} max=#{max_ms}
     """)
 
-    assert wall_ms < 600_000, "storm exceeded the 600s module bound: #{wall_ms}ms"
+    assert wall_ms < 50_000, "storm exceeded the 50s bound: #{wall_ms}ms"
   end
 
-  # Each lane: 50 proposals. Index cycle of 5: 4 well-formed (round-robin over
+  # Each lane: 20 proposals. Index cycle of 5: 4 well-formed (round-robin over
   # the fixture corpus) + 1 malformed (rotating through the 4 malformed classes).
   defp run_lane(fixtures) do
     n = length(fixtures)

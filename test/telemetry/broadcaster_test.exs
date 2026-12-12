@@ -1,5 +1,6 @@
 defmodule AshPPlan.Telemetry.BroadcasterTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Telemetry.Broadcaster
   alias AshPPlan.Telemetry.Event
@@ -142,6 +143,7 @@ defmodule AshPPlan.Telemetry.BroadcasterTest do
     assert subscriber_alive?(live)
   end
 
+  @tag :slow
   test "unsubscribe stops delivery", %{server: server} do
     parent = self()
 

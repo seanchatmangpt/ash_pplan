@@ -26,7 +26,7 @@ Scaffolded reference skeletons for all 159 lib modules in 29 namespace groups, e
 | `AshPPlan.FOND` | 19 | [ashpplan_fond.md](./ashpplan_fond.md) |
 | `AshPPlan.FrontierEvidence` | 1 | [ashpplan_frontierevidence.md](./ashpplan_frontierevidence.md) |
 | `AshPPlan.ManufactureTargets` | 1 | [ashpplan_manufacturetargets.md](./ashpplan_manufacturetargets.md) |
-| `AshPPlan.Oban` | 1 | [ashpplan_oban.md](./ashpplan_oban.md) |
+| `AshPPlan.Scheduler` | 1 | [ashpplan_oban.md](./ashpplan_oban.md) |
 | AshPPlan.PolicyClosure | 1 | [ashpplan_policyclosure.md](./ashpplan_policyclosure.md) |
 | `AshPPlan.ProcessEvidence` | 4 | [ashpplan_processevidence.md](./ashpplan_processevidence.md) |
 | `AshPPlan.Provider` | 1 | [ashpplan_provider.md](./ashpplan_provider.md) |

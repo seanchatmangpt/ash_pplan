@@ -1,6 +1,6 @@
 # Public API
 
-ash_pplan v26.12.1 — "P-PLAN/PROV-O control plane over Ash, AshStateMachine, Reactor and AshOban"
+ash_pplan v26.12.1 — "P-PLAN/PROV-O control plane over Ash, AshStateMachine, Reactor"
 (`mix.exs`).
 
 Orientation: `AshPPlan` (`lib/ash_pplan.ex`) is the facade most consumers need. The
@@ -53,19 +53,8 @@ Descriptor delegation (observation only; owners keep authority):
 | `state_machine_capabilities/1` | `StateMachine.capabilities/1` |
 | `state_machine_next_states/1,2` | `StateMachine.possible_next_states/1,2` |
 | `state_machine_diagram/2` | `StateMachine.Charts.render/2` (type `:state` or `:flow`) |
-| `oban/1` | `Oban.describe_resource/1` |
-| `oban_capabilities/1` | `Oban.capabilities/1` |
-| `oban_activations/1` | `Oban.activations/1` |
-| `oban_activation/2` | `Oban.fetch_activation/2` |
-| `oban_observation/1` | `Oban.observation/1` |
 | `control_plane/1` | `ControlPlane.describe/1` |
 | `reactor_outcome_state/1` | `ReactorOutcome.state/1` |
-
-CONSTRUCT boundary:
-
-| Function | Notes |
-|---|---|
-| `construct_oban_trigger/3` | Delegates to `Oban.construct_trigger/3`. Builds the trigger job changeset; does **not** insert. Ceiling `:construct`; insertion/scheduling/execution stay with AshOban/Oban (`lib/ash_pplan/oban.ex`). |
 
 Compilation and execution:
 
@@ -162,12 +151,12 @@ executor (`lib/ash_pplan/compiler.ex`).
 
 ### AshPPlan.ControlPlane
 
-Purpose: composes Ash, AshStateMachine, AshOban and Reactor capability surfaces
+Purpose: composes Ash, AshStateMachine and Reactor capability surfaces
 into one descriptive descriptor; joins admitted facts, never authorizes or runs
 (`lib/ash_pplan/control_plane.ex`).
 
 - `describe/1` — `(resource) :: {:ok, map()} | {:error, map()}`; keys: `resource`, `actions`,
-  `state_machine`, `oban`, `action_links`, `closure`, `authority`, `gaps`. Optional surfaces appear
+  `state_machine`, `action_links`, `closure`, `authority`, `gaps`. Optional surfaces appear
   as `%{available?: boolean}`; extension absence never creates capability claims.
 - `action_catalog/1` — Ash actions as planner-visible metadata (name, type, flags, arguments)
   without invoking them.
@@ -233,28 +222,29 @@ Authority: validation and rendering only. No function here executes actions.
 | `FOND.SupervisionSession` (`lib/ash_pplan/fond/supervision_session.ex`) | Provider-aware supervision session | `start/3`; `intent/1`; `observe_outcome/3`; `observe_provider_health/4`; `replace_registry/2`; `rebind/1`. |
 | `FOND.ProviderRegistry` (`lib/ash_pplan/fond/provider_registry.ex`) | Registry of FOND policy providers with health observation | `new/1`; `put/2`; `remove/2`; `observe_health/5`; `select/2`. |
 
-### AshPPlan.Oban
+### AshPPlan.Scheduler
 
-Purpose: projects AshOban triggers and scheduled actions into planner-visible
-data; AshOban/Oban keep all scheduling and delivery authority
-(`lib/ash_pplan/oban.ex`).
+Purpose: pure OTP delayed-job dispatch — a supervised `GenServer` over
+`Process.send_after/3`. No queue, database or retry engine; supervision owns
+restarts (`lib/ash_pplan/scheduler.ex`). Jobs are held in memory and do not
+survive a scheduler restart; callers needing restart-survival record the
+continuation in `AshPPlan.Reactor.Durable` and re-`schedule/3` on recovery.
 
-- `describe_resource/1` — resolved surface: `activations`, `capabilities`, `authority` map.
-- `activations/1` — every trigger and scheduled action descriptor.
-- `capabilities/1` — resource-specific facts (conditional/temporal activation,
-  retry, actor/tenant/context propagation, chunking, ...) derived only from
-  `:active` activations; identity facts never claimed over an empty set.
-- `fetch_activation/2` — by name.
-- `describe/2` — one resolved `AshOban.Trigger` or `AshOban.Schedule` as grouped descriptor
-  (`eligibility`, `activation`, `delivery`, `authority`, `input`, `failure`, `batching`,
-  `planner_outcomes`).
-- `construct_trigger/3` — `(record, trigger, opts) :: {:ok, changeset}` via
-  `AshOban.build_trigger/3`. **CONSTRUCT boundary only** (`AGENTS.md` fence):
-  no insertion, scheduling or execution; foreign triggers refused
-  (`:foreign_ash_oban_trigger`).
-- `observation/1` — classifies an AshOban/Oban return as bounded planner
-  observation: `:succeeded`, `:snoozed`, `:cancelled` (incl. deprecated
-  `:discard`), `:failed` (retryable), `:unknown`.
+Job types (`t:job/0`): `{:send, pid_or_name, message}` (deliver a message),
+`{module, function, args}` (apply in a fresh unlinked task), or a zero-arity
+function (call in a fresh unlinked task). `t:id/0` is a `pos_integer()`.
+
+- `child_spec/1` — `(keyword) :: Supervisor.child_spec()`; `:name` (default
+  `AshPPlan.Scheduler`) is the child id; `restart: :permanent`.
+- `start_link/1` — `(opts \\ []) :: GenServer.on_start()`; `name: nil` starts
+  it unregistered.
+- `schedule/3` — `(job, delay_ms, opts \\ []) :: {:ok, id} | {:error, map}`;
+  `:server` option (pid or name, default `AshPPlan.Scheduler`). Refusals:
+  `%{reason: :invalid_scheduler_job, job: job}`,
+  `%{reason: :invalid_scheduler_delay, delay_ms: delay_ms}` (delay must be a
+  non-negative integer).
+- `cancel/2` — `(server \\ AshPPlan.Scheduler, id) :: :ok | {:error, :not_found}`.
+- `pending/1` — `(server \\ AshPPlan.Scheduler) :: [id]`, sorted.
 
 ### AshPPlan.ProcessEvidence
 

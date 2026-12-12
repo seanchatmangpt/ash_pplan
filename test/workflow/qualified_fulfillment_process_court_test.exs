@@ -40,6 +40,8 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
     Domain.reset!()
     Ledger.install_adapter!()
     Clock.use_test_clock()
+    # The followup step schedules through the default-named AshPPlan.Scheduler.
+    start_supervised!(AshPPlan.Scheduler)
 
     dir =
       Path.join(

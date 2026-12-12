@@ -1,17 +1,16 @@
 defmodule AshPPlan.MirrorSim.Ext11 do
   @moduledoc """
   Mirror-sim area `/ext11/*`: closes KD rows for `Reactor.Middleware.Observation`,
-  its `Collector`, `Reactor.GenericActionBridge`, `StateMachine.Charts` and
-  `AshPPlan.Oban.describe/2`.
+  its `Collector`, `Reactor.GenericActionBridge` and `StateMachine.Charts`.
 
-  Non-JSON-able inputs (AshOban structs, records, collector pids) are built
+  Non-JSON-able inputs (records, collector pids) are built
   server-side from allowlisted names; outcomes are rendered with
-  `AshPPlan.MirrorSim.Oban.jsonable/1`. Real collaborators only, no fakes.
+  `AshPPlan.MirrorSim.Run.jsonable/1`. Real collaborators only, no fakes.
   """
   use Plug.Router
 
   alias AshPPlan.MirrorSim.Json
-  alias AshPPlan.MirrorSim.Oban, as: SimOban
+  alias AshPPlan.MirrorSim.Run, as: SimRun
   alias AshPPlan.Reactor.GenericActionBridge, as: Bridge
   alias AshPPlan.Reactor.Middleware.Observation
   alias AshPPlan.Reactor.Middleware.Observation.Collector
@@ -20,11 +19,6 @@ defmodule AshPPlan.MirrorSim.Ext11 do
   @chart_resources %{
     "integration" => AshPPlan.StateMachineIntegrationResource,
     "plain" => AshPPlan.DescriptorFixtures.PlainResource
-  }
-
-  @oban_resources %{
-    "AshPPlan.ObanIntegrationResource" => AshPPlan.ObanIntegrationResource,
-    "AshPPlan.DescriptorFixtures.PlainResource" => AshPPlan.DescriptorFixtures.PlainResource
   }
 
   plug(:match)
@@ -60,8 +54,7 @@ defmodule AshPPlan.MirrorSim.Ext11 do
         route: "/ext11/bridge/primary_key_matches"
       },
       %{module: Charts, fun: :render, arity: 1, route: "/ext11/charts/render"},
-      %{module: Charts, fun: :render, arity: 2, route: "/ext11/charts/render"},
-      %{module: AshPPlan.Oban, fun: :describe, arity: 2, route: "/ext11/oban/describe"}
+      %{module: Charts, fun: :render, arity: 2, route: "/ext11/charts/render"}
     ]
   end
 
@@ -81,11 +74,11 @@ defmodule AshPPlan.MirrorSim.Ext11 do
 
     events = Collector.events(pid)
     :ok = Collector.stop(pid)
-    SimOban.jsonable(events)
+    SimRun.jsonable(events)
   end
 
   get "/observation/events" do
-    Json.send_json(conn, 200, %{"ok" => SimOban.jsonable(Observation.events())})
+    Json.send_json(conn, 200, %{"ok" => SimRun.jsonable(Observation.events())})
   end
 
   post "/collector/scenario" do
@@ -100,23 +93,23 @@ defmodule AshPPlan.MirrorSim.Ext11 do
 
   get "/collector/child_spec" do
     arg = conn.params["arg"] || "ext11"
-    Json.send_json(conn, 200, %{"ok" => SimOban.jsonable(Collector.child_spec(arg))})
+    Json.send_json(conn, 200, %{"ok" => SimRun.jsonable(Collector.child_spec(arg))})
   end
 
   get "/bridge/argument_names" do
-    Json.send_json(conn, 200, %{"ok" => SimOban.jsonable(Bridge.argument_names())})
+    Json.send_json(conn, 200, %{"ok" => SimRun.jsonable(Bridge.argument_names())})
   end
 
   get "/bridge/input_names" do
-    Json.send_json(conn, 200, %{"ok" => SimOban.jsonable(Bridge.input_names())})
+    Json.send_json(conn, 200, %{"ok" => SimRun.jsonable(Bridge.input_names())})
   end
 
   get "/bridge/check_input_mapping" do
-    Json.send_json(conn, 200, %{"ok" => SimOban.jsonable(Bridge.check_input_mapping())})
+    Json.send_json(conn, 200, %{"ok" => SimRun.jsonable(Bridge.check_input_mapping())})
   end
 
   get "/bridge/default_short_name" do
-    Json.send_json(conn, 200, %{"ok" => SimOban.jsonable(Bridge.default_short_name())})
+    Json.send_json(conn, 200, %{"ok" => SimRun.jsonable(Bridge.default_short_name())})
   end
 
   post "/bridge/primary_key_matches" do
@@ -147,20 +140,6 @@ defmodule AshPPlan.MirrorSim.Ext11 do
     end
   end
 
-  get "/oban/describe" do
-    rname = conn.params["resource"] || "AshPPlan.ObanIntegrationResource"
-    aname = conn.params["name"]
-
-    with {:ok, resource} <- Map.fetch(@oban_resources, rname),
-         {:ok, activation} <- find_activation(resource, aname) do
-      Json.send_json(conn, 200, %{
-        "ok" => SimOban.jsonable(AshPPlan.Oban.describe(resource, activation))
-      })
-    else
-      :error -> Json.refuse(conn, "unknown_resource_or_activation", "#{rname}/#{inspect(aname)}")
-    end
-  end
-
   match _ do
     Json.refuse(conn, "unknown_route", "no ext11 route #{conn.method} #{conn.request_path}", 404)
   end
@@ -173,28 +152,8 @@ defmodule AshPPlan.MirrorSim.Ext11 do
   defp chart_result(conn, {:ok, diagram}), do: Json.send_json(conn, 200, %{"ok" => diagram})
 
   defp chart_result(conn, {:error, %{reason: reason} = err}),
-    do: Json.refuse(conn, reason, SimOban.jsonable(Map.delete(err, :reason)) |> Json.encode!())
+    do: Json.refuse(conn, reason, SimRun.jsonable(Map.delete(err, :reason)) |> Json.encode!())
 
   defp chart_result(conn, {:error, other}),
     do: Json.refuse(conn, "error", inspect(other, limit: 20))
-
-  defp find_activation(resource, name) when is_binary(name) do
-    case Code.ensure_loaded(AshOban.Info) do
-      {:module, _} ->
-        resource
-        |> AshOban.Info.oban_triggers_and_scheduled_actions()
-        |> Enum.find(&(Atom.to_string(&1.name) == name))
-        |> case do
-          nil -> :error
-          act -> {:ok, act}
-        end
-
-      _ ->
-        :error
-    end
-  rescue
-    _ -> :error
-  end
-
-  defp find_activation(_resource, _name), do: :error
 end

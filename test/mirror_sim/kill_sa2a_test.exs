@@ -1,5 +1,6 @@
 defmodule AshPPlan.MirrorSim.KillSA2ATest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.SA2A.{Replay, SubjectGuard}
 

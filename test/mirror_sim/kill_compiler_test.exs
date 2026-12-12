@@ -5,7 +5,9 @@ defmodule AshPPlan.MirrorSim.KillCompilerTest do
   Real compiler, final-state / typed-refusal assertions.
   """
 
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
+
+  @moduletag :slow
 
   alias AshPPlan.Compiler
   alias AshPPlan.Compiler.Error

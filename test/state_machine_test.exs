@@ -1,5 +1,6 @@
 defmodule AshPPlan.StateMachineTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.{FOND, StateMachine}
 

@@ -13,6 +13,8 @@ defmodule AshPPlan.A2A.Facade.StatusMappingTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   doctest AshPPlan.A2A.Facade
 
   alias AshPPlan.A2A.Facade

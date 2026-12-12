@@ -18,6 +18,8 @@ defmodule AshPPlan.Reactor.Durable.WalUnwindSemanticsTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias AshPPlan.Reactor.Durable.Store.Ets
   alias AshPPlan.Reactor.Durable.Store.Wal
   alias AshPPlan.Reactor.Durable.Unwind

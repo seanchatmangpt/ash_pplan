@@ -4,6 +4,7 @@
 # :construct; availability is not authority".
 defmodule AshPPlan.Courts.SemanticProviderCourtTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.Providers.{Order, Payment, PaymentBackup, Registry}
 

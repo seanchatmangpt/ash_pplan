@@ -10,6 +10,7 @@ defmodule AshPPlan.Reactor.Durable.EngineLeaseTest do
   that skips the post-run CAS answers the old outcome instead of `{:error, {:claim_stolen, _}}`.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   Code.require_file("lane_b_fixture.exs", __DIR__)
 
@@ -84,6 +85,7 @@ defmodule AshPPlan.Reactor.Durable.EngineLeaseTest do
     assert Engine.runnable?(s, held, Clock.add(t0, 1000)) == true
   end
 
+  @tag :slow
   test "an attempt whose claim is stolen mid-run returns {:error, {:claim_stolen, id}}", %{
     store: s,
     fx: fx

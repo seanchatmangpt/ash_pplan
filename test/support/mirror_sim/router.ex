@@ -20,7 +20,7 @@ defmodule AshPPlan.MirrorSim.Router do
     "powl" => AshPPlan.MirrorSim.Powl,
     "standing" => AshPPlan.MirrorSim.Standing,
     "telemetry" => AshPPlan.MirrorSim.Telemetry,
-    "oban" => AshPPlan.MirrorSim.Oban,
+    "run" => AshPPlan.MirrorSim.Run,
     "capability" => AshPPlan.MirrorSim.Capability,
     "mutation" => AshPPlan.MirrorSim.Mutation,
     "wire" => AshPPlan.MirrorSim.Wire,

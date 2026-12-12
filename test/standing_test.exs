@@ -14,6 +14,7 @@ defmodule AshPPlan.StandingTest do
   field (a validator that accepts everything cannot pass the mutation test).
   """
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.ProcessEvidence.Event
   alias AshPPlan.Standing

@@ -1,5 +1,6 @@
 defmodule AshPPlan.VSM.DarkCockpitTest do
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.VSM.{AlgedonicInterrupt, ViableSystem}
 

@@ -104,6 +104,8 @@ defmodule AshPPlan.POWL.VerifySagaCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.POWL.VerifySagaCourtSteps, as: S
 
   @res "AshPPlan.POWL.VerifySagaCourtResource"
@@ -628,6 +630,7 @@ defmodule AshPPlan.POWL.VerifySagaCourtTest do
       """
     end
 
+    @tag :slow
     test "recurse: reversible child compiles; irreversible child is refused" do
       good = child_reactor("step :inner, #{inspect(S.WithUndo)}")
       bad = child_reactor("step :inner, #{inspect(S.WithoutUndo)}")
@@ -636,6 +639,7 @@ defmodule AshPPlan.POWL.VerifySagaCourtTest do
       refused!(recurse_body(bad), ["`:again`", "irreversible Reactor", inspect(bad)])
     end
 
+    @tag :slow
     test "compose: irreversible child is refused; reversible child compiles" do
       bad = child_reactor("step :inner, #{inspect(S.WithoutUndo)}")
       good = child_reactor("step :inner, #{inspect(S.WithUndo)}")
@@ -658,6 +662,7 @@ defmodule AshPPlan.POWL.VerifySagaCourtTest do
       refused!(body.(bad), ["`:sub`", "irreversible Reactor", inspect(bad), "1 violation(s)"])
     end
 
+    @tag :slow
     test "compose: child with powl.reversible? false is refused; reversible? true child compiles" do
       body = fn child ->
         """

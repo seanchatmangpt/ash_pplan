@@ -1,5 +1,6 @@
 defmodule AshPPlan.ReactorAdaptersTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
   alias AshPPlan.{Realization, Reactor}
 
   defp real(adapter, op, options \\ []) do

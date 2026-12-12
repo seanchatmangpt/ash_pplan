@@ -17,6 +17,7 @@ defmodule AshPPlan.Reactor.Durable.PolicyFailoverCourtTest do
   step limit -> the limit court completes (or loops) instead of refusing.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.FOND
   alias AshPPlan.Reactor.Durable.{Clock, Engine, PolicyDriver, Testing}

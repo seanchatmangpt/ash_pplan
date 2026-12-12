@@ -11,15 +11,20 @@ defmodule AshPPlan.MirrorSim.MutationTest do
   end
   """
 
-  setup do
+  # Invariant synthetic tree built once; Mutation.run only reads it (mutates a scratch copy).
+  setup_all do
     {out, 0} = System.cmd("mktemp", ["-d", "-t", "mirror_mut_test"])
     root = String.trim(out)
     lib = Path.join(root, "lib")
     File.mkdir_p!(lib)
     File.write!(Path.join(lib, "sample.ex"), @sample)
     on_exit(fn -> File.rm_rf(root) end)
-    Mutation.reset()
     {:ok, lib: lib}
+  end
+
+  setup do
+    Mutation.reset()
+    :ok
   end
 
   defp spec(op, i \\ 0), do: %{file: "sample.ex", operator: op, index: i}
@@ -73,7 +78,10 @@ defmodule AshPPlan.MirrorSim.MutationTest do
     assert Mutation.self_check() == :ok
   end
 
-  test "restore_check refuses a corrupted restore on a real temp copy", %{lib: lib} do
+  test "restore_check refuses a corrupted restore on a real temp copy", %{lib: shared} do
+    lib = shared <> "_copy"
+    File.cp_r!(shared, lib)
+    on_exit(fn -> File.rm_rf(lib) end)
     baseline = Mutation.tree_hashes(lib)
     assert Mutation.restore_check(lib, baseline) == :ok
     File.write!(Path.join(lib, "sample.ex"), @sample <> "\n")

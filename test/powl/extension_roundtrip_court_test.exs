@@ -88,6 +88,8 @@ defmodule AshPPlan.POWL.ExtensionRoundtripCourtTest do
 
   use ExUnit.Case, async: true
 
+  @moduletag :slow
+
   alias AshPPlan.POWL.Dsl.Model
   alias AshPPlan.POWL.RoundTripCourt.Log
   alias AshPPlan.POWL.RoundTripCourt.Steps

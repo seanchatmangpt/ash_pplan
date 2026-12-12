@@ -296,6 +296,7 @@ defmodule AshPPlan.Reactor.Durable.ReplayFenceTest do
   the dedupe assertions can fail.
   """
   use ExUnit.Case, async: false
+  @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.{
     Clock,

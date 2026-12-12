@@ -1,5 +1,6 @@
 defmodule AshPPlan.ProcessEvidenceAshEx4pmTest do
   use ExUnit.Case, async: true
+  @moduletag :slow
 
   alias AshPPlan.ProcessEvidence.{AshEx4pm, Event}
 
@@ -71,12 +72,10 @@ defmodule AshPPlan.ProcessEvidenceAshEx4pmTest do
     end
   end
 
+  # Runtime Ash.Resource compilation (Spark DSL) is the cost; unavoidable for a real declared resource.
+  @tag :slow
   test "activities/1 reads AshEx4pm.Info from a real declared resource, or typed UNSUPPORTED" do
     if AshEx4pm.available?() do
-      # Module is defined at runtime (post protocol consolidation), so the
-      # compiler would emit an Inspect-consolidation warning on stderr; silence
-      # compiler warnings around the eval so it cannot leak into other async
-      # tests' stderr assertions.
       # Module is defined at runtime (post protocol consolidation), so the
       # compiler would emit an Inspect-consolidation warning on stderr; the
       # dedicated option keeps it out of other async tests' stderr assertions.

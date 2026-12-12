@@ -147,7 +147,7 @@ judgment deferred. Candidates queue for the next ERRC pass.
   (ERRC E2, 2026-10-04).
 - lib/ash_pplan/compiler/error.ex — compile error exception | none.
 - lib/ash_pplan/config.ex — Application-env read seam | none.
-- lib/ash_pplan/control_plane.ex — composes Ash/StateMachine/Oban/Reactor
+- lib/ash_pplan/control_plane.ex — composes Ash/StateMachine/Reactor
   surfaces | none.
 - lib/ash_pplan/execution_receipt.ex — PROV-style receipt of one execution |
   UNSUPPORTED (generator-capability): receipt-provenance-unification-pack
@@ -163,7 +163,7 @@ judgment deferred. Candidates queue for the next ERRC pass.
   projection | unknown.
 - lib/ash_pplan/manufacture_targets.ex — source of truth for the ggen_igniter
   manufacture manifest | none (it IS the generator manifest).
-- lib/ash_pplan/oban.ex — projects AshOban triggers into planner data | none.
+- lib/ash_pplan/scheduler.ex — OTP timer dispatch (Process.send_after) | none.
 - lib/ash_pplan/policy_closure/authority_ceiling.ex — typed authority ceiling
   for policy admission | none.
 - lib/ash_pplan/process_evidence.ex — workflow-run events + pure local OCEL
