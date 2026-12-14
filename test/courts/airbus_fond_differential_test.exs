@@ -43,7 +43,7 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
   # -- Case domains (hand-built via the real native API, mirroring autofde's
   #    tests/planning/test_fond_policy.py matrix) --------------------------
 
-  defp acyclic_branching do
+  def acyclic_branching do
     {:ok, domain} =
       FOND.new(
         %{
@@ -57,12 +57,12 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
     {domain, %{"s0" => "advance", "s1" => "finish", "s2" => "finish"}, "s0"}
   end
 
-  defp retry_cycle do
+  def retry_cycle do
     {:ok, domain} = FOND.new(%{"s0" => %{"retry" => ["s0", "goal"]}}, ["goal"])
     {domain, %{"s0" => "retry"}, "s0"}
   end
 
-  defp multistate_cycle do
+  def multistate_cycle do
     {:ok, domain} =
       FOND.new(
         %{"s0" => %{"advance" => ["s1", "goal"]}, "s1" => %{"retry" => ["s0"]}},
@@ -72,12 +72,12 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
     {domain, %{"s0" => "advance", "s1" => "retry"}, "s0"}
   end
 
-  defp closed_trap do
+  def closed_trap do
     {:ok, domain} = FOND.new(%{"s0" => %{"spin" => ["s0"]}}, ["goal"])
     {domain, %{"s0" => "spin"}, "s0"}
   end
 
-  defp dead_end_action do
+  def dead_end_action do
     {:ok, domain} =
       FOND.new(
         %{"s0" => %{"advance" => ["s1", "goal"]}, "s1" => %{"finish" => ["goal"]}},
