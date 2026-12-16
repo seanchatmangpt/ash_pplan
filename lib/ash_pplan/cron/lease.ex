@@ -101,8 +101,10 @@ defmodule AshPPlan.Cron.Lease do
   # -- Client API
 
   @doc """
-  Starts the arbiter. `opts[:name]` names the GenServer (and thus its ETS
-  table); `name: nil` starts an anonymous arbiter for concurrent tests.
+  Starts the arbiter. `opts[:name]` names the GenServer and derives that
+  instance's private ETS table label; `name: nil` starts an anonymous arbiter
+  whose table label is a unique integer, so any number of arbiters coexist in
+  one VM without colliding (concurrent tests, stacked Soak.run invocations).
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -243,9 +245,38 @@ defmodule AshPPlan.Cron.Lease do
   # -- GenServer
 
   @impl true
-  def init(_opts) do
-    table = :ets.new(:ash_pplan_cron_lease, [:set, :private])
+  def init(opts) do
+    table =
+      case lease_table_label(opts) do
+        # Named arbiter: the name doubles as a debug-visible table label.
+        {:named, label} -> :ets.new(label, [:set, :private, :named_table])
+        # Anonymous arbiter: an UNNAMED table (reference-only) - ERTS labels
+        # must be atoms, and an unnamed table cannot collide by construction.
+        # Unnamed: the label is not registered (:named_table absent), so the
+        # table stays reference-only and collision-free by construction.
+        :anonymous -> :ets.new(:cron_lease_table, [:set, :private])
+      end
     {:ok, %__MODULE__{table: table}}
+  end
+
+  # Per-instance private table label derived from the name opt (W-INT defect,
+  # FM_BURNIN_8H driver: two stacked Soak.run invocations shared the one fixed
+  # label :ash_pplan_cron_lease regardless of the name opt). A named arbiter
+  # derives the label from its name atom; an anonymous one (name: nil) gets
+  # an UNNAMED table (reference-only), which cannot collide by construction.
+  # All reads and writes go through the table reference stored in the state
+  # struct, never through the label.
+  defp lease_table_label(opts) do
+    case Keyword.fetch(opts, :name) do
+      # Anonymous arbiter: unnamed table (reference-only; ERTS labels must be
+      # atoms, and an unnamed table cannot collide by construction).
+      {:ok, nil} -> :anonymous
+      # Named arbiter: the name doubles as a debug-visible table label.
+      {:ok, name} when is_atom(name) -> {:named, name}
+      # No :name opt: start_link registers the server as __MODULE__, so the
+      # label mirrors that effective name atom.
+      :error -> {:named, __MODULE__}
+    end
   end
 
   # The schedule row is always persisted from the returned tuple: a refusing

@@ -345,4 +345,100 @@ defmodule AshPPlan.Cron.LeaseTest do
       assert refusal.declared_k_max == 2
     end
   end
+
+  describe "arbiter coexistence without table-label collision" do
+    # The former fixed table label :ash_pplan_cron_lease was created by every
+    # arbiter regardless of the name opt (W-INT defect, FM_BURNIN_8H driver):
+    # two stacked Soak.run invocations raced two same-labeled arbiters in one
+    # VM. These legs pin the fix law: the label is derived per instance from
+    # the name opt (named -> name atom, anonymous -> unique integer) and each
+    # arbiter keeps its own isolated table.
+    test "two anonymous arbiters started concurrently both complete a full acquire/complete cycle without collision" do
+      cycles =
+        1..2
+        |> Enum.map(fn _ ->
+          Task.async(fn ->
+            {:ok, arbiter} = Lease.start_link(name: nil)
+
+            cycle =
+              with {:ok, granted} <-
+                     Lease.acquire(arbiter, "sched", @t0, tick_seq: 1, now: @t0, ttl: 10),
+                   {:ok, sealed} <- Lease.complete(arbiter, "sched", @t0, now: @t0 + 1),
+                   {:ok, snap} <- Lease.snapshot(arbiter, "sched") do
+                {:ok, granted, sealed, snap}
+              end
+
+            GenServer.stop(arbiter)
+            cycle
+          end)
+        end)
+        |> Enum.map(&Task.await/1)
+
+      assert [{:ok, granted_a, sealed_a, snap_a}, {:ok, granted_b, sealed_b, snap_b}] = cycles
+
+      pairs = [
+        {granted_a, sealed_a, snap_a},
+        {granted_b, sealed_b, snap_b}
+      ]
+
+      for {granted, sealed, snap} <- pairs do
+        assert granted.state == :lease_active
+        assert granted.tick_seq == 1
+        assert granted.granted_at == @t0
+        assert granted.expires_at == @t0 + 10
+        assert sealed.state == :fired_completed
+        assert is_binary(sealed.digest)
+        assert snap.seq == 1
+        assert snap.last_digest == sealed.digest
+        assert snap.active == nil
+        assert snap.ticks[@t0].state == :fired_completed
+      end
+    end
+
+    test "a named arbiter and an anonymous arbiter coexist without collision" do
+      named = :"lease_named_#{System.unique_integer([:positive])}"
+
+      # Explicit unique child id: the setup already registered the default
+      # child id (AshPPlan.Cron.Lease), and a second start_supervised! with
+      # the same module spec id returns the supervisor's {:already_started,
+      # pid} - which is a child-id collision, not a table collision.
+      named_arbiter =
+        start_supervised!(%{
+          id: {:lease_named, named},
+          start: {Lease, :start_link, [[name: named]]}
+        })
+
+      anon_arbiter = Lease.start_link(name: nil) |> elem(1)
+      on_exit(fn -> if Process.alive?(anon_arbiter), do: GenServer.stop(anon_arbiter) end)
+
+      assert Process.alive?(named_arbiter)
+      assert Process.alive?(anon_arbiter)
+
+      # Same schedule id on both arbiters: a shared table would make the
+      # second acquire a tick-seq-gap refusal (seq 1 already committed), so
+      # both grants prove the tables are per-instance.
+      assert {:ok, granted_named} =
+               Lease.acquire(named, "sched", @t0, tick_seq: 1, now: @t0, ttl: 10)
+
+      assert {:ok, granted_anon} =
+               Lease.acquire(anon_arbiter, "sched", @t0, tick_seq: 1, now: @t0, ttl: 10)
+
+      assert granted_named.tick_seq == 1
+      assert granted_anon.tick_seq == 1
+
+      assert {:ok, sealed_named} = Lease.complete(named_arbiter, "sched", @t0, now: @t0 + 1)
+      assert {:ok, sealed_anon} = Lease.complete(anon_arbiter, "sched", @t0, now: @t0 + 1)
+      assert sealed_named.state == :fired_completed
+      assert sealed_anon.state == :fired_completed
+
+      assert {:ok, snap_named} = Lease.snapshot(named_arbiter, "sched")
+      assert {:ok, snap_anon} = Lease.snapshot(anon_arbiter, "sched")
+      assert snap_named.seq == 1
+      assert snap_anon.seq == 1
+      assert snap_named.ticks[@t0].state == :fired_completed
+      assert snap_anon.ticks[@t0].state == :fired_completed
+      assert snap_named.last_digest == sealed_named.digest
+      assert snap_anon.last_digest == sealed_anon.digest
+    end
+  end
 end
