@@ -242,6 +242,38 @@ defmodule AshPPlan.Cron.Lease do
     end
   end
 
+  # -- declare-time seam (read-only projections of the private tables) --------
+  #
+  # AshPPlan.Cron.FondPolicy re-checks recovery-policy soundness at schedule
+  # REGISTRATION (CRON-E011, moving the soundness check from classify-time to
+  # declare-time). It reads the policy enum and the fixed K_max constants from
+  # here so declare-time and classify-time law cannot drift apart.
+
+  @doc """
+  The declared K_max constant for a fixed recovery policy (RFC-CRON-0001
+  §3.2: `0` for `:skip_missed_emit_receipt` and `:escalate_halt_breaker`,
+  `1` for `:coalesce_latest_once`).
+
+  `:bounded_replay_n` declares its own positive integer cap, so it has no
+  fixed constant and this returns `:error` (unknown policies too).
+
+  ## Examples
+
+      iex> AshPPlan.Cron.Lease.declared_k_max(:coalesce_latest_once)
+      {:ok, 1}
+
+      iex> AshPPlan.Cron.Lease.declared_k_max(:bounded_replay_n)
+      :error
+  """
+  @spec declared_k_max(recovery_policy()) :: {:ok, non_neg_integer()} | :error
+  def declared_k_max(policy), do: Map.fetch(@fixed_k_max, policy)
+
+  @doc """
+  The known recovery policy enum (RFC-CRON-0001 §6.1).
+  """
+  @spec recovery_policies() :: [recovery_policy(), ...]
+  def recovery_policies, do: @recovery_policies
+
   # -- GenServer
 
   @impl true
