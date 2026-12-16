@@ -911,4 +911,56 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
         "POWL 2.0 Saga completeness verification failed (#{length(errors)} violation(s)):\n#{joined}"
     )
   end
+
+  @doc """
+  Verify a `PPLAN-SAGA-RFC-0001` segmented saga step chain (`0xE891`):
+  - Every `:compensable` step MUST declare a non-nil `known_compensator`.
+  - At most one (`<= 1`) `:pivot` step per saga chain; any `:pivot` MUST declare a `ctd_route`.
+  - Every step after `:pivot` MUST be `:retriable` (idempotent forward recovery only).
+  - Silent `:tau` steps may appear anywhere as segment boundaries.
+  """
+  @spec verify_pivot_and_saga_chain([map()]) :: :ok | {:error, atom(), String.t()}
+  def verify_pivot_and_saga_chain(steps) when is_list(steps) do
+    pivots = Enum.filter(steps, &(Map.get(&1, :kind) == :pivot))
+
+    cond do
+      length(pivots) > 1 ->
+        {:error, :"0xE891", "dual PIVOT steps forbidden in a single saga chain (0xE891)"}
+
+      Enum.any?(pivots, &(is_nil(Map.get(&1, :ctd_route)))) ->
+        {:error, :"0xE891", "PIVOT step must declare a Contrary-to-Duty ctd_route (0xE891)"}
+
+      true ->
+        check_step_order(steps, false)
+    end
+  end
+
+  defp check_step_order([], _seen_pivot?), do: :ok
+
+  defp check_step_order([step | rest], seen_pivot?) do
+    kind = Map.get(step, :kind)
+
+    cond do
+      kind == :tau ->
+        check_step_order(rest, seen_pivot?)
+
+      kind == :compensable and seen_pivot? ->
+        {:error, :"0xE891", "compensable step cannot follow PIVOT; post-pivot steps must be :retriable (0xE891)"}
+
+      kind == :compensable and is_nil(Map.get(step, :known_compensator)) ->
+        {:error, :"0xE891", "compensable step #{inspect(Map.get(step, :name))} missing known_compensator (0xE891)"}
+
+      kind == :compensable ->
+        check_step_order(rest, seen_pivot?)
+
+      kind == :pivot ->
+        check_step_order(rest, true)
+
+      kind == :retriable ->
+        check_step_order(rest, seen_pivot?)
+
+      true ->
+        {:error, :"0xE891", "unknown saga step kind #{inspect(kind)} (0xE891)"}
+    end
+  end
 end

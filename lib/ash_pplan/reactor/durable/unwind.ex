@@ -68,6 +68,9 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
     Identity.init(context)
   end
 
+  defp seed_identity(%{@identity_key => %{subject: "ni:///sha-512;" <> _}} = context, _record),
+    do: context
+
   defp seed_identity(%{@identity_key => %{subject: "sha256:" <> _}} = context, _record),
     do: context
 
@@ -77,6 +80,45 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
   end
 
   defp seed_identity(context, _record), do: context
+
+  @doc """
+  Build an append-only `PPLAN-SAGA-RFC-0001` 3-outcome compensation receipt (`0xE897`)
+  causally linked to `compensates_receipt_uri` and `triggering_refusal_code`.
+  """
+  @spec build_compensation_receipt(atom(), String.t(), String.t() | atom(), map()) ::
+          {:ok, map()} | {:error, atom()}
+  def build_compensation_receipt(outcome, compensates_uri, refusal_code, meta \\ %{})
+
+  def build_compensation_receipt(outcome, "ni:///sha-512;" <> b64 = comp_uri, refusal_code, meta)
+      when outcome in [:compensated, :counter_action_recorded, :algedonic_escalation] and
+             byte_size(b64) == 86 and is_map(meta) do
+    if Map.get(meta, :erase_history, false) do
+      {:error, :"0xE897"}
+    else
+      kind_wire =
+        case outcome do
+          :compensated -> "COMPENSATED"
+          :counter_action_recorded -> "COUNTER_ACTION_RECORDED"
+          :algedonic_escalation -> "ALGEDONIC_ESCALATION"
+        end
+
+      body = %{
+        receipt_kind: kind_wire,
+        compensates_receipt_uri: comp_uri,
+        triggering_refusal_code: to_string(refusal_code),
+        append_only: true,
+        meta: meta
+      }
+
+      digest =
+        "ni:///sha-512;" <>
+          Base.url_encode64(:crypto.hash(:sha512, :erlang.term_to_binary(body)), padding: false)
+
+      {:ok, Map.put(body, :receipt_uri, digest)}
+    end
+  end
+
+  def build_compensation_receipt(_outcome, _uri, _code, _meta), do: {:error, :"0xE897"}
 
   defp unwind(mod, store, record, context) do
     standing =

@@ -66,4 +66,17 @@ defmodule AshPPlan.Throttle.Gate do
       if not (Map.has_key?(ctx, k) and ok?.(Map.get(ctx, k))), do: k
     end)
   end
+
+  @doc """
+  KYP/ISS proximal burst-passivity check (`ARD-INV-14`, `0xE895`) in exact integer basis points:
+  requires spectral radius `rho_bps < 10_000` (`rho < 1.0`) and ISS gain `gamma_hat_bps < 9_500`
+  (`gamma_hat < 0.95`).
+  """
+  @spec verify_kyp_iss_passivity(map()) :: :ok | {:error, atom()}
+  def verify_kyp_iss_passivity(%{rho_bps: rho_bps, gamma_hat_bps: gamma_bps})
+      when is_integer(rho_bps) and rho_bps >= 0 and is_integer(gamma_bps) and gamma_bps >= 0 do
+    if rho_bps < 10_000 and gamma_bps < 9_500, do: :ok, else: {:error, :"0xE895"}
+  end
+
+  def verify_kyp_iss_passivity(_other), do: {:error, :"0xE895"}
 end

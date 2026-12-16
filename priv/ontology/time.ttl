@@ -1,0 +1,70 @@
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov:  <http://www.w3.org/ns/prov#> .
+@prefix time:  <http://www.w3.org/2006/time#> .
+@prefix skos:  <http://www.w3.org/2004/02/skos/core#> .
+@prefix qudt:  <http://qudt.org/schema/qudt/> .
+
+# CHRONON-FIBO-RFC-0001 Time, Granularity, TZif, FIBO/ACTUS & Statutory Clocks (G_pol)
+# Strictly ground IRIs (zero blank nodes 0xE880), zero private HTTP IRIs (0xE881), DCAT = false.
+
+<urn:oid:1.3.6.1.4.1.0.20.30.0>
+    a prov:Entity, time:TRS ;
+    rdfs:label "CHRONON-FIBO-RFC-0001 Discrete Chronon and Statutory Time Ontology" ;
+    skos:notation "CHRONON-TIME-V26.12.16" ;
+    prov:wasDerivedFrom <ni:///sha-512;od6LOOvr_0tYyu95IBo04FmFiiq1_GfHoDwHCjROzhZ7nXktIGHeiMjqbpKMYri5UudFMmPuncOqowviHjGDUw> ;
+    <urn:oid:1.3.6.1.4.1.0.20.30.dcatEnabled> false ;
+    <urn:oid:1.3.6.1.4.1.0.20.30.continuousUtcCutoverUnix> 1810771200 ;
+    <urn:oid:1.3.6.1.4.1.0.20.30.horizonYearsMax> 400 ;
+    <urn:oid:1.3.6.1.4.1.0.20.30.tzifBundlePin> <ni:///sha-512;MM2UD6Szu62D38j6FQgmihbbXvFA11tlnozrZ-nqU_jKZsVRSH9JrOtlaoTPn4kTnEL4xem6oOTWDvSsvQeAHw> .
+
+<urn:oid:1.3.6.1.4.1.0.20.30.tz.ny>
+    a prov:Entity ;
+    skos:notation "America/New_York" ;
+    prov:wasDerivedFrom <ni:///sha-512;uaKrd8KFGe8-Pkf1Owmbwe7uNiS8b0QGb2NAzTOXQdEV_ZIAyi4t3F26ID6WCzBCMnxCgKSJ1G-f8EXRRymeEw> .
+
+<urn:oid:1.3.6.1.4.1.0.20.30.tz.sofia>
+    a prov:Entity ;
+    skos:notation "Europe/Sofia" ;
+    prov:wasDerivedFrom <ni:///sha-512;5MiFR5EJgnj8vcEmsi-AMWzJ2wJ9kLcB8H4o1zLsh2bWnCbmjFLIG5iGO0X0iNUomgbudTHRa2vg3qu8hTuXNA> .
+
+<urn:oid:1.3.6.1.4.1.0.20.30.tz.tripoli>
+    a prov:Entity ;
+    skos:notation "Africa/Tripoli" ;
+    prov:wasDerivedFrom <ni:///sha-512;QcAdpCFfAraBb5-6JOYMA3qWf2DmdXfOjCXKyrX383-Yfxb7PopWo7DR7zGDL7b3oCHq_d3E8qaSbXiWAFiIGg> .
+
+<urn:oid:1.3.6.1.4.1.0.20.30.tz.la>
+    a prov:Entity ;
+    skos:notation "America/Los_Angeles" ;
+    prov:wasDerivedFrom <ni:///sha-512;iflpi02sCYGClHygm-_Lk75RMsio4e1MPacSXoLvN2xHpUTyb_6YkyEK9YfDe0pINXH_R9W1ma1nDXL5D_8L-g> .
+
+<urn:oid:1.3.6.1.4.1.0.20.30.tz.utc>
+    a prov:Entity ;
+    skos:notation "UTC" ;
+    prov:wasDerivedFrom <ni:///sha-512;GUhn0M9mwt5Jadv-tYx3WWTsshMqzcGwALXvCZjO_eSil5_8BOyLfctDDkMyannZztso7OoYQ0WqfXQur5I0rA> .
+
+<urn:oid:1.3.6.1.4.1.0.20.30.actus.sc>
+    a prov:Entity ;
+    skos:notation "ACTUS_SHIFT_CALCULATE" ;
+    rdfs:label "FIBO BusinessDates / ACTUS Shift-Then-Calculate Convention" .
+
+<urn:oid:1.3.6.1.4.1.0.20.30.actus.cs>
+    a prov:Entity ;
+    skos:notation "ACTUS_CALCULATE_SHIFT" ;
+    rdfs:label "FIBO BusinessDates / ACTUS Calculate-Then-Shift Convention" .
+
+<urn:oid:1.3.6.1.4.1.0.20.30.statute.title26>
+    a prov:Entity ;
+    skos:notation "US-TITLE-26-7503-7502-83B-1362-170F8-PL119-21" ;
+    rdfs:label "United States Title 26 Statutory Filing and Deduction Clocks" .
+
+<urn:oid:1.3.6.1.4.1.0.20.30.statute.eucra14>
+    a prov:Entity ;
+    skos:notation "EU-CRA-ART14-24H-72H-14D-1M" ;
+    rdfs:label "EU Cyber Resilience Act Article 14 Notification Cascade" .
+
+<urn:oid:1.3.6.1.4.1.0.20.30.statute.euai73>
+    a prov:Entity ;
+    skos:notation "EU-AI-ACT-ART73-2D-10D-15D-ART73-6-LOCK" ;
+    rdfs:label "EU AI Act Article 73 Incident Reporting and Art 73(6) Preservation Lock" .

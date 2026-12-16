@@ -107,4 +107,71 @@ defmodule AshPPlan.ProcessEvidence.Ex4pm do
       attributes: Map.put(e.attributes, :subject_id, e.subject_id)
     )
   end
+
+  @doc """
+  Pure-Elixir OCEL 2.0 round-trip behavioral equivalence check (`PartitionMG` / `PartitionSM` /
+  `ConvertNetToPOWL`, `ARD-INV-14`, `0xE894`). Verifies every observed event activity belongs
+  to the declared POWL 2.0 alphabet and respects all strict partial-order predecessor edges.
+  """
+  @spec verify_powl_ocel_roundtrip(AshPPlan.POWL.Node.t(), [map()]) :: :ok | {:error, atom()}
+  def verify_powl_ocel_roundtrip(%AshPPlan.POWL.Node{} = root, events) when is_list(events) do
+    alphabet = collect_powl_activities(root)
+    order_edges = collect_powl_order_edges(root)
+
+    seen_indices =
+      events
+      |> Enum.with_index()
+      |> Enum.reduce(%{}, fn {ev, idx}, acc ->
+        act = to_string(Map.get(ev, :activity) || Map.get(ev, "activity") || "")
+        Map.put_new(acc, act, idx)
+      end)
+
+    unknown_activity? =
+      Enum.any?(Map.keys(seen_indices), fn act -> act == "" or not MapSet.member?(alphabet, act) end)
+
+    order_violated? =
+      Enum.any?(order_edges, fn {pred, succ} ->
+        case {Map.get(seen_indices, pred), Map.get(seen_indices, succ)} do
+          {nil, nil} -> false
+          {nil, _s_idx} -> true
+          {p_idx, s_idx} when is_integer(s_idx) -> p_idx > s_idx
+          _ -> false
+        end
+      end)
+
+    if unknown_activity? or order_violated? do
+      {:error, :"0xE894"}
+    else
+      :ok
+    end
+  end
+
+  defp collect_powl_activities(%AshPPlan.POWL.Node{operator: :activity, id: id, label: label}) do
+    MapSet.new(Enum.reject([id, label], &is_nil/1))
+  end
+
+  defp collect_powl_activities(%AshPPlan.POWL.Node{children: children}) do
+    Enum.reduce(children, MapSet.new(), fn c, acc ->
+      MapSet.union(acc, collect_powl_activities(c))
+    end)
+  end
+
+  defp collect_powl_order_edges(%AshPPlan.POWL.Node{operator: :sequence, children: children}) do
+    seq_edges =
+      children
+      |> Enum.chunk_every(2, 1, :discard)
+      |> Enum.flat_map(fn [a, b] ->
+        if a.operator == :activity and b.operator == :activity, do: [{a.id, b.id}], else: []
+      end)
+
+    seq_edges ++ Enum.flat_map(children, &collect_powl_order_edges/1)
+  end
+
+  defp collect_powl_order_edges(%AshPPlan.POWL.Node{operator: :partial_order, order_edges: edges, children: children}) do
+    edges ++ Enum.flat_map(children, &collect_powl_order_edges/1)
+  end
+
+  defp collect_powl_order_edges(%AshPPlan.POWL.Node{children: children}) do
+    Enum.flat_map(children, &collect_powl_order_edges/1)
+  end
 end

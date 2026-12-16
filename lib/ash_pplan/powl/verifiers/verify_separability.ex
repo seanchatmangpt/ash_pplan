@@ -1079,4 +1079,71 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
         "0xE833_NON_SEPARABLE_UNSOUND: POWL 2.0 separability verification failed (#{length(errors)} violation(s)):\n#{joined}"
     )
   end
+
+  @doc """
+  Verify a standalone `%AshPPlan.POWL.Node{}` for POWL 2.0 separability and acyclic choice
+  graphs (`PPLAN-SAGA-RFC-0001`, `0xE890`) plus bounded loop horizon (`0xE88F`).
+  """
+  @spec verify_powl2_net(AshPPlan.POWL.Node.t()) :: :ok | {:error, atom(), String.t()}
+  def verify_powl2_net(%AshPPlan.POWL.Node{} = root) do
+    case AshPPlan.POWL.validate_horizon(root) do
+      {:error, code} -> {:error, code, "loop horizon exceeds K_max = 400 yr"}
+      :ok -> check_node_acyclic(root)
+    end
+  end
+
+  defp check_node_acyclic(%AshPPlan.POWL.Node{operator: :choice_graph, edges: edges, children: children}) do
+    if graph_has_cycle?(edges) do
+      {:error, :"0xE890", "cyclic POWL 2.0 choice_graph refused (0xE890)"}
+    else
+      check_children_acyclic(children)
+    end
+  end
+
+  defp check_node_acyclic(%AshPPlan.POWL.Node{operator: :partial_order, order_edges: edges, children: children}) do
+    if graph_has_cycle?(edges) do
+      {:error, :"0xE890", "cyclic POWL 2.0 partial_order refused (0xE890)"}
+    else
+      check_children_acyclic(children)
+    end
+  end
+
+  defp check_node_acyclic(%AshPPlan.POWL.Node{children: children}), do: check_children_acyclic(children)
+
+  defp check_children_acyclic(children) do
+    Enum.reduce_while(children, :ok, fn child, :ok ->
+      case check_node_acyclic(child) do
+        :ok -> {:cont, :ok}
+        err -> {:halt, err}
+      end
+    end)
+  end
+
+  defp graph_has_cycle?(edges) do
+    adj =
+      Enum.reduce(edges, %{}, fn {u, v}, acc ->
+        Map.update(acc, u, [v], &[v | &1])
+      end)
+
+    nodes = Map.keys(adj)
+
+    Enum.any?(nodes, fn start ->
+      dfs_cycle?(start, adj, MapSet.new(), MapSet.new())
+    end)
+  end
+
+  defp dfs_cycle?(node, adj, visiting, visited) do
+    cond do
+      MapSet.member?(visiting, node) ->
+        true
+
+      MapSet.member?(visited, node) ->
+        false
+
+      true ->
+        visiting2 = MapSet.put(visiting, node)
+        neighbors = Map.get(adj, node, [])
+        Enum.any?(neighbors, &dfs_cycle?(&1, adj, visiting2, visited))
+    end
+  end
 end

@@ -5,12 +5,36 @@ defmodule AshPPlan.Reactor.Durable.Clock do
   """
 
   @key {__MODULE__, :now_fun}
+  @quarantine_key {__MODULE__, :hermetic_quarantine}
+
+  @doc "Enable or disable ambient wall-clock quarantine (`ARD-INV-14`, `0xE895`)."
+  @spec set_hermetic_quarantine(boolean()) :: :ok
+  def set_hermetic_quarantine(flag) when is_boolean(flag) do
+    :persistent_term.put(@quarantine_key, flag)
+    :ok
+  end
+
+  @doc "Return `{:ok, now}` from injected clock, or `{:error, :\"0xE895\"}` when ambient clock is quarantined."
+  @spec now_checked() :: {:ok, DateTime.t()} | {:error, atom()}
+  def now_checked do
+    case :persistent_term.get(@key, nil) do
+      nil ->
+        if :persistent_term.get(@quarantine_key, false) do
+          {:error, :"0xE895"}
+        else
+          {:ok, DateTime.utc_now()}
+        end
+
+      agent ->
+        {:ok, Agent.get(agent, & &1)}
+    end
+  end
 
   @spec now() :: DateTime.t()
   def now do
-    case :persistent_term.get(@key, nil) do
-      nil -> DateTime.utc_now()
-      agent -> Agent.get(agent, & &1)
+    case now_checked() do
+      {:ok, dt} -> dt
+      {:error, :"0xE895"} -> raise "0xE895: ambient DateTime.utc_now/0 forbidden under hermetic clock quarantine"
     end
   end
 

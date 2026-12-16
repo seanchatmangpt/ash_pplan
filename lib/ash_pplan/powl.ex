@@ -20,7 +20,8 @@ defmodule AshPPlan.POWL do
 
     @type t :: %__MODULE__{
             id: String.t(),
-            operator: :activity | :sequence | :choice | :loop | :partial_order | :choice_graph,
+            operator:
+              :activity | :tau | :sequence | :choice | :loop | :partial_order | :choice_graph,
             label: String.t() | nil,
             children: [t()],
             order_edges: [{String.t(), String.t()}],
@@ -37,6 +38,33 @@ defmodule AshPPlan.POWL do
   @spec activity(term, term) :: powl_node()
   def activity(id, label \\ nil) do
     %Node{id: to_id(id), operator: :activity, label: label && to_string(label)}
+  end
+
+  @doc "Silent temporal wait or INPUT_REQUIRED boundary (`:tau`, PPLAN-SAGA-RFC-0001)."
+  @spec tau(term, map()) :: powl_node()
+  def tau(id, metadata \\ %{}) when is_map(metadata) do
+    %Node{id: to_id(id), operator: :tau, label: "tau", metadata: metadata}
+  end
+
+  @doc "Validate bounded loop/recurrence horizon (`K_max = 400` years -> `0xE88F`)."
+  @spec validate_horizon(powl_node()) :: :ok | {:error, atom()}
+  def validate_horizon(%Node{operator: :loop, metadata: meta, children: children}) do
+    years = Map.get(meta, :horizon_years, 0)
+
+    cond do
+      is_integer(years) and years > 400 -> {:error, :"0xE88F"}
+      Map.get(meta, :unbounded, false) == true -> {:error, :"0xE88F"}
+      true -> Enum.reduce_while(children, :ok, fn c, :ok -> case validate_horizon(c) do :ok -> {:cont, :ok}; err -> {:halt, err} end end)
+    end
+  end
+
+  def validate_horizon(%Node{children: children}) do
+    Enum.reduce_while(children, :ok, fn c, :ok ->
+      case validate_horizon(c) do
+        :ok -> {:cont, :ok}
+        err -> {:halt, err}
+      end
+    end)
   end
 
   @doc "Sequential composition of children."
