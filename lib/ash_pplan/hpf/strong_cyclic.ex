@@ -4,7 +4,7 @@ defmodule AshPPlan.HPF.StrongCyclic do
 
   A domain is `%{initial: state, goals: [state], transitions: %{state => %{action => [outcome]}}}`.
   A policy is `%{state => action}`. Cycles are legal (retry loops); dead ends and states that
-  cannot reach a goal under the policy are not. Refusals: `0xE831` (not strong-cyclic) and
+  cannot reach a goal under the policy are not. Refusals: `0xE52D` (not strong-cyclic) and
   `0xE812` (vacuous domain), via `AshPPlan.HPF.Refusal`.
 
   Digests are SHA-512 over the canonical (sorted, deterministic) term encoding of the policy.

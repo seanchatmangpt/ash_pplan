@@ -1,6 +1,6 @@
 defmodule AshPPlan.HPF.StrongCyclicTest do
   @moduledoc """
-  Courts for the pure HPF kernel pieces: `StrongCyclic` (E831/E812), `HTNCheck` (E830),
+  Courts for the pure HPF kernel pieces: `StrongCyclic` (E52D/E812), `HTNCheck` (E830),
   `LeaseLedger` (E813), `PlanIR` (SHA-512 digests). Fixtures are the real
   `AshPPlan.HPF.PQCDomains` data; every refusal case has a differing-by-one control.
   """
@@ -21,28 +21,28 @@ defmodule AshPPlan.HPF.StrongCyclicTest do
     end
 
     @tag rw: 831
-    test "retry cycle with the escape outcome removed is refused 0xE831" do
-      assert {:error, %{code: 0xE831, details: %{reason: :cannot_reach_goal, states: states}}} =
+    test "retry cycle with the escape outcome removed is refused 0xE52D" do
+      assert {:error, %{code: 0xE52D, details: %{reason: :cannot_reach_goal, states: states}}} =
                StrongCyclic.verify(PQCDomains.retry_without_escape(), PQCDomains.hybrid_rollout_policy())
 
       assert :hybrid_staged in states
     end
 
     @tag rw: 831
-    test "non-goal dead end is refused 0xE831" do
-      assert {:error, %{code: 0xE831, name: "0xE831_FOND_NOT_STRONG_CYCLIC"}} =
+    test "non-goal dead end is refused 0xE52D" do
+      assert {:error, %{code: 0xE52D, name: "0xE52D_FOND_NOT_STRONG_CYCLIC"}} =
                StrongCyclic.verify(PQCDomains.dead_end_rollback(), %{classical: :rotate_key})
     end
 
     @tag rw: 831
-    test "policy missing an action for a reachable non-goal state is refused 0xE831" do
-      assert {:error, %{code: 0xE831, details: %{reason: :missing_action, state: :hybrid_staged}}} =
+    test "policy missing an action for a reachable non-goal state is refused 0xE52D" do
+      assert {:error, %{code: 0xE52D, details: %{reason: :missing_action, state: :hybrid_staged}}} =
                StrongCyclic.verify(PQCDomains.hybrid_rollout(), %{classical: :provision_hybrid})
     end
 
     @tag rw: 831
-    test "policy naming an action with no outcomes is a dead end, refused 0xE831" do
-      assert {:error, %{code: 0xE831, details: %{reason: :dead_end}}} =
+    test "policy naming an action with no outcomes is a dead end, refused 0xE52D" do
+      assert {:error, %{code: 0xE52D, details: %{reason: :dead_end}}} =
                StrongCyclic.verify(PQCDomains.hybrid_rollout(), %{classical: :nonexistent})
     end
 
@@ -61,11 +61,11 @@ defmodule AshPPlan.HPF.StrongCyclicTest do
     end
 
     @tag rw: 831
-    test "initial state outside the winning set is refused 0xE831" do
-      assert {:error, %{code: 0xE831, details: %{reason: :initial_not_winning}}} =
+    test "initial state outside the winning set is refused 0xE52D" do
+      assert {:error, %{code: 0xE52D, details: %{reason: :initial_not_winning}}} =
                StrongCyclic.synthesize(PQCDomains.retry_without_escape())
 
-      assert {:error, %{code: 0xE831}} = StrongCyclic.synthesize(PQCDomains.dead_end_rollback())
+      assert {:error, %{code: 0xE52D}} = StrongCyclic.synthesize(PQCDomains.dead_end_rollback())
     end
 
     @tag rw: 812

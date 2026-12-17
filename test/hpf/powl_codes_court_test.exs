@@ -56,7 +56,7 @@ end
 
 defmodule AshPPlan.HPF.PowlCodesCourtTest do
   @moduledoc """
-  Red-witness court for the 0xE832..0xE835 prefixes that the POWL Spark verifiers now carry
+  Red-witness court for the 0xE52E and 0xE833..0xE835 prefixes that the POWL Spark verifiers now carry
   (lane A of RFC-HPF-26.12.11). Every case compiles a real `use Reactor` module with
   `AshPPlan.POWL.Extension` (or runs the real saga verifier over a real compiled reactor's
   dsl_state), and each refusal is paired with a control differing by one property.
@@ -170,9 +170,9 @@ defmodule AshPPlan.HPF.PowlCodesCourtTest do
 
   @rev "powl do\n  reversible? true\nend\n"
 
-  describe "0xE832 cyclic choice (choice_graph)" do
+  describe "0xE52E cyclic choice (choice_graph)" do
     @tag rw: 832
-    test "choice_graph cycle is refused with the E832 prefix and the cycle path" do
+    test "choice_graph cycle is refused with the E52E prefix and the cycle path" do
       msg =
         refused!(
           cg(
@@ -185,14 +185,14 @@ defmodule AshPPlan.HPF.PowlCodesCourtTest do
             """,
             [:screen_order, :price_order, :ship_order]
           ),
-          ["0xE832_CYCLIC_CHOICE: ", "must be strictly acyclic", "cycle detected"]
+          ["0xE52E_CYCLIC_CHOICE: ", "must be strictly acyclic", "cycle detected"]
         )
 
       assert msg =~ "kind :loop"
     end
 
     @tag rw: 832
-    test "choice_graph self-loop is refused with the E832 prefix" do
+    test "choice_graph self-loop is refused with the E52E prefix" do
       refused!(
         cg(
           """
@@ -203,7 +203,7 @@ defmodule AshPPlan.HPF.PowlCodesCourtTest do
           """,
           [:screen_order, :price_order]
         ),
-        ["0xE832_CYCLIC_CHOICE: ", "Choice Graph self-loop `:price_order -> :price_order`"]
+        ["0xE52E_CYCLIC_CHOICE: ", "Choice Graph self-loop `:price_order -> :price_order`"]
       )
     end
 
@@ -254,7 +254,7 @@ defmodule AshPPlan.HPF.PowlCodesCourtTest do
     @po_steps [:fetch_invoice, :approve_invoice, :archive_invoice]
 
     @tag rw: 833
-    test "partial_order cycle is refused with E833, not E832" do
+    test "partial_order cycle is refused with E833, not E52E" do
       msg =
         refused!(
           po(
@@ -268,7 +268,7 @@ defmodule AshPPlan.HPF.PowlCodesCourtTest do
           ["0xE833_NON_SEPARABLE_UNSOUND: ", "must be strictly acyclic"]
         )
 
-      refute msg =~ "0xE832_CYCLIC_CHOICE"
+      refute msg =~ "0xE52E_CYCLIC_CHOICE"
     end
 
     @tag rw: 833

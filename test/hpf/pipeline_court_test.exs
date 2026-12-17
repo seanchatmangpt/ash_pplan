@@ -91,11 +91,11 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
     end
   end
 
-  describe "0xE831 FOND" do
+  describe "0xE52D FOND" do
     @tag rw: 831
     test "retry cycle without escape is refused; control with escape passes" do
       bad = %{domain: PQCDomains.retry_without_escape(), policy: PQCDomains.hybrid_rollout_policy(), provenance: :verified}
-      assert 0xE831 == code(Pipeline.run(%{spec() | fond: bad}))
+      assert 0xE52D == code(Pipeline.run(%{spec() | fond: bad}))
 
       good = %{domain: PQCDomains.hybrid_rollout(), policy: PQCDomains.hybrid_rollout_policy(), provenance: :verified}
       assert {:ok, _} = Pipeline.run(%{spec() | fond: good})
@@ -104,7 +104,7 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
     @tag rw: 831
     test "non-goal dead end is refused even for a :verified-labelled policy" do
       fond = %{domain: PQCDomains.dead_end_rollback(), policy: %{classical: :rotate_key}, provenance: :verified}
-      assert 0xE831 == code(Pipeline.run(%{spec() | fond: fond}))
+      assert 0xE52D == code(Pipeline.run(%{spec() | fond: fond}))
     end
 
     test "with no policy the pipeline synthesizes, verifies and admits" do
@@ -112,15 +112,15 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
       assert ir.policy.verified_digest =~ ~r/\A[0-9a-f]{128}\z/
     end
 
-    test "synthesis over an unwinnable domain is refused 0xE831" do
-      assert 0xE831 == code(Pipeline.run(%{spec() | fond: %{domain: PQCDomains.retry_without_escape()}}))
+    test "synthesis over an unwinnable domain is refused 0xE52D" do
+      assert 0xE52D == code(Pipeline.run(%{spec() | fond: %{domain: PQCDomains.retry_without_escape()}}))
     end
   end
 
-  describe "0xE832 cyclic choice" do
+  describe "0xE52E cyclic choice" do
     @tag rw: 832
     test "choice edge cycle is refused; acyclic control passes" do
-      assert 0xE832 == code(Pipeline.run(%{spec() | choice_edges: [{"provision", "gate"}, {"gate", "provision"}]}))
+      assert 0xE52E == code(Pipeline.run(%{spec() | choice_edges: [{"provision", "gate"}, {"gate", "provision"}]}))
       assert {:ok, _} = Pipeline.run(%{spec() | choice_edges: [{"provision", "gate"}, {"gate", "rotate"}]})
     end
   end

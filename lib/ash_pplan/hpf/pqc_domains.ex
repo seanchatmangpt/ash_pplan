@@ -40,7 +40,7 @@ defmodule AshPPlan.HPF.PQCDomains do
     }
   end
 
-  @doc "Dead-end rollback domain: `rotate_key` can only brick the node (`0xE831`)."
+  @doc "Dead-end rollback domain: `rotate_key` can only brick the node (`0xE52D`)."
   @spec dead_end_rollback() :: map()
   def dead_end_rollback do
     %{

@@ -7,13 +7,13 @@ defmodule AshPPlan.HPF.Pipeline do
     * `:steps` - list of `%{id, kind (:task | :tau | :loop | :choice), effect (:none default),
       compensator, max_iterations, label, lease}`
     * `:order_edges` - `{from, to}` partial-order edges (cycle -> `0xE833`)
-    * `:choice_edges` - `{from, to}` choice-graph edges (cycle -> `0xE832`)
+    * `:choice_edges` - `{from, to}` choice-graph edges (cycle -> `0xE52E`)
     * `:known_compensators` - externally declared compensator names
     * `:leases` - lease attr maps for the ledger
     * `:htn` - `%{domain: htn_domain, root: task}` (optional; failure -> `0xE830`)
     * `:fond` - `%{domain:, policy: policy | nil, provenance: :heuristic | :verified, stamp: map}`
       (optional; heuristic policies need a stamp whose digest equals the exact policy digest,
-      else `0xE836`; non-strong-cyclic -> `0xE831`)
+      else `0xE836`; non-strong-cyclic -> `0xE52D`)
     * `:profile` - `:cnsa2_nss` (default) or `:eu_nato_hybrid`
 
   An empty plan is refused `0xE812`. Errors are `{:error, %{code: int, name: str, ...}}` from

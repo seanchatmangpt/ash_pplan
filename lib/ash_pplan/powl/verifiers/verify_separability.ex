@@ -1056,7 +1056,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
     cond do
       String.contains?(message, "`:choice_graph` (Def. 3.6) must be strictly acyclic") or
           String.contains?(message, "Choice Graph self-loop") ->
-        "0xE832_CYCLIC_CHOICE: " <> message
+        "0xE52E_CYCLIC_CHOICE: " <> message
 
       String.contains?(message, "async?") ->
         message

@@ -11,10 +11,10 @@ defmodule AshPPlan.HPF.Refusal do
   ## Examples
 
       iex> AshPPlan.HPF.Refusal.code(:cyclic_choice)
-      0xE832
+      0xE52E
 
       iex> AshPPlan.HPF.Refusal.format(:cyclic_choice, "a -> b -> a")
-      "0xE832_CYCLIC_CHOICE: a -> b -> a"
+      "0xE52E_CYCLIC_CHOICE: a -> b -> a"
 
       iex> AshPPlan.HPF.Refusal.classify(:loop_choice_body)
       :non_separable_unsound
@@ -22,8 +22,8 @@ defmodule AshPPlan.HPF.Refusal do
 
   @table [
     {:htn_unsatisfiable, 0xE830, "0xE830_HTN_UNSATISFIABLE"},
-    {:fond_not_strong_cyclic, 0xE831, "0xE831_FOND_NOT_STRONG_CYCLIC"},
-    {:cyclic_choice, 0xE832, "0xE832_CYCLIC_CHOICE"},
+    {:fond_not_strong_cyclic, 0xE52D, "0xE52D_FOND_NOT_STRONG_CYCLIC"},
+    {:cyclic_choice, 0xE52E, "0xE52E_CYCLIC_CHOICE"},
     {:non_separable_unsound, 0xE833, "0xE833_NON_SEPARABLE_UNSOUND"},
     {:missing_saga_compensator, 0xE834, "0xE834_MISSING_SAGA_COMPENSATOR"},
     {:tau_state_leak, 0xE835, "0xE835_TAU_STATE_LEAK"},
