@@ -487,5 +487,171 @@ defmodule AshPPlan.HTNTest do
       assert {:error, %{reason: :hddl_grounding_error, cause: :unknown_task}} =
                HTN.hddl_solve(bad_domain, bad_problem, nil, engine: :native)
     end
+
+    test "grounds typed existential method parameters across subtype hierarchies and domain constants" do
+      domain_hddl = """
+      (define (domain typed-existential)
+        (:requirements :typing :hierarchy)
+        (:types
+          rust_module - module
+          module doc component - object
+        )
+        (:constants
+          c1 - component
+        )
+        (:predicates
+          (built ?c - component ?m - module)
+          (documented ?c - component ?d - doc)
+          (closed ?c - component)
+        )
+        (:task close-comp :parameters (?c - component))
+        (:method m-close
+          :parameters (?m - module ?d - doc)
+          :task (close-comp c1)
+          :ordered-subtasks (and
+            (s1 (build-mod c1 ?m))
+            (s2 (write-doc c1 ?d))
+            (s3 (finish-comp c1 ?m ?d))
+          )
+        )
+        (:action build-mod
+          :parameters (?c - component ?m - module)
+          :precondition (and)
+          :effect (and (built ?c ?m))
+        )
+        (:action write-doc
+          :parameters (?c - component ?d - doc)
+          :precondition (and)
+          :effect (and (documented ?c ?d))
+        )
+        (:action finish-comp
+          :parameters (?c - component ?m - module ?d - doc)
+          :precondition (and (built ?c ?m) (documented ?c ?d))
+          :effect (and (closed ?c))
+        )
+      )
+      """
+
+      problem_hddl = """
+      (define (problem p-existential)
+        (:domain typed-existential)
+        (:objects
+          mod-alpha - rust_module
+          doc-ref - doc
+        )
+        (:htn :ordered-subtasks (and (t1 (close-comp c1))))
+        (:init)
+        (:goal (and (closed c1)))
+      )
+      """
+
+      assert {:ok, result} = HTN.hddl_solve(domain_hddl, problem_hddl, nil, engine: :native)
+      assert result.status == :solved
+
+      assert result.plan == [
+               {"build-mod", "c1", "mod-alpha"},
+               {"write-doc", "c1", "doc-ref"},
+               {"finish-comp", "c1", "mod-alpha", "doc-ref"}
+             ]
+    end
+
+    test "solves real beam4pm wire-koala-ferroplan HDDL domain natively when present on disk" do
+      domain_path =
+        Path.expand(
+          "../../../beam4pm/docs/jira/v26.9.10/hddl/wire-koala-ferroplan.domain.hddl",
+          __DIR__
+        )
+
+      problem_path =
+        Path.expand(
+          "../../../beam4pm/docs/jira/v26.9.10/hddl/wire-koala-ferroplan.problem.hddl",
+          __DIR__
+        )
+
+      if File.regular?(domain_path) and File.regular?(problem_path) do
+        assert {:ok, result} =
+                 HTN.hddl_solve(
+                   File.read!(domain_path),
+                   File.read!(problem_path),
+                   nil,
+                   engine: :native,
+                   max_depth: 256
+                 )
+
+        assert result.status == :solved
+        assert length(result.plan) == 55
+
+        assert Enum.any?(result.plan, fn
+                 {"run-sync-script", "c7-network-routes", _mod} -> true
+                 _ -> false
+               end)
+      end
+    end
+
+    test "Red Witness 1: refuses genuinely undeclared variable not in :task or :parameters" do
+      bad_domain = """
+      (define (domain undeclared-existential-var)
+        (:types component - object)
+        (:predicates (done ?c - component))
+        (:task close-comp :parameters (?c - component))
+        (:method m-bad
+          :parameters (?c - component)
+          :task (close-comp ?c)
+          :ordered-subtasks (and (s1 (do-step ?c ?undeclared_ghost)))
+        )
+        (:action do-step
+          :parameters (?c - component ?x - object)
+          :precondition (and)
+          :effect (and (done ?c))
+        )
+      )
+      """
+
+      bad_problem = """
+      (define (problem p-undeclared)
+        (:domain undeclared-existential-var)
+        (:objects c1 - component)
+        (:htn :ordered-subtasks (and (t1 (close-comp c1))))
+        (:init)
+        (:goal (and (done c1)))
+      )
+      """
+
+      assert {:error, %{reason: :hddl_grounding_error, cause: {:unbound_var, "undeclared_ghost"}}} =
+               HTN.hddl_solve(bad_domain, bad_problem, nil, engine: :native)
+    end
+
+    test "Red Witness 2: refuses uninhabited existential parameter type with :no_applicable_method" do
+      domain_hddl = """
+      (define (domain uninhabited-type-domain)
+        (:types component ghost_type - object)
+        (:predicates (done ?c - component))
+        (:task close-comp :parameters (?c - component))
+        (:method m-ghost
+          :parameters (?g - ghost_type)
+          :task (close-comp c1)
+          :ordered-subtasks (and (s1 (do-step c1 ?g)))
+        )
+        (:action do-step
+          :parameters (?c - component ?g - ghost_type)
+          :precondition (and)
+          :effect (and (done ?c))
+        )
+      )
+      """
+
+      problem_hddl = """
+      (define (problem p-uninhabited)
+        (:domain uninhabited-type-domain)
+        (:objects c1 - component)
+        (:htn :ordered-subtasks (and (t1 (close-comp c1))))
+        (:init)
+        (:goal (and (done c1)))
+      )
+      """
+
+      assert {:error, %{reason: :no_applicable_method}} =
+               HTN.hddl_solve(domain_hddl, problem_hddl, nil, engine: :native)
+    end
   end
 end

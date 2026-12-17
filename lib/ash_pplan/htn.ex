@@ -1089,9 +1089,11 @@ defmodule AshPPlan.HTN do
             {problem.init, problem.htn, problem.goal, true}
         end
 
+      typing = extract_hddl_typing(domain_hddl, problem_hddl)
+
       result =
         if is_list(root_tasks) and root_tasks != [] do
-          ground_problem_domain(parsed, root_tasks)
+          ground_problem_domain(parsed, root_tasks, typing)
         else
           {:ok, {direct_domain(parsed), parsed[:top]}}
         end
@@ -1164,11 +1166,14 @@ defmodule AshPPlan.HTN do
 
   @grounding_instance_cap 4096
 
-  defp ground_problem_domain(parsed, root_instances) do
+  defp ground_problem_domain(parsed, root_instances, typing) do
     ctx = %{
       actions: parsed.actions,
       methods_by_task: Enum.group_by(parsed.methods, &instance_name(&1.task)),
-      tasks: parsed.tasks
+      tasks: parsed.tasks,
+      type_parents: typing.type_parents,
+      typed_entities: typing.typed_entities,
+      method_params: typing.method_params
     }
 
     acc = %{seen: MapSet.new(), actions: [], methods: [], count: 0, path: []}
@@ -1255,9 +1260,11 @@ defmodule AshPPlan.HTN do
             {:error, %{reason: :hddl_grounding_error, cause: :unknown_task, task: instance}}
 
           methods ->
+            remaining_cap = max(@grounding_instance_cap - acc.count, 1)
+
             case Enum.reduce_while(methods, {:ok, []}, fn m, {:ok, gms} ->
-                   case ground_method(m, instance) do
-                     {:ok, gm} -> {:cont, {:ok, [gm | gms]}}
+                   case ground_methods(m, instance, ctx, max(remaining_cap - length(gms), 1)) do
+                     {:ok, new_gms} -> {:cont, {:ok, Enum.reverse(new_gms) ++ gms}}
                      {:error, :pattern_mismatch} -> {:cont, {:ok, gms}}
                      {:error, _} = e -> {:halt, e}
                    end
@@ -1266,14 +1273,15 @@ defmodule AshPPlan.HTN do
                 {:error, %{reason: :no_applicable_method, task: instance}}
 
               {:ok, gms} ->
-                enqueued = Enum.flat_map(gms, & &1.subtasks)
+                ordered_gms = Enum.reverse(gms)
+                enqueued = ordered_gms |> Enum.flat_map(& &1.subtasks) |> Enum.uniq()
 
                 {:ok,
                  %{
                    acc
                    | seen: MapSet.put(acc.seen, instance),
-                     methods: Enum.reverse(gms) ++ acc.methods,
-                     count: acc.count + 1,
+                     methods: ordered_gms ++ acc.methods,
+                     count: acc.count + max(1, length(ordered_gms)),
                      path: [instance | acc.path]
                  }, enqueued}
 
@@ -1284,19 +1292,252 @@ defmodule AshPPlan.HTN do
     end
   end
 
-  defp ground_method(m, instance) do
-    with {:ok, binding} <- bind_args(form_args(m.task), instance_args(instance), instance),
-         {:ok, pre} <- subst_facts(m.precondition, binding),
-         {:ok, subtasks} <- subst_instances(m.subtasks, binding) do
-      {:ok,
-       Method.new(
-         id: grounded_method_id(m.id, instance),
-         task: instance,
-         preconditions: pre,
-         subtasks: subtasks
-       )}
+  defp ground_methods(m, instance, ctx, remaining_cap) do
+    with {:ok, base_binding} <-
+           bind_args(form_args(m.task), instance_args(instance), instance) do
+      declared_params = Map.get(ctx.method_params, m.id, [])
+
+      extra_params =
+        Enum.reject(declared_params, fn {v, _type} -> Map.has_key?(base_binding, v) end)
+
+      if extra_params == [] do
+        with {:ok, pre} <- subst_facts(m.precondition, base_binding),
+             {:ok, subtasks} <- subst_instances(m.subtasks, base_binding) do
+          {:ok,
+           [
+             Method.new(
+               id: grounded_method_id(m.id, instance),
+               task: instance,
+               preconditions: pre,
+               subtasks: subtasks
+             )
+           ]}
+        end
+      else
+        with {:ok, bindings} <-
+               expand_existential_bindings(
+                 extra_params,
+                 base_binding,
+                 ctx,
+                 remaining_cap,
+                 m.id,
+                 instance
+               ) do
+          gms =
+            Enum.map(bindings, fn binding ->
+              extra_vals = Enum.map(extra_params, fn {v, _} -> Map.fetch!(binding, v) end)
+              {:ok, pre} = subst_facts(m.precondition, binding)
+              {:ok, subtasks} = subst_instances(m.subtasks, binding)
+
+              Method.new(
+                id: "#{grounded_method_id(m.id, instance)}[#{Enum.join(extra_vals, ",")}]",
+                task: instance,
+                preconditions: pre,
+                subtasks: subtasks
+              )
+            end)
+
+          {:ok, gms}
+        end
+      end
     end
   end
+
+  defp expand_existential_bindings(
+         extra_params,
+         base_binding,
+         ctx,
+         remaining_cap,
+         method_id,
+         instance
+       ) do
+    Enum.reduce_while(extra_params, {:ok, [base_binding]}, fn {var_name, req_type}, {:ok, acc} ->
+      candidates =
+        for {entity, entity_type} <- ctx.typed_entities,
+            hddl_subtype?(entity_type, req_type, ctx.type_parents),
+            do: entity
+
+      cond do
+        candidates == [] ->
+          {:halt, {:ok, []}}
+
+        length(acc) * length(candidates) > remaining_cap ->
+          {:halt,
+           {:error,
+            %{
+              reason: :grounding_cap_exceeded,
+              cap: @grounding_instance_cap,
+              method: method_id,
+              task: instance
+            }}}
+
+        true ->
+          expanded = for binding <- acc, cand <- candidates, do: Map.put(binding, var_name, cand)
+          {:cont, {:ok, expanded}}
+      end
+    end)
+  end
+
+  defp hddl_subtype?(_entity_type, "object", _type_parents), do: true
+  defp hddl_subtype?(same, same, _type_parents), do: true
+
+  defp hddl_subtype?(entity_type, req_type, type_parents) do
+    hddl_subtype_bfs([entity_type], req_type, type_parents, MapSet.new([entity_type]))
+  end
+
+  defp hddl_subtype_bfs([], _req_type, _type_parents, _visited), do: false
+
+  defp hddl_subtype_bfs([cur | rest], req_type, type_parents, visited) do
+    parents = Map.get(type_parents, cur, MapSet.new())
+
+    if MapSet.member?(parents, req_type) do
+      true
+    else
+      unseen = parents |> MapSet.difference(visited) |> MapSet.to_list()
+      next_visited = Enum.reduce(unseen, visited, &MapSet.put(&2, &1))
+      hddl_subtype_bfs(rest ++ unseen, req_type, type_parents, next_visited)
+    end
+  end
+
+  # Extracts HDDL `:types`, `:constants`, `:objects`, and `:method :parameters`
+  # directly from raw HDDL text without altering `HDDL.parse/1`'s wire shape.
+  defp extract_hddl_typing(domain_hddl, problem_hddl) do
+    domain_forms =
+      case read_hddl_sexprs(domain_hddl) do
+        {:ok, [{:list, ["define", {:list, ["domain", _]} | forms]}]} -> forms
+        _ -> []
+      end
+
+    problem_forms =
+      if is_binary(problem_hddl) do
+        case read_hddl_sexprs(problem_hddl) do
+          {:ok, [{:list, ["define", {:list, ["problem", _]} | forms]}]} -> forms
+          _ -> []
+        end
+      else
+        []
+      end
+
+    type_parents =
+      domain_forms
+      |> Enum.flat_map(fn
+        {:list, [":types" | toks]} -> parse_typed_symbol_list(toks)
+        _ -> []
+      end)
+      |> Enum.reduce(%{}, fn {sub, super}, acc ->
+        Map.update(acc, sub, MapSet.new([super, "object"]), &MapSet.put(&1, super))
+      end)
+
+    domain_constants =
+      Enum.flat_map(domain_forms, fn
+        {:list, [":constants" | toks]} -> parse_typed_symbol_list(toks)
+        _ -> []
+      end)
+
+    problem_objects =
+      Enum.flat_map(problem_forms, fn
+        {:list, [":objects" | toks]} -> parse_typed_symbol_list(toks)
+        _ -> []
+      end)
+
+    typed_entities = merge_typed_entities(problem_objects, domain_constants)
+
+    method_params =
+      domain_forms
+      |> Enum.reduce(%{}, fn
+        {:list, [":method", id | rest]}, acc when is_binary(id) ->
+          params =
+            rest
+            |> extract_method_param_tokens()
+            |> parse_typed_symbol_list()
+            |> Enum.filter(fn {tok, _type} ->
+              String.starts_with?(tok, "?") and byte_size(tok) > 1
+            end)
+            |> Enum.map(fn {"?" <> var_name, type} -> {var_name, type} end)
+            |> Enum.uniq_by(&elem(&1, 0))
+
+          Map.put(acc, id, params)
+
+        _, acc ->
+          acc
+      end)
+
+    %{
+      type_parents: type_parents,
+      typed_entities: typed_entities,
+      method_params: method_params
+    }
+  end
+
+  defp merge_typed_entities(problem_objects, domain_constants) do
+    explicit_types =
+      (problem_objects ++ domain_constants)
+      |> Enum.reduce(%{}, fn {name, type}, acc ->
+        case Map.get(acc, name) do
+          nil -> Map.put(acc, name, type)
+          "object" when type != "object" -> Map.put(acc, name, type)
+          _ -> acc
+        end
+      end)
+
+    (problem_objects ++ domain_constants)
+    |> Enum.map(&elem(&1, 0))
+    |> Enum.uniq()
+    |> Enum.map(fn name -> {name, Map.fetch!(explicit_types, name)} end)
+  end
+
+  defp extract_method_param_tokens([":parameters", {:list, toks} | _rest]), do: toks
+  defp extract_method_param_tokens([_k, _v | rest]), do: extract_method_param_tokens(rest)
+  defp extract_method_param_tokens(_), do: []
+
+  defp parse_typed_symbol_list(toks), do: parse_typed_symbol_list(toks, [], [])
+
+  defp parse_typed_symbol_list([], pending, acc) do
+    trailing = Enum.map(Enum.reverse(pending), &{&1, "object"})
+    Enum.reverse(acc) ++ trailing
+  end
+
+  defp parse_typed_symbol_list(["-", type_name | rest], pending, acc) when is_binary(type_name) do
+    typed = Enum.map(pending, &{&1, type_name})
+    parse_typed_symbol_list(rest, [], typed ++ acc)
+  end
+
+  defp parse_typed_symbol_list([tok | rest], pending, acc) when is_binary(tok) do
+    parse_typed_symbol_list(rest, [tok | pending], acc)
+  end
+
+  defp parse_typed_symbol_list([_non_binary | rest], pending, acc) do
+    parse_typed_symbol_list(rest, pending, acc)
+  end
+
+  defp read_hddl_sexprs(text) when is_binary(text) do
+    tokens =
+      text
+      |> String.replace(~r/;[^\n]*/, "")
+      |> then(&Regex.scan(~r/\(|\)|[^\s()]+/, &1))
+      |> List.flatten()
+
+    case parse_sexpr_tokens(tokens, []) do
+      {forms, []} -> {:ok, forms}
+      _ -> :error
+    end
+  catch
+    :unbalanced -> :error
+  end
+
+  defp read_hddl_sexprs(_), do: :error
+
+  defp parse_sexpr_tokens([], acc), do: {Enum.reverse(acc), []}
+  defp parse_sexpr_tokens([")" | _] = rest, acc), do: {Enum.reverse(acc), rest}
+
+  defp parse_sexpr_tokens(["(" | rest], acc) do
+    case parse_sexpr_tokens(rest, []) do
+      {items, [")" | tail]} -> parse_sexpr_tokens(tail, [{:list, items} | acc])
+      _ -> throw(:unbalanced)
+    end
+  end
+
+  defp parse_sexpr_tokens([atom | rest], acc), do: parse_sexpr_tokens(rest, [atom | acc])
 
   defp bind_args(params, args, instance) when length(params) == length(args) do
     Enum.zip(params, args)
