@@ -416,4 +416,76 @@ defmodule AshPPlan.HTNTest do
       assert Enum.sort(tasks) == [:a, :b]
     end
   end
+
+  describe "HDDL native ground-constant method heads and undeclared subtask refusal" do
+    test "grounds specialized :method :task heads with ground constants without FunctionClauseError" do
+      domain_hddl = """
+      (define (domain ground-const-specialization)
+        (:predicates (ready ?t) (built ?t) (sealed ?t))
+        (:task close-component :parameters (?comp ?target))
+        (:method m-koala
+          :parameters (?target)
+          :task (close-component c1-koala ?target)
+          :precondition (and (ready ?target))
+          :ordered-subtasks (and
+            (s1 (build-koala ?target))
+            (s2 (seal-receipt ?target))))
+        (:method m-powl
+          :parameters (?target)
+          :task (close-component c2-powl ?target)
+          :precondition (and (ready ?target))
+          :ordered-subtasks (and
+            (s1 (seal-receipt ?target))))
+        (:action build-koala
+          :parameters (?target)
+          :precondition (and (ready ?target))
+          :effect (and (built ?target)))
+        (:action seal-receipt
+          :parameters (?target)
+          :precondition (and (built ?target))
+          :effect (and (sealed ?target))))
+      """
+
+      problem_hddl = """
+      (define (problem p-koala)
+        (:domain ground-const-specialization)
+        (:objects c1-koala c2-powl wasm-core)
+        (:init (ready wasm-core))
+        (:htn :ordered-subtasks (and (t1 (close-component c1-koala wasm-core))))
+        (:goal (and (sealed wasm-core))))
+      """
+
+      assert {:ok, result} = HTN.hddl_solve(domain_hddl, problem_hddl, nil, engine: :native)
+      assert result.status == :solved
+      assert result.plan == [{"build-koala", "wasm-core"}, {"seal-receipt", "wasm-core"}]
+    end
+
+    test "refuses undeclared subtasks in HDDL methods cleanly instead of crashing" do
+      bad_domain = """
+      (define (domain undeclared-subtask)
+        (:predicates (ready ?t) (done ?t))
+        (:task wire-all :parameters (?t))
+        (:method m-wire
+          :parameters (?t)
+          :task (wire-all ?t)
+          :ordered-subtasks (and (s1 (run-sync-script ?t))))
+        (:action noop
+          :parameters (?t)
+          :precondition (and (ready ?t))
+          :effect (and (done ?t))))
+      """
+
+      bad_problem = """
+      (define (problem p-bad)
+        (:domain undeclared-subtask)
+        (:objects wasm-core)
+        (:init (ready wasm-core))
+        (:htn :ordered-subtasks (and (t1 (wire-all wasm-core))))
+        (:goal (and (done wasm-core))))
+      """
+
+      assert {:error, %{reason: :hddl_grounding_error, cause: :unknown_task}} =
+               HTN.hddl_solve(bad_domain, bad_problem, nil, engine: :native)
+    end
+  end
 end

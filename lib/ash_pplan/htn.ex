@@ -601,11 +601,7 @@ defmodule AshPPlan.HTN do
           {:ok, Map.put_new(result, :authority_ceiling, :none)}
 
         {:error, _reason} = err ->
-          if engine == :auto do
-            native_hddl_solve(domain_hddl, problem_hddl, opts)
-          else
-            err
-          end
+          err
       end
     else
       native_hddl_solve(domain_hddl, problem_hddl, opts)
@@ -1262,9 +1258,13 @@ defmodule AshPPlan.HTN do
             case Enum.reduce_while(methods, {:ok, []}, fn m, {:ok, gms} ->
                    case ground_method(m, instance) do
                      {:ok, gm} -> {:cont, {:ok, [gm | gms]}}
+                     {:error, :pattern_mismatch} -> {:cont, {:ok, gms}}
                      {:error, _} = e -> {:halt, e}
                    end
                  end) do
+              {:ok, []} ->
+                {:error, %{reason: :no_applicable_method, task: instance}}
+
               {:ok, gms} ->
                 enqueued = Enum.flat_map(gms, & &1.subtasks)
 
@@ -1298,9 +1298,28 @@ defmodule AshPPlan.HTN do
     end
   end
 
-  defp bind_args(params, args, _instance) when length(params) == length(args) do
-    vars = Enum.map(params, fn {:var, v} -> v end)
-    {:ok, Map.new(Enum.zip(vars, args))}
+  defp bind_args(params, args, instance) when length(params) == length(args) do
+    Enum.zip(params, args)
+    |> Enum.reduce_while({:ok, %{}}, fn
+      {{:var, v}, arg}, {:ok, acc} ->
+        case Map.fetch(acc, v) do
+          {:ok, ^arg} -> {:cont, {:ok, acc}}
+          {:ok, _other} -> {:halt, {:error, :pattern_mismatch}}
+          :error -> {:cont, {:ok, Map.put(acc, v, arg)}}
+        end
+
+      {const, arg}, {:ok, acc} when is_binary(const) or is_atom(const) ->
+        if to_string(const) == to_string(arg) do
+          {:cont, {:ok, acc}}
+        else
+          {:halt, {:error, :pattern_mismatch}}
+        end
+
+      {param, _arg}, {:ok, _acc} ->
+        {:halt,
+         {:error,
+          %{reason: :hddl_grounding_error, cause: {:invalid_param, param}, task: instance}}}
+    end)
   end
 
   defp bind_args(_params, _args, instance),
