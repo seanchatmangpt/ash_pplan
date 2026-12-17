@@ -1,6 +1,7 @@
 defmodule AshPPlan.HPF.RefusalTest do
   @moduledoc """
-  Court for `AshPPlan.HPF.Refusal` (RFC-HPF-26.12.11): the registry of 0xE830..0xE836 plus the
+  Court for `AshPPlan.HPF.Refusal` (RFC-HPF-26.12.11): the registry of the HPF band
+  0xE830 + 0xE52D..0xE52E + 0xE833..0xE836 (per D-i) plus the
   reused 0xE812/0xE813/0xE814, byte-identical in name to the sjira Python mirror.
   """
 

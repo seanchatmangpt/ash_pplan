@@ -2,7 +2,8 @@ defmodule AshPPlan.HPF.Refusal do
   @moduledoc """
   Typed refusal registry for the HPF planning kernel (RFC-HPF-26.12.11).
 
-  Owns codes `0xE830`..`0xE836`; `0xE812` (vacuity), `0xE813` (lease not released) and
+  Owns codes `0xE830`, `0xE52D`..`0xE52E` and `0xE833`..`0xE836` (HPF band per D-i);
+  `0xE812` (vacuity), `0xE813` (lease not released) and
   `0xE814` (pin drift) are reused by name only. String names are byte-identical to the
   Python mirror `bin/actuators/hpf_plan.py` in sjira.
 
