@@ -1,7 +1,7 @@
 defmodule AshPPlan.FOND.Synthesis do
   @moduledoc """
-  Strong and strong-cyclic policy synthesis over an explicit `AshPPlan.FOND`
-  domain.
+  Strong, strong-cyclic, and weak policy synthesis over an explicit
+  `AshPPlan.FOND` domain.
 
   `AshPPlan.FOND.validate_policy/4` checks a candidate policy. This module
   constructs one, using the classic fixpoint characterisations of the two
@@ -23,6 +23,15 @@ defmodule AshPPlan.FOND.Synthesis do
       the one that first gave it a goal path, so every reachable policy state
       has a strictly shorter path to a goal under the fairness assumption.
 
+    * `:weak` - the layered weak attractor of the goal set. A non-goal state
+      joins when *some* admitted action has *some* outcome already inside the
+      attractor, so a single cooperative outcome resolution suffices. The
+      returned policy is totalized over its own reachable set (validation
+      follows every outcome branch, and states the attractor never claimed
+      still need a decision): the smallest admitted action fills such states,
+      and a reachable non-goal state with no admitted action at all refuses
+      with the `{:unsolvable, :weak, _}` form below.
+
   Synthesis is pure and deterministic: states and actions are visited in
   Erlang term order, and ties are broken by the smallest admitted action. The
   returned policy is restricted to the non-goal states reachable from
@@ -39,7 +48,9 @@ defmodule AshPPlan.FOND.Synthesis do
     * `{:error, {:unsolvable, mode, witness_states}}` - no policy of the
       requested class exists from `initial`. `witness_states` is the sorted
       list of states reachable from `initial` under *any* action choice that
-      lie outside the winning region. It always contains `initial`.
+      lie outside the winning region. It contains `initial` whenever
+      `initial` itself lies outside the winning region; the `:weak`
+      totalization corner above witnesses the blocking states instead.
     * `{:error, {:unknown_initial_state, initial}}`
     * `{:error, {:invalid_mode, mode}}`
     * `{:error, {:invalid_domain, term}}` - including a hand-built
@@ -53,7 +64,7 @@ defmodule AshPPlan.FOND.Synthesis do
 
   alias AshPPlan.FOND
 
-  @modes [:strong, :strong_cyclic]
+  @modes [:strong, :strong_cyclic, :weak]
 
   @type refusal ::
           {:unsolvable, FOND.mode(), [FOND.state()]}
@@ -62,7 +73,7 @@ defmodule AshPPlan.FOND.Synthesis do
           | {:invalid_domain, term()}
 
   @doc """
-  Synthesizes a `:strong` or `:strong_cyclic` policy from `initial`.
+  Synthesizes a `:strong`, `:strong_cyclic`, or `:weak` policy from `initial`.
 
   Every `{:ok, policy}` result satisfies
   `AshPPlan.FOND.validate_policy(domain, policy, initial, mode) == {:ok, _}`.
@@ -84,10 +95,15 @@ defmodule AshPPlan.FOND.Synthesis do
     if MapSet.member?(domain.states, initial) do
       {winning, policy} = winning_region(domain, mode)
 
-      if MapSet.member?(winning, initial) do
-        {:ok, restrict_to_reachable(domain, policy, initial)}
-      else
-        {:error, {:unsolvable, mode, witness_states(domain, winning, initial)}}
+      cond do
+        not MapSet.member?(winning, initial) ->
+          {:error, {:unsolvable, mode, witness_states(domain, winning, initial)}}
+
+        mode == :weak ->
+          totalize_weak_policy(domain, policy, initial, winning)
+
+        true ->
+          {:ok, restrict_to_reachable(domain, policy, initial)}
       end
     else
       {:error, {:unknown_initial_state, initial}}
@@ -142,6 +158,34 @@ defmodule AshPPlan.FOND.Synthesis do
 
   defp winning_region(domain, :strong_cyclic) do
     strong_cyclic_fixpoint(domain, edge_index(domain), domain.states)
+  end
+
+  defp winning_region(domain, :weak) do
+    index = edge_index(domain)
+    goals = domain.goals |> MapSet.to_list() |> Enum.sort()
+
+    weak_layers(goals, index, domain.goals, %{})
+  end
+
+  # Weak attractor. A non-goal state joins layer `k + 1` with the smallest
+  # action that has an outcome in layer `k`: weak semantics needs only one
+  # outcome resolution to progress toward the goal, so no closure condition
+  # guards the join.
+  defp weak_layers([], _index, reached, policy), do: {reached, policy}
+
+  defp weak_layers(layer, index, reached, policy) do
+    candidates =
+      for outcome <- layer,
+          {state, action} <- Map.get(index, outcome, []),
+          not MapSet.member?(reached, state),
+          reduce: %{} do
+        acc -> Map.update(acc, state, action, &min(&1, action))
+      end
+
+    next_layer = candidates |> Map.keys() |> Enum.sort()
+    reached = Enum.reduce(next_layer, reached, &MapSet.put(&2, &1))
+
+    weak_layers(next_layer, index, reached, Map.merge(policy, candidates))
   end
 
   # Backward attractor. A state joins layer `k + 1` with the smallest action
@@ -244,6 +288,65 @@ defmodule AshPPlan.FOND.Synthesis do
   defp restrict_to_reachable(domain, policy, initial) do
     walk(domain, [initial], MapSet.new(), %{}, fn state -> [Map.fetch!(policy, state)] end)
     |> Map.new(fn {state, [action]} -> {state, action} end)
+  end
+
+  # A `:weak` policy must be total over its own reachable set: validation
+  # follows every outcome branch of the recorded actions, and a state the
+  # weak attractor never claimed is still reachable through an unsafe outcome
+  # of a recorded action. Totalize such states with the smallest admitted
+  # action; a visited non-goal state with no admitted action admits no total
+  # weak policy, so the synthesis refuses with the shared
+  # `{:unsolvable, :weak, _}` witness form.
+  defp totalize_weak_policy(domain, policy, initial, winning) do
+    case weak_walk(domain, policy, [initial], MapSet.new(), %{}) do
+      {:ok, decisions} ->
+        {:ok, decisions}
+
+      :no_total_policy ->
+        {:error, {:unsolvable, :weak, witness_states(domain, winning, initial)}}
+    end
+  end
+
+  defp weak_walk(_domain, _policy, [], _seen, decisions), do: {:ok, decisions}
+
+  defp weak_walk(domain, policy, [state | rest], seen, decisions) do
+    cond do
+      MapSet.member?(seen, state) ->
+        weak_walk(domain, policy, rest, seen, decisions)
+
+      MapSet.member?(domain.goals, state) ->
+        weak_walk(domain, policy, rest, MapSet.put(seen, state), decisions)
+
+      true ->
+        case weak_decision(domain, policy, state) do
+          {:ok, action} ->
+            successors = FOND.outcomes(domain, state, action)
+
+            weak_walk(
+              domain,
+              policy,
+              successors ++ rest,
+              MapSet.put(seen, state),
+              Map.put(decisions, state, action)
+            )
+
+          :error ->
+            :no_total_policy
+        end
+    end
+  end
+
+  defp weak_decision(domain, policy, state) do
+    case Map.fetch(policy, state) do
+      {:ok, action} ->
+        {:ok, action}
+
+      :error ->
+        case FOND.actions(domain, state) do
+          [] -> :error
+          [smallest | _] -> {:ok, smallest}
+        end
+    end
   end
 
   # An unsolvable `initial` is never a goal (goals lie inside the winning set

@@ -19,7 +19,7 @@ defmodule AshPPlan.FOND.Differential do
   @spec check(FOND.t(), FOND.policy(), FOND.state(), FOND.mode(), (map() -> map())) ::
           {:ok, map()} | {:error, map()}
   def check(%FOND{} = domain, policy, initial, mode, checker)
-      when is_map(policy) and mode in [:strong, :strong_cyclic] and is_function(checker, 1) do
+      when is_map(policy) and mode in [:strong, :strong_cyclic, :weak] and is_function(checker, 1) do
     subject = Subject.bind(domain, policy, initial, mode)
     validator = FOND.validate_policy(domain, policy, initial, mode)
 
@@ -27,6 +27,9 @@ defmodule AshPPlan.FOND.Differential do
       compare(subject, validator, checker.(rendered))
     end
   end
+
+  def check(_domain, policy, initial, mode, _checker),
+    do: {:error, %{reason: :invalid_policy_request, policy: policy, initial: initial, mode: mode}}
 
   @spec compare(map(), tuple(), map()) :: {:ok, map()} | {:error, map()}
   def compare(subject, validator, checker) do

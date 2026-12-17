@@ -13,9 +13,10 @@ defmodule AshPPlan.FOND.Subject do
 
   alias AshPPlan.FOND
 
-  @spec bind(FOND.t(), FOND.policy(), FOND.state(), FOND.mode()) :: map()
+  @spec bind(FOND.t(), FOND.policy(), FOND.state(), FOND.mode()) ::
+          map() | {:error, map()}
   def bind(%FOND{} = domain, policy, initial, mode)
-      when is_map(policy) and mode in [:strong, :strong_cyclic] do
+      when is_map(policy) and mode in [:strong, :strong_cyclic, :weak] do
     normalized = %{
       states: domain.states |> MapSet.to_list() |> FOND.strict_sort(),
       goals: domain.goals |> MapSet.to_list() |> FOND.strict_sort(),
@@ -40,6 +41,9 @@ defmodule AshPPlan.FOND.Subject do
       normalized: normalized
     }
   end
+
+  def bind(_domain, policy, initial, mode),
+    do: {:error, %{reason: :invalid_policy_request, policy: policy, initial: initial, mode: mode}}
 
   @spec same?(map(), map()) :: boolean()
   def same?(%{id: id}, %{id: id}), do: true

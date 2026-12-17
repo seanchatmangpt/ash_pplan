@@ -203,9 +203,16 @@ defmodule AshPPlan.FOND.SynthesisTest do
     assert {:error, {:unknown_initial_state, :nowhere}} =
              Synthesis.synthesize(domain, :nowhere, :strong)
 
-    assert {:error, {:invalid_mode, :weak}} = Synthesis.synthesize(domain, :pending, :weak)
-    assert {:error, {:invalid_mode, :weak}} = Synthesis.solvable_states(domain, :weak)
+    assert {:error, {:invalid_mode, :unknown_mode}} =
+             Synthesis.synthesize(domain, :pending, :unknown_mode)
+
+    assert {:error, {:invalid_mode, :unknown_mode}} =
+             Synthesis.solvable_states(domain, :unknown_mode)
+
     assert {:error, {:invalid_domain, %{}}} = Synthesis.synthesize(%{}, :pending, :strong)
+
+    assert {:ok, %{pending: :try}} = Synthesis.synthesize(domain, :pending, :weak)
+    assert {:ok, [:done, :pending]} = Synthesis.solvable_states(domain, :weak)
   end
 
   test "the default mode is :strong_cyclic, matching validate_policy/4" do

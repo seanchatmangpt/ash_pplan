@@ -138,10 +138,22 @@ defmodule AshPPlan.FONDHardeningTest do
 
     test "malformed requests are refused", %{domain: domain} do
       assert {:error, %{reason: :invalid_policy_request}} =
-               FOND.validate_policy(domain, %{pending: :attempt}, :pending, :weak)
+               FOND.validate_policy(domain, %{pending: :attempt}, :pending, :unknown_mode)
 
       assert {:error, %{reason: :invalid_policy_request}} =
                FOND.validate_policy(domain, [pending: :attempt], :pending)
+    end
+
+    test "weak semantics is an admitted verdict, not a malformed mode" do
+      {:ok, cooperative} = FOND.new(%{s: %{go: [:s, :g]}, g: %{}}, [:g])
+
+      assert {:ok, report} = FOND.validate_policy(cooperative, %{s: :go}, :s, :weak)
+      assert %{semantics: :weak} = report
+
+      {:ok, spinning} = FOND.new(%{s: %{spin: [:s]}, g: %{}}, [:g])
+
+      assert {:error, %{reason: :not_weak, states_without_goal_path: [:s]}} =
+               FOND.validate_policy(spinning, %{s: :spin}, :s, :weak)
     end
 
     test "a self-loop with a goal exit is strong-cyclic but not strong" do

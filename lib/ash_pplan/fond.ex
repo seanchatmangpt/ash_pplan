@@ -5,7 +5,7 @@ defmodule AshPPlan.FOND do
   Reactor remains the executor. This module models the policy layer Reactor does
   not own: for a symbolic state and selected action, which successor states may
   the environment produce, and does a candidate policy reach a goal under
-  strong or strong-cyclic semantics?
+  strong, strong-cyclic, or weak semantics?
 
   A domain is pure data. `transitions` has the form:
 
@@ -22,6 +22,9 @@ defmodule AshPPlan.FOND do
   `:strong_cyclic` permits retry cycles when every reachable policy state still
   has a path to a goal; this is the standard fairness assumption used for
   strong-cyclic FOND policies.
+  `:weak` requires only one execution to reach a goal: at least one outcome
+  resolution must cooperate, so a policy stays weak-valid even when the
+  environment could trap every run.
   """
 
   @enforce_keys [:states, :goals, :transitions]
@@ -29,7 +32,7 @@ defmodule AshPPlan.FOND do
 
   @type state :: term()
   @type action :: term()
-  @type mode :: :strong | :strong_cyclic
+  @type mode :: :strong | :strong_cyclic | :weak
   @type policy :: %{optional(state()) => action()}
   @type t :: %__MODULE__{
           states: MapSet.t(state()),
@@ -131,7 +134,7 @@ defmodule AshPPlan.FOND do
   def validate_policy(domain, policy, initial, mode \\ :strong_cyclic)
 
   def validate_policy(%__MODULE__{} = domain, policy, initial, mode)
-      when is_map(policy) and mode in [:strong, :strong_cyclic] do
+      when is_map(policy) and mode in [:strong, :strong_cyclic, :weak] do
     with :ok <- check(domain),
          :ok <- check_initial(domain, initial),
          :ok <- check_policy_entries(domain, policy),
@@ -150,9 +153,11 @@ defmodule AshPPlan.FOND do
   config (render only: authority `NONE`, ceiling `CONSTRUCT`).
 
   `:strong` renders no fairness over outcomes; `:strong_cyclic` renders
-  `SF_vars` over every outcome branch. TLC's verdict on `<>Goal` for the
-  rendered model is expected to equal `validate_policy/4`'s verdict for the
-  same arguments. See `AshPPlan.FOND.TLA` for the encoding.
+  `SF_vars` over every outcome branch. `:weak` is refused with
+  `:invalid_policy_request`: the checked property `<>Goal` is universal and
+  cannot state weak semantics, which is existential. TLC's verdict on `<>Goal`
+  for the rendered model is expected to equal `validate_policy/4`'s verdict for
+  the same arguments. See `AshPPlan.FOND.TLA` for the encoding.
   """
   @spec to_tla(t(), policy(), state(), mode(), keyword()) ::
           {:ok, AshPPlan.FOND.TLA.rendered()} | {:error, map()}
@@ -339,6 +344,24 @@ defmodule AshPPlan.FOND do
       {:error,
        %{
          reason: :not_strong_cyclic,
+         initial: initial,
+         states_without_goal_path: difference_sorted(reachable, goal_reachable)
+       }}
+    end
+  end
+
+  # `:weak` is the existence form: the verdict asks whether SOME execution from
+  # `initial` reaches a goal, so the check is membership of `initial` in the
+  # goal-reaching set, never a subset relation over `reachable`.
+  defp validate_mode(domain, policy, initial, reachable, :weak) do
+    goal_reachable = goal_reaching(domain, policy, reachable)
+
+    if MapSet.member?(goal_reachable, initial) do
+      {:ok, policy_report(initial, reachable, :weak)}
+    else
+      {:error,
+       %{
+         reason: :not_weak,
          initial: initial,
          states_without_goal_path: difference_sorted(reachable, goal_reachable)
        }}
