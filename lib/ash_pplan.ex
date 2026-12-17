@@ -93,7 +93,8 @@ defmodule AshPPlan do
     do: FOND.Synthesis.synthesize(domain, initial, mode)
 
   @doc "Returns deterministic exact-subject identity for a FOND policy court."
-  @spec fond_subject(FOND.t(), FOND.policy(), FOND.state(), FOND.mode()) :: map()
+  @spec fond_subject(FOND.t(), FOND.policy(), FOND.state(), FOND.mode()) ::
+          map() | {:error, map()}
   def fond_subject(domain, policy, initial, mode \\ :strong_cyclic),
     do: FOND.Subject.bind(domain, policy, initial, mode)
 
