@@ -255,7 +255,7 @@ defmodule AshPPlan.Reactor.Durable.CounterfactualTest do
 
       assert is_binary(injected_digest)
       refute injected_digest == default_digest
-      assert byte_size(injected_digest) == 16
+      assert byte_size(injected_digest) == 64
     end
   end
 end

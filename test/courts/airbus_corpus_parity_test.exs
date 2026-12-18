@@ -25,7 +25,15 @@ defmodule AshPPlan.Courts.AirbusCorpusParityTest do
                 "FOND corpus cases cannot reach a real parity assertion (never fake-pass)"
     end
 
+    IO.puts(
+      :stderr,
+      "LOUD_SKIP: airbus FOND transpiler parity unavailable: " <>
+        "rdflib missing in .venv-airbus and scripts/airbus_to_pplan.py lacks single-file " <>
+        ".fond.pddl -> Turtle stdout CLI mode (excluded via :external_oracle)"
+    )
+
     @tag :slow
+    @tag :external_oracle
     test "every FOND corpus case reaches real cross-engine parity" do
       fond_cases = Oracle.fond_cases()
       assert fond_cases != []

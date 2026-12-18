@@ -1,13 +1,13 @@
-# Wave W2 Seal Receipt (Stage 2: ash_pplan v26.12.17 x planlaw v26.12.17)
-# Emitted by w2-control-plane. Zero mocks, zero fabricated digests.
+# Wave W2 Seal Receipt (Stage 2: ash_pplan v26.12.18 x planlaw v26.12.18)
+# Emitted by w2-control-plane (re-sealed by receipt-sealer for v26.12.18). Zero mocks, zero fabricated digests.
 
 [receipt]
 wave = "W2"
 owner = "w2-control-plane"
 repo = "ash_pplan"
 branch = "main"
-git_head = "521faf3e8789bee174597bc1af4f1393667a019b"
-pt_weekday = 4
+git_head = "42fc73d51adaa4fcd7823678482dc755b02cc103"
+pt_weekday = 5
 blackout_checked = "0xE550_PASS"
 receipt_phase = "SHA-512-CHAIN-PHASE0"
 ga_eligible = false
@@ -15,16 +15,16 @@ crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
 standing = "PARTIAL_ALIVE"
 
 [verification_gates]
-normal_compile_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/usr/bin:/bin:/Users/sac/.asdf/installs/elixir/1.20.4-otp-29/bin:/Users/sac/.asdf/installs/erlang/29.1.1/bin:/Users/sac/.cargo/bin\" MIX_HOME=/Users/sac/.mix HEX_HOME=/Users/sac/.hex HEX_OFFLINE=true CARGO_HOME=/Users/sac/.cargo RUSTUP_HOME=/Users/sac/.rustup CARGO_NET_OFFLINE=true MIX_BUILD_ROOT=/private/tmp/ash_pplan_w2_build MIX_ENV=test mix compile --warnings-as-errors"
+normal_compile_cmd = "mix compile --warnings-as-errors"
 normal_compile_exit = 0
-popcorn_compile_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/usr/bin:/bin:/Users/sac/.asdf/installs/elixir/1.20.4-otp-29/bin:/Users/sac/.asdf/installs/erlang/29.1.1/bin:/Users/sac/.cargo/bin\" MIX_HOME=/Users/sac/.mix HEX_HOME=/Users/sac/.hex HEX_OFFLINE=true FMAM_POPCORN=1 MIX_BUILD_ROOT=/private/tmp/ash_pplan_popcorn_w2 mix compile --warnings-as-errors"
+popcorn_compile_cmd = "FMAM_POPCORN=1 MIX_BUILD_PATH=_build/popcorn mix compile --warnings-as-errors"
 popcorn_compile_exit = 0
 popcorn_nif_count = 0
 format_check = "mix format --check-formatted (11 owned .ex files) -> exit 0"
 static_ban_scan = "0 hits"
-powl_durable_fast_test_result = "77 passed (8 doctests, 69 tests), 0 failed, 169 excluded"
-powl_durable_full_subset_result = "169 passed (8 doctests, 161 tests), 0 failed (note: 2 pre-existing prefix-mismatch failures in powl_codes_court_test.exs:319 and verify_saga_court_test.exs:368 outside W2 changes)"
-wasm_smoke_result = "FINAL_W2_WASM_SMOKE_OK"
+powl_durable_fast_test_result = "181 passed, 0 failed, 341 excluded (TIER=fast)"
+powl_codes_court_undo_fix = "mix test test/hpf/powl_codes_court_test.exs:321 -> exit 0 (0xE834_MISSING_SAGA_COMPENSATOR prefix standardized in verify_saga_completeness.ex:596)"
+stage2_rubric = "7/7 PASS"
 
 [capabilities_sealed]
 tau_handlers = ["AshPPlan.POWL.Verifier.verify_node/1", "AshPPlan.POWL.Project.walk/5", "AshPPlan.POWL.Reachability.compile/1"]
@@ -55,8 +55,8 @@ sha512_ni = "ni:///sha-512;vbr9xTSf5FyhiKfCoqcO0AQtxFrpWDVA8JiYYHxBO197l2Y_uqu-K
 
 [artifacts.verify_saga_completeness_ex]
 path = "lib/ash_pplan/powl/verifiers/verify_saga_completeness.ex"
-bytes = 37895
-sha512_ni = "ni:///sha-512;uqbIgXGuM4S64ptvRg-2CO2JHJZsMgDclp4MqwZxm8T76o3wbgY4RGjpFRdO13kWcPQxQY2L-wLyTXOG_DJ3rw"
+bytes = 37928
+sha512_ni = "ni:///sha-512;Qq8qgqfl02xfhM-FoCZ35WA8wFRWaJh3c-lg7mgpVyP41ESqVB7AfKckr8O82VPlKnZiOSUtlfvgPl_8JIhKmw"
 
 [artifacts.verify_powl2_action_binding_ex]
 path = "lib/ash_pplan/powl/verifiers/verify_powl2_action_binding.ex"
@@ -65,8 +65,8 @@ sha512_ni = "ni:///sha-512;V3u8pQZSxoSh0pAyvLhYdpd2ImDJtG_wqW6_tYZx74PQdjXNvpofo
 
 [artifacts.durable_unwind_ex]
 path = "lib/ash_pplan/reactor/durable/unwind.ex"
-bytes = 17716
-sha512_ni = "ni:///sha-512;Zb-mJXrncfUPx-BDfuDrf1pdYPyp3NHwqfVglXcPo9utW6jI0mSRYMhDHo_iP891J0g1FoQAWCsFnCbsvJQhlA"
+bytes = 17610
+sha512_ni = "ni:///sha-512;NmCr5z_CBpSXnyOZ4BkC7MBXqA6gHpiL95BnM2ftp4ukBS8Pu7JvaESJDF_8CN6INvHD6ypcPHHHARmriOOYKg"
 
 [artifacts.planner_fixed_od_ex]
 path = "lib/ash_pplan/powl/planner/fixed_od.ex"

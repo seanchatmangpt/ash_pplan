@@ -79,6 +79,11 @@ defmodule AshPPlan.Test.AirbusOracle do
   @doc "Path of the A1 python transpiler."
   def transpiler_script, do: Path.join(app_root(), "scripts/airbus_to_pplan.py")
 
+  defp transpiler_python do
+    venv_py = Path.join(app_root(), ".venv-airbus/bin/python")
+    if File.exists?(venv_py), do: venv_py, else: "python3"
+  end
+
   @doc "True when the A1 transpiler script has landed."
   def transpiler_available?, do: File.regular?(transpiler_script())
 
@@ -104,7 +109,7 @@ defmodule AshPPlan.Test.AirbusOracle do
     end
 
     {turtle, exit_code} =
-      System.cmd("python3", [transpiler_script(), fond_file], stderr_to_stdout: true)
+      System.cmd(transpiler_python(), [transpiler_script(), fond_file], stderr_to_stdout: true)
 
     if exit_code != 0 do
       raise "AIRBUS PARITY ERROR: transpiler failed for #{case_name} (exit #{exit_code}): " <>

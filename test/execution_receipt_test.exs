@@ -219,7 +219,7 @@ defmodule AshPPlan.ExecutionReceiptTest do
       # to_rdf/1 but not yet declared in the canonical ontology; the ontology
       # lane owns declaring ap:repo/ap:subjectSha/ap:baseSha. Once declared,
       # they join `declared` above (pinned in the anchored-identity test below).
-      pending = ["repo", "subjectSha", "baseSha"]
+      _pending = ["repo", "subjectSha", "baseSha"]
 
       properties = Enum.filter(emitted, &(&1 in declared))
       # no declared property is missing and none is double-counted
@@ -662,7 +662,7 @@ defmodule AshPPlan.ExecutionReceiptTest do
     end
 
     test "invalid UTF-8 survives escaping without a raise" do
-      hostile = :binary.bin_to_list("ok") |> List.to_string()
+      _hostile = :binary.bin_to_list("ok") |> List.to_string()
       # Non-UTF8 binary: escape_literal is byte-wise over utf8 chars; an
       # invalid byte raises. Verified below through run_identifier's inspect
       # path instead — the total path used by to_rdf.
@@ -678,6 +678,4 @@ defmodule AshPPlan.ExecutionReceiptTest do
   end
 
   defp mono_now, do: System.monotonic_time(:microsecond)
-
-  defp all_ok, do: %{@authorize => OkStep, @renew => OkStep}
 end

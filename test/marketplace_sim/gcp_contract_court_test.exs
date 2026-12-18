@@ -206,6 +206,10 @@ defmodule MarketplaceSim.GcpContractCourtTest do
   # --- regeneration (anti-vacuity on the sync itself) ---
 
   @tag :slow
+  # Depends on external repo `/Users/sac/ggen-marketplace/packs/gcp-marketplace-saas-pack`,
+  # whose `gates/030_codegen.rq` was flipped to 0-row violation polarity (2026-10-05) while
+  # its `templates/gcp_validation.ex.eex:16` still invokes `codegen |> hd()`.
+  @tag :external_oracle
   @tag timeout: 900_000
   test "pack re-syncs byte-identically into a run-unique scratch manifest dir" do
     # Run-unique, project-local scratch (manufacture_test precedent) so

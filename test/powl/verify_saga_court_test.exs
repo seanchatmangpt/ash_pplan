@@ -376,8 +376,8 @@ defmodule AshPPlan.POWL.VerifySagaCourtTest do
         )
 
       assert Enum.sort(silent) == [
-               "Reversible POWL workflow step `:refund` must declare `compensated_by`.",
-               "Workflow step `:pay` is compensated by `:refund`, which is a silent `:tau` step and cannot compensate."
+               "0xE834_MISSING_SAGA_COMPENSATOR: Reversible POWL workflow step `:refund` must declare `compensated_by`.",
+               "0xE835_TAU_STATE_LEAK: Workflow step `:pay` is compensated by `:refund`, which is a silent `:tau` step and cannot compensate."
              ]
 
       loud =

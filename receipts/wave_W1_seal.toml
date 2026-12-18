@@ -1,13 +1,13 @@
-# Wave W1 Seal Receipt (Stage 2: ash_pplan v26.12.17 x planlaw v26.12.17)
-# Emitted by w1-beam-seam. Zero mocks, zero fabricated digests.
+# Wave W1 Seal Receipt (Stage 2: ash_pplan v26.12.18 x planlaw v26.12.18)
+# Emitted by w1-beam-seam (re-sealed by receipt-sealer for v26.12.18). Zero mocks, zero fabricated digests.
 
 [receipt]
 wave = "W1"
 owner = "w1-beam-seam"
 repo = "ash_pplan"
 branch = "main"
-git_head = "521faf3e8789bee174597bc1af4f1393667a019b"
-pt_weekday = 4
+git_head = "42fc73d51adaa4fcd7823678482dc755b02cc103"
+pt_weekday = 5
 blackout_checked = "0xE550_PASS"
 receipt_phase = "SHA-512-CHAIN-PHASE0"
 ga_eligible = false
@@ -15,22 +15,22 @@ crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
 standing = "PARTIAL_ALIVE"
 
 [verification_gates]
-normal_compile_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/Users/sac/.asdf/installs/elixir/1.20.4-otp-29/bin:/Users/sac/.asdf/installs/erlang/29.1.1/bin:/Users/sac/.cargo/bin:/usr/bin:/bin\" MIX_HOME=/Users/sac/.mix HEX_HOME=/Users/sac/.hex HEX_OFFLINE=true CARGO_HOME=/Users/sac/.cargo RUSTUP_HOME=/Users/sac/.rustup CARGO_NET_OFFLINE=true MIX_BUILD_ROOT=/private/tmp/ash_pplan_build_w1 mix compile --warnings-as-errors"
+normal_compile_cmd = "mix compile --warnings-as-errors"
 normal_compile_exit = 0
-popcorn_compile_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/Users/sac/.asdf/installs/elixir/1.20.4-otp-29/bin:/Users/sac/.asdf/installs/erlang/29.1.1/bin:/usr/bin:/bin\" MIX_HOME=/Users/sac/.mix HEX_HOME=/Users/sac/.hex HEX_OFFLINE=true FMAM_POPCORN=1 MIX_BUILD_ROOT=/private/tmp/ash_pplan_popcorn_w1 mix compile --warnings-as-errors"
+popcorn_compile_cmd = "FMAM_POPCORN=1 MIX_BUILD_PATH=_build/popcorn mix compile --warnings-as-errors"
 popcorn_compile_exit = 0
 popcorn_nif_count = 0
 planlaw_legacy_test_cmd = "mix test test/ash_pplan/planlaw_test.exs"
-planlaw_legacy_test_result = "7 passed, 0 failed"
+planlaw_legacy_test_result = "8 passed, 0 failed"
 static_ban_scan = "0 hits"
 stage2_rubric = "7/7 PASS"
 
 [wasm_seam]
 pinned_wasm_path = "priv/wasm/planlaw_wasm.wasm"
-pinned_wasm_bytes = 792103
-pinned_wasm_ni_sha512 = "ni:///sha-512;sfG8oJV27VgkzfFCUWEizCBvt-LW5-Lreh_PVagNdLnR73nPtvIUN1uAmWl39pHPcUt7TfoShfj-UIWKECVbOQ"
+pinned_wasm_bytes = 179864
+pinned_wasm_ni_sha512 = "ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA"
 manifest_path = "priv/manifests/planlaw_integration.toml"
-manifest_ni_sha512 = "ni:///sha-512;NujyAxCyVeP3bHXCcKbiBKEBDAocalHMALwmH1GHbpDSZzBHTnNrncuh1QKA_gjmMPs-ALKKZg9tL9NlU98FCQ"
+manifest_ni_sha512 = "ni:///sha-512;RC-AApDm95zdBGJ-Yzv3VTRibjmAWl9TYuCCNvhNG29tJFsAmYQ7b4MLlnaAifdGbSOxlOOOHqVkyyskPeMR_A"
 wire_protocol = "planlaw-slice-v1"
 aod_magic = "PLAWAOD1"
 aod_trailer_magic = "CTRT0001"
@@ -43,13 +43,13 @@ opcodes_count = 32
 
 [artifacts.planlaw_ex]
 path = "lib/ash_pplan/planlaw.ex"
-bytes = 13503
-sha512_ni = "ni:///sha-512;2Ad8-fgZMGj1Np2WtrCTlwudgw19ypX08d727XNAQm1szxbV0M-gfkNkH49ujCF66-Cef8W7MVRVrYml8hc38Q"
+bytes = 13643
+sha512_ni = "ni:///sha-512;7drk13l_GwLttnk4wc6gFFpOuJdnXea9oIbv8UzSw9dKYKhAu9Aj_ZmDIWmammQhbwcUhMru-L2f3_Arrww2BQ"
 
 [artifacts.planlaw_manifest_ex]
 path = "lib/ash_pplan/planlaw/manifest.ex"
-bytes = 17317
-sha512_ni = "ni:///sha-512;GEUauRS4eDSsXOUp6LklYL6QpgflOgrlc5_iPRIZHPzSt7n4Han5I2eBONOQwXy67HUTVNqnoO9VV9_N2C8mkQ"
+bytes = 19317
+sha512_ni = "ni:///sha-512;zJ36Pe_BmRLCFR1TKPrAgo1BrEpB56h_OPlHxI87j7uyoVsgDekxvugxJYILIn4CwEjIETk7-Zc5fQa_xDzblA"
 
 [artifacts.planlaw_codec_ex]
 path = "lib/ash_pplan/planlaw/codec.ex"
@@ -63,13 +63,13 @@ sha512_ni = "ni:///sha-512;3oy5qmx4AaSAtY3SkTymiU3Ei8qmk--48KVz60yfHzzeCC-eL-ALG
 
 [artifacts.planlaw_supervisor_ex]
 path = "lib/ash_pplan/planlaw/supervisor.ex"
-bytes = 2285
-sha512_ni = "ni:///sha-512;udhRlL_2NBPKN92adDZfDtrSKDf2tMWBY0I0XJEXqEfIQ1ErA13WFaPJhaI-KmDHhagfy06JrQNGF7BbppW1qw"
+bytes = 3669
+sha512_ni = "ni:///sha-512;KZ_e9uO4vXVGksPmG1S-0n5optCRObfXjLLSBiEkXzI9JnfuhlO4Ruoav_WBArg4F9wOpfOQgtsS_MECHdFHFQ"
 
 [artifacts.planlaw_adapter_wasmex_ex]
 path = "lib/ash_pplan/planlaw/adapter/wasmex.ex"
-bytes = 25115
-sha512_ni = "ni:///sha-512;104soQtXgr0sJOo91sFroCmyZclkEUr4esISpO3iKu0hJwu8qicfOqan6iFitgpxlI0_YbK-nC7AKtcwgp0HkA"
+bytes = 34962
+sha512_ni = "ni:///sha-512;k2jfzgFbbE0SkFzwzX-uu8LLKdolkXh5ZtWoT9jiSw9ClilXGIegTmB7ejjQEY__snBolb8FKEdmO-pMHvYASw"
 
 [artifacts.planlaw_adapter_popcorn_ex]
 path = "lib/ash_pplan/planlaw/adapter/popcorn.ex"
@@ -78,17 +78,17 @@ sha512_ni = "ni:///sha-512;Qe3H_1PPHpow3ETCTAGKqjD3aMDc_freUOjcqQtUewW4k73s1gvEF
 
 [artifacts.mix_exs]
 path = "mix.exs"
-bytes = 11550
-sha512_ni = "ni:///sha-512;f6KB7jADEAWjS5lTKqB-yOE05w0ugxW-8hiR07mdNLwOXs8DFmGandKCI7-0l5V2sVpDDATg8QYD-6jqA4H0Iw"
+bytes = 11551
+sha512_ni = "ni:///sha-512;57TpiMxzhGTduqOpZ0lPSp6VWo4bH8jnCezeWzm378CfiHCb5X5oB80NsAijQJ1JBZ-T_eFh2LljH-qm91qEMQ"
 
 [artifacts.standing_ex]
 path = "lib/ash_pplan/standing.ex"
-bytes = 19745
-sha512_ni = "ni:///sha-512;L_qQcYLIvjOwCeQpwDs7_pA-c0d9F0P-m400pYRj8xqQ2RDSSmE7c1nobMI3GFW89yfCocVY00BsoUkXx5qwRA"
+bytes = 19712
+sha512_ni = "ni:///sha-512;53qhOB_xpw765kfc_SM7wBdr_95AHjkPwfPlsUXdWWjaOpUOzBgne8UhdawDH6GpMqSCmQpPRlphjDzWMs9fdw"
 authorization = "coordinator #25"
 
 [artifacts.statutory_gate_ex]
 path = "lib/ash_pplan/reactor/durable/statutory_gate.ex"
-bytes = 18901
-sha512_ni = "ni:///sha-512;dDkF16_SfMaEbnix_ufdlSSif3Jvbd_jCuJpaFhgcFPeD1z6N3bG3inA5XS84vT8VDBMn8xZgo21snXM3J3UfQ"
+bytes = 18898
+sha512_ni = "ni:///sha-512;VC6KdtdlEG3Dh6H1obNkcFYss5f66cvYMzTRWgnkDAdzCNEJnNHNCrVCtNXUMm-BnoxS69XTmj-a6FYuXwnjUg"
 authorization = "coordinator #25"

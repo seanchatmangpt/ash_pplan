@@ -252,6 +252,6 @@ defmodule AshPPlan.Standing.CachedAdversarialTest do
 
     # stamps only move forward under touches (LRU order is well-defined)
     # and identity hashes carry no time-derived bytes (fixed length, deterministic)
-    assert byte_size(key) == 32
+    assert byte_size(key) == 64
   end
 end

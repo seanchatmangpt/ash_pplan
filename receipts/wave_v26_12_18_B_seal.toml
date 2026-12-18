@@ -1,0 +1,183 @@
+# Wave v26.12.18-B Seal Receipt (Whole-Repository Hygiene Guillotines & Blank-Node Purge)
+# Emitted by wave-b-guillotines. Zero mocks, zero fabricated digests, zero blank nodes repo-wide.
+
+[receipt]
+wave = "v26.12.18-B"
+owner = "wave-b-guillotines"
+repo = "ash_pplan"
+branch = "main"
+git_head = "42fc73d51adaa4fcd7823678482dc755b02cc103"
+pt_weekday = 5
+receipt_phase = "SHA-512-CHAIN-PHASE0"
+ga_eligible = false
+crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
+digest_scheme = "ni:///sha-512;"
+standing = "ALIVE_PHASE0"
+
+[guillotines]
+crypto_hygiene_code = "0xE820"
+crypto_hygiene_cmd = "sh scripts/audit_crypto_hygiene.sh"
+crypto_hygiene_exit = 0
+crypto_hygiene_result = "PASS audit_crypto_hygiene [0xE820]: 0 active banned-crypto hits repo-wide"
+
+ambient_clock_code = "0xE895"
+ambient_clock_cmd = "sh scripts/audit_ambient_clock.sh"
+ambient_clock_exit = 0
+ambient_clock_result = "PASS audit_ambient_clock [0xE895]: 0 unguarded ambient clock hits in lib/ outside clock.ex"
+
+blank_nodes_code = "0xE880"
+blank_nodes_cmd = "sh scripts/audit_blank_nodes.sh"
+blank_nodes_exit = 0
+blank_nodes_result = "PASS audit_blank_nodes [0xE880]: 0 blank nodes across 147 .ttl files"
+
+[verification_gates]
+conform_cmd = "./bin/conform --json"
+conform_exit = 0
+conform_admitted = true
+conform_triples = 2151
+conform_pack_ontology_refusals = 0
+
+conform_falsify_cmd = "./bin/conform-falsify"
+conform_falsify_exit = 0
+conform_falsify_summary = "42 counterexamples refused (27 proven non-vacuous by shape weakening)"
+
+conform_falsify_fnox_cmd = "./bin/conform-falsify-fnox-pipeline"
+conform_falsify_fnox_exit = 0
+conform_falsify_fnox_summary = "21 counterexamples refused (15 proven non-vacuous by shape weakening)"
+
+rubric_cmd = "python3 scripts/validate_stage2_rubric.py"
+rubric_verdict = "7/7 PASS"
+
+format_check_cmd = "mix format --check-formatted"
+format_check_exit = 0
+
+normal_compile_cmd = "MIX_ENV=test mix compile --warnings-as-errors"
+normal_compile_exit = 0
+
+popcorn_compile_cmd = "FMAM_POPCORN=1 MIX_BUILD_ROOT=/private/tmp/ash_pplan_popcorn_wB mix compile --warnings-as-errors"
+popcorn_compile_exit = 0
+
+execution_receipt_warnings_as_errors_cmd = "mix test --warnings-as-errors test/execution_receipt_test.exs"
+execution_receipt_warnings_as_errors_result = "37 passed, 0 failed, 0 warnings"
+
+fast_tier_test_cmd = "mix test $(find test -name \"*_test.exs\" ! -path \"test/courts/planlaw_integration_court_test.exs\" | sort)"
+fast_tier_test_exit = 0
+fast_tier_test_result = "1558 passed (43 doctests, 1 property, 1514 tests), 0 failed, 1383 excluded"
+
+slow_tier_test_cmd = "mix test --only slow --exclude external_oracle --exclude hsm_hardware $(find test -name \"*_test.exs\" ! -path \"test/courts/planlaw_integration_court_test.exs\" | sort)"
+slow_tier_test_exit = 2
+slow_tier_test_result = "1333/1335 passed (22/22 doctests, 15/15 properties, 1296/1298 tests), 1606 excluded"
+slow_tier_unrelated_failures = [
+  "test/marketplace_sim/gcp_contract_court_test.exs:210 (external pack /Users/sac/ggen-marketplace/packs/gcp-marketplace-saas-pack ggen_igniter ArgumentError)",
+  "test/courts/airbus_corpus_parity_test.exs:29 (system python3 missing rdflib module)"
+]
+
+[artifacts.root_ontology_ttl]
+path = "ontology.ttl"
+bytes = 108728
+sha512_ni = "ni:///sha-512;6Mbvez-wvrMZEHz8DnNmCvIfadL9HKf1vzOdasoLhZCbntvN8eeYZ0Jue5GA4iNcjeswDwQJhllQQTEriQRK4A"
+
+[artifacts.pack_ontology_copy]
+path = "priv/ggen/ash-pplan-pack/ontology.ttl"
+bytes = 108948
+sha512_ni = "ni:///sha-512;iLqtJMzCBesWqDtLSp2MSqBUBnhpKbSlUerlDj2FyUhOQkmUkZJ0e-RURwWr1SF5sN4mKqKAk9VqzdaRMXCb9g"
+
+[artifacts.dsl_pack_ontology_copy]
+path = "priv/ggen/ash-pplan-dsl-pack/ontology.ttl"
+bytes = 108948
+sha512_ni = "ni:///sha-512;iLqtJMzCBesWqDtLSp2MSqBUBnhpKbSlUerlDj2FyUhOQkmUkZJ0e-RURwWr1SF5sN4mKqKAk9VqzdaRMXCb9g"
+
+[artifacts.workflow_pack_ontology_copy]
+path = "priv/ggen/ash-pplan-workflow-pack/ontology.ttl"
+bytes = 108948
+sha512_ni = "ni:///sha-512;iLqtJMzCBesWqDtLSp2MSqBUBnhpKbSlUerlDj2FyUhOQkmUkZJ0e-RURwWr1SF5sN4mKqKAk9VqzdaRMXCb9g"
+
+[artifacts.standing_pack_ontology_ttl]
+path = "priv/ggen/ash-pplan-standing-pack/ontology.ttl"
+bytes = 7362
+sha512_ni = "ni:///sha-512;Pb-ZVsDdLAd9reuFscMCZQ94En6ZITYR9NYNr4dRo8Bb6hAoUyi_UyFEk4SgIyYlkAFCBxmWFjuzSvxNEqejEA"
+
+[artifacts.runtime_overlay_ontology_ttl]
+path = "priv/ggen/ash-pplan-runtime-overlay/ontology.ttl"
+bytes = 6344
+sha512_ni = "ni:///sha-512;sx9Sak5MWHaAICkfZPl7E8cP701Y10FERYYbLPj0hiUGnRa0E3KkiRWHN3tJsUDRtlrzvN3w3v3WonXFcwnYRg"
+
+[artifacts.shapes_ttl]
+path = "ontology/shapes.ttl"
+bytes = 41433
+sha512_ni = "ni:///sha-512;KdEnrWHNmj7PV9jd3WJUS-KDH6YfRNHVVX3d77uaQvMHayLVoUPmS9BbJzJEKEkb2JGfvbYA_En4Dmf9SpYutA"
+
+[artifacts.fnox_pipeline_shapes_ttl]
+path = "ontology/fnox_pipeline_shapes.ttl"
+bytes = 15635
+sha512_ni = "ni:///sha-512;4n2Uk7QamTAeHEG6fL8MtQuC81f5e0kSa0zr4_w7qKb7smlEbB5Lj7vMx8FKny5jiZsWHT3pUILcUKDo1JQu0Q"
+
+[artifacts.fond_tla_ttl]
+path = "ontology/fond_tla.ttl"
+bytes = 3126
+sha512_ni = "ni:///sha-512;Z2NVj9h-Avut8rNBJukZAv0KBfolKxGrHn7WCZQNj8-hdxXpogfMFCXyM4BQ4IrMD33g_FTGhTC9WsYh9-QdGA"
+
+[artifacts.fond_tla_shapes_ttl]
+path = "ontology/fond_tla_shapes.ttl"
+bytes = 4205
+sha512_ni = "ni:///sha-512;JOlJFUUMOfok4h7q9q0H0zcxTcYPAx9aRdviRPeFJwxkb2zqZojYd8frGWLeT67vl0YmMVkCWKWtnAUVA7Feug"
+
+[artifacts.airbus_parity_receipt]
+path = "priv/courts/airbus_parity.receipt"
+bytes = 687
+sha512_ni = "ni:///sha-512;5bM3htKrNBT5LtEOHdaNvvpb-4Gi6sdJyU2FhtMUxZLjCFo0RY7B8muJk6-xqfvi9uJqDTMzo0eYKWFoGFFNLw"
+
+[artifacts.fond_counterexample_schema]
+path = "priv/schemas/fond_counterexample.schema.json"
+bytes = 864
+sha512_ni = "ni:///sha-512;ZdC8NZUgTtUe4QytTSixCVSnsZf45V9fs45c19tOV1bKB6OM_Ers5VlzdACuD0n9pspMDCa-sD_grTvjNR9fyA"
+
+[artifacts.fond_replay_schema]
+path = "priv/schemas/fond_replay.schema.json"
+bytes = 2667
+sha512_ni = "ni:///sha-512;0Jp_JQckBrjOcusl8Xnkq_ntwaDGesZKhjJZiLW4Bfy8nCq5J4u28LydlNvjBHDZKzmAW2QrUPo-rGuMf0tq5A"
+
+[artifacts.tokyo_depeg_ontology]
+path = "priv/ggen/vendor/tokyo-depeg-burn-in-pack/ontology.ttl"
+bytes = 14823
+sha512_ni = "ni:///sha-512;iUHOorEqKDtSaNAozNwX-u9N3_dzmHLnDOw1AppsS3ueavHi8GbOtrOzpURBXJOfvOANb8y-wGEPifnQqnAJIw"
+
+[artifacts.tokyo_depeg_pack_toml]
+path = "priv/ggen/vendor/tokyo-depeg-burn-in-pack/pack.toml"
+bytes = 1795
+sha512_ni = "ni:///sha-512;0hn9cusIPXX4ZYp9BGJCMMuiwMjIUbjNRKoXRhyxe8UD-w0F9BLU5eO9-V9AQN3TxHrifyyACWtVqfzor2xSew"
+
+[artifacts.digest_ex]
+path = "lib/ash_pplan/digest.ex"
+bytes = 1369
+sha512_ni = "ni:///sha-512;Qd4u6OhiMAhxuVQWtIzNNcsWQz5N89ycClrep9FhPp86zgtfaamO31mBFfTbJ3fgDmefglQ9S3DuhdiVYqKNKQ"
+
+[artifacts.config_ex]
+path = "lib/ash_pplan/config.ex"
+bytes = 3792
+sha512_ni = "ni:///sha-512;gc9pcAm2zL8HPFiviv05m3soVv4uLmtLhCLKJLwPo2sa6tgx2xroxUeUX96gO-hOJ9qPtCKTg7UqLYm_cdGdAQ"
+
+[artifacts.clock_ex]
+path = "lib/ash_pplan/reactor/durable/clock.ex"
+bytes = 2633
+sha512_ni = "ni:///sha-512;M1R3QJdl8ZaB09oh10xyhTHLoSrq94x5rn5mlZAUueso7zJLmaTf25A6hvExPMgcl2eBSPfovajhhmPhmvQTPQ"
+
+[artifacts.standing_chain_ex]
+path = "lib/ash_pplan/standing/chain.ex"
+bytes = 7361
+sha512_ni = "ni:///sha-512;ALV10E_MHP-ZaHWCNfqCxf73AYgQFh3I06unvqX__oAJ1-yeAOQyKomETheflmVJqTHirfOPzllrTA3dTdPmqg"
+
+[artifacts.audit_crypto_hygiene_sh]
+path = "scripts/audit_crypto_hygiene.sh"
+bytes = 2762
+sha512_ni = "ni:///sha-512;i_-l4kBkEH1VHDAE__V8LomhDaYb94kM33kFcSXeO5mElxKLY_-kPPKsjzp4OkolwyujM9NzMeTL50HxeCB-kw"
+
+[artifacts.audit_ambient_clock_sh]
+path = "scripts/audit_ambient_clock.sh"
+bytes = 936
+sha512_ni = "ni:///sha-512;gv8GqyAyMAqsZzUtDyJONsPiQ8e_d34a5Z2nuwhZGZBmZJYpCACUxZu_1CpY2rmNWAmqbjMZpSL0wXLjUZrqrw"
+
+[artifacts.audit_blank_nodes_sh]
+path = "scripts/audit_blank_nodes.sh"
+bytes = 1436
+sha512_ni = "ni:///sha-512;j1E8q_7wG6zN48dkpmXFVuRV-mVgt688zVlBx0-4dXYkG8VtBlNpqBg0y4daIC1EWGtfKUSborGpp24TUzxGSQ"
