@@ -8,8 +8,10 @@ defmodule AshPPlan.POWL.Project do
   | POWL operator   | projection                                            |
   |-----------------|--------------------------------------------------------|
   | `activity`      | one step, capability `workflow.execute`                |
+  | `tau`           | one silent step (`powl:silent=true`), no warning       |
   | `sequence`      | ordered steps with `depends_on` chaining               |
   | `choice`        | discriminator step + branch steps depending on it      |
+  | `choice_graph`  | discriminator step + topologically wired branch steps  |
   | `loop`          | single bounded-retry step (`powl:max_iterations` prop) |
   | `partial_order` | steps with `depends_on` edges from the order relations |
 
@@ -93,6 +95,26 @@ defmodule AshPPlan.POWL.Project do
       if is_nil(compensation),
         do: [%{warning: :uncompensable_activity, step: step_id} | rev_warns],
         else: rev_warns
+
+    {[step | rev_steps], rev_warns, [step_id], [step_id], MapSet.put(seen, step_id)}
+  end
+
+  defp walk(%Node{operator: :tau} = leaf, rev_steps, rev_warns, seen, incoming) do
+    %Node{id: powl_id, label: label} = leaf
+    step_id = unique_id(powl_id, seen)
+
+    properties =
+      ["powl:operator=tau", "powl:id=#{powl_id}", "powl:silent=true"] ++
+        if(is_nil(label), do: [], else: ["powl:label=#{label}"])
+
+    step = [
+      id: step_id,
+      capability: @default_capability,
+      depends_on: incoming,
+      outcomes: ["ok"],
+      properties: properties,
+      compensation: nil
+    ]
 
     {[step | rev_steps], rev_warns, [step_id], [step_id], MapSet.put(seen, step_id)}
   end
@@ -219,6 +241,89 @@ defmodule AshPPlan.POWL.Project do
       |> Enum.uniq()
 
     {rev_steps, rev_warns, entry, po_exits, seen}
+  end
+
+  defp walk(
+         %Node{operator: :choice_graph, id: id, children: children, edges: edges},
+         rev_steps,
+         rev_warns,
+         seen,
+         incoming
+       ) do
+    disc_id = unique_id("#{id}__discriminator", seen)
+    seen = MapSet.put(seen, disc_id)
+
+    disc_step = [
+      id: disc_id,
+      capability: @default_capability,
+      depends_on: incoming,
+      outcomes: ["selected"],
+      properties: ["powl:operator=choice_graph", "powl:block=#{id}"],
+      compensation: nil
+    ]
+
+    disc_warn = %{
+      warning: :choice_requires_runtime_discriminator,
+      block: id,
+      discriminator: disc_id
+    }
+
+    if children == [] do
+      {[disc_step | rev_steps], [disc_warn | rev_warns], [disc_id], [disc_id], seen}
+    else
+      {rev_steps, rev_warns, exits_by_idx, seen} =
+        topo_sort_indices(length(children), edges)
+        |> Enum.reduce(
+          {rev_steps, rev_warns, %{}, seen},
+          fn idx, {rs, rw, exits_by_idx, seen} ->
+            child = Enum.at(children, idx)
+
+            pred_exits =
+              edges
+              |> Enum.flat_map(fn
+                {:start, {:child, ^idx}} -> [disc_id]
+                {{:child, p}, {:child, ^idx}} -> Map.get(exits_by_idx, p, [])
+                _ -> []
+              end)
+              |> Enum.uniq()
+
+            chain = if pred_exits == [], do: [disc_id], else: pred_exits
+            {rs, rw, _child_entry, child_exit, seen} = walk(child, rs, rw, seen, chain)
+            {rs, rw, Map.put(exits_by_idx, idx, child_exit), seen}
+          end
+        )
+
+      cg_exits =
+        edges
+        |> Enum.flat_map(fn
+          {{:child, idx}, :end} -> Map.get(exits_by_idx, idx, [])
+          _ -> []
+        end)
+        |> Enum.uniq()
+        |> case do
+          [] -> exits_by_idx |> Map.values() |> List.flatten() |> Enum.uniq()
+          exits -> exits
+        end
+
+      {[disc_step | rev_steps], [disc_warn | rev_warns], [disc_id], cg_exits, seen}
+    end
+  end
+
+  defp topo_sort_indices(count, edges) do
+    indices = Enum.to_list(0..(count - 1))
+
+    pairs =
+      for {{:child, i}, {:child, j}} <- edges,
+          i in 0..(count - 1) and j in 0..(count - 1) and i != j,
+          uniq: true,
+          do: {i, j}
+
+    indeg = Enum.reduce(pairs, %{}, fn {_, t}, acc -> Map.update(acc, t, 1, &(&1 + 1)) end)
+    dependents = Enum.reduce(pairs, %{}, fn {s, t}, acc -> Map.update(acc, s, [t], &[t | &1]) end)
+    frontier = Enum.filter(indices, fn idx -> not Map.has_key?(indeg, idx) end)
+
+    do_topo(frontier, indeg, dependents, [])
+    |> Enum.reverse()
   end
 
   # Kahn topological order of po children under `edges`; verified acyclic, so

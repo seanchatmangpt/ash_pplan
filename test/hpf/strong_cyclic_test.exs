@@ -12,7 +12,10 @@ defmodule AshPPlan.HPF.StrongCyclicTest do
   describe "StrongCyclic.verify/2" do
     test "control: retry cycle with an escape outcome is strong-cyclic" do
       assert {:ok, ev} =
-               StrongCyclic.verify(PQCDomains.hybrid_rollout(), PQCDomains.hybrid_rollout_policy())
+               StrongCyclic.verify(
+                 PQCDomains.hybrid_rollout(),
+                 PQCDomains.hybrid_rollout_policy()
+               )
 
       assert ev.provenance == :verified
       assert ev.semantics == :strong_cyclic
@@ -23,7 +26,10 @@ defmodule AshPPlan.HPF.StrongCyclicTest do
     @tag rw: 831
     test "retry cycle with the escape outcome removed is refused 0xE52D" do
       assert {:error, %{code: 0xE52D, details: %{reason: :cannot_reach_goal, states: states}}} =
-               StrongCyclic.verify(PQCDomains.retry_without_escape(), PQCDomains.hybrid_rollout_policy())
+               StrongCyclic.verify(
+                 PQCDomains.retry_without_escape(),
+                 PQCDomains.hybrid_rollout_policy()
+               )
 
       assert :hybrid_staged in states
     end
@@ -49,7 +55,9 @@ defmodule AshPPlan.HPF.StrongCyclicTest do
     @tag rw: 812
     test "empty goals is refused 0xE812, never a vacuous pass" do
       domain = %{initial: :a, goals: [], transitions: %{a: %{go: [:a]}}}
-      assert {:error, %{code: 0xE812, name: "0xE812_VACUOUS_PLAN"}} = StrongCyclic.verify(domain, %{a: :go})
+
+      assert {:error, %{code: 0xE812, name: "0xE812_VACUOUS_PLAN"}} =
+               StrongCyclic.verify(domain, %{a: :go})
     end
   end
 
@@ -73,7 +81,8 @@ defmodule AshPPlan.HPF.StrongCyclicTest do
       assert {:error, %{code: 0xE812}} =
                StrongCyclic.synthesize(%{initial: :a, goals: [], transitions: %{a: %{go: [:a]}}})
 
-      assert {:error, %{code: 0xE812}} = StrongCyclic.synthesize(%{initial: :a, goals: [:b], transitions: %{}})
+      assert {:error, %{code: 0xE812}} =
+               StrongCyclic.synthesize(%{initial: :a, goals: [:b], transitions: %{}})
     end
   end
 
@@ -115,7 +124,8 @@ defmodule AshPPlan.HPF.StrongCyclicTest do
     test "goal facts missing from the final state are refused 0xE830" do
       htn = %{PQCDomains.rollout_htn() | goal: [:never_reached]}
 
-      assert {:error, %{code: 0xE830, details: %{reason: :goal_unreachable, missing: [:never_reached]}}} =
+      assert {:error,
+              %{code: 0xE830, details: %{reason: :goal_unreachable, missing: [:never_reached]}}} =
                HTNCheck.decompose(htn, :rollout)
     end
 
@@ -129,12 +139,20 @@ defmodule AshPPlan.HPF.StrongCyclicTest do
   end
 
   describe "LeaseLedger" do
-    @lease %{lease_id: "l1", ticket_urn: "urn:t:1", holder: "h", acquired_iso: "2026-12-11T12:00:00-08:00", ttl_s: 60}
+    @lease %{
+      lease_id: "l1",
+      ticket_urn: "urn:t:1",
+      holder: "h",
+      acquired_iso: "2026-12-11T12:00:00-08:00",
+      ttl_s: 60
+    }
 
     test "acquired leases are active until released" do
       assert {:ok, ledger} = LeaseLedger.acquire(LeaseLedger.new(), @lease)
       assert LeaseLedger.active_leases(ledger) == 1
-      assert {:error, %{code: 0xE813, details: %{active_leases: 1}}} = LeaseLedger.assert_released(ledger)
+
+      assert {:error, %{code: 0xE813, details: %{active_leases: 1}}} =
+               LeaseLedger.assert_released(ledger)
 
       assert {:ok, released} = LeaseLedger.release(ledger, "l1")
       assert LeaseLedger.active_leases(released) == 0
@@ -169,7 +187,12 @@ defmodule AshPPlan.HPF.StrongCyclicTest do
     end
 
     test "build/1 derives plan_id from a SHA-512 plan digest over the blanked IR" do
-      ir = PlanIR.build(%{steps: [%{id: "a", kind: :task, effect: :none, label: "a", compensator: nil, bound: nil}]})
+      ir =
+        PlanIR.build(%{
+          steps: [
+            %{id: "a", kind: :task, effect: :none, label: "a", compensator: nil, bound: nil}
+          ]
+        })
 
       digest = ir.policy.plan_digest
       assert digest =~ ~r/\A[0-9a-f]{128}\z/

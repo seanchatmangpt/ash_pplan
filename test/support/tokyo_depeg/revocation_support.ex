@@ -24,12 +24,13 @@ defmodule AshPPlan.Test.TokyoDepeg.RevocationSupport do
 
   @doc """
   The scenario's workflow subject: the NY fund account under ECB freeze, as a real
-  content-addressed subject (`sha256:` over the account identifier) - the shape the
+  content-addressed subject (`ni:///sha-512;` over the account identifier) - the shape the
   identity middleware admits.
   """
   @spec subject() :: String.t()
   def subject do
-    "sha256:" <> Base.encode16(:crypto.hash(:sha256, "tdb:ny-fund:acct-1"), case: :lower)
+    "ni:///sha-512;" <>
+      Base.url_encode64(:crypto.hash(:sha512, "tdb:ny-fund:acct-1"), padding: false)
   end
 
   @doc """
@@ -108,7 +109,7 @@ defmodule AshPPlan.Test.TokyoDepeg.RevocationSupport do
     events
     |> Enum.map(&{&1.id, &1.activity, &1.attributes})
     |> :erlang.term_to_binary()
-    |> then(&:crypto.hash(:sha256, &1))
+    |> then(&:crypto.hash(:sha512, &1))
     |> Base.encode16(case: :lower)
   end
 

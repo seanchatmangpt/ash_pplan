@@ -22,7 +22,7 @@ defmodule AshPPlan.Workflow.EvidenceHardeningCourtTest do
   alias AshPPlan.Examples.UltraCode.Steps
   alias AshPPlan.Workflow.{Evidence, Runtime}
 
-  defp subject_id, do: "sha256:" <> String.duplicate("a", 64)
+  defp subject_id, do: "ni:///sha-512;" <> String.duplicate("a", 86)
 
   defp base_receipt(outcome \\ {:ok, %{ok: true}}) do
     ExecutionReceipt.observe(

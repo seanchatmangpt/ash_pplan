@@ -184,7 +184,7 @@ defmodule AshPPlan.Reactor.Durable.ErrorPathHardeningTest do
 
   test "a corrupt impl snapshot is reported unresolved, not crashed", %{store: s} do
     id = "corrupt-impl"
-    ctx = %{@id_key => %{subject: "sha256:court", workflow: :court}}
+    ctx = %{@id_key => %{subject: "ni:///sha-512;court", workflow: :court}}
     {:ok, _} = Ets.start_run(s, %{id: id, context: ctx})
 
     assert {:ok, _} =
@@ -200,7 +200,7 @@ defmodule AshPPlan.Reactor.Durable.ErrorPathHardeningTest do
     store: s
   } do
     id = "corrupt-args"
-    ctx = %{@id_key => %{subject: "sha256:court", workflow: :court}}
+    ctx = %{@id_key => %{subject: "ni:///sha-512;court", workflow: :court}}
     {:ok, _} = Ets.start_run(s, %{id: id, context: ctx})
 
     impl =

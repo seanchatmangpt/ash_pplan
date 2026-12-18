@@ -38,7 +38,7 @@ defmodule AshPPlan.Hardening.ReceiptsFuzzTest do
         receipt = observe_outcome(garbage)
         assert receipt.status == :unknown
         assert is_binary(receipt.outcome_digest)
-        assert String.length(receipt.outcome_digest) == 64
+        assert String.length(receipt.outcome_digest) == 128
       end
     end
 
@@ -58,7 +58,7 @@ defmodule AshPPlan.Hardening.ReceiptsFuzzTest do
       receipt = observe_outcome({:ok, cyclic})
 
       assert receipt.status == :succeeded
-      assert String.length(receipt.outcome_digest) == 64
+      assert String.length(receipt.outcome_digest) == 128
       # Cycles collapse to a placeholder, so a self-referential term still has
       # a stable content address.
       assert receipt.outcome_digest == observe_outcome({:ok, cyclic}).outcome_digest
@@ -71,7 +71,7 @@ defmodule AshPPlan.Hardening.ReceiptsFuzzTest do
       receipt = observe_outcome({:error, reason})
 
       assert receipt.status == :failed
-      assert String.length(receipt.outcome_digest) == 64
+      assert String.length(receipt.outcome_digest) == 128
     end
 
     test "halted outcome with a well-formed reactor digests intermediate results" do
@@ -97,7 +97,7 @@ defmodule AshPPlan.Hardening.ReceiptsFuzzTest do
       for garbage <- [nil, %{}, %{state: :suspended}, "not-a-reactor", 42] do
         receipt = observe_outcome({:halted, garbage})
         assert receipt.status == :halted
-        assert String.length(receipt.outcome_digest) == 64
+        assert String.length(receipt.outcome_digest) == 128
       end
     end
 
@@ -105,7 +105,7 @@ defmodule AshPPlan.Hardening.ReceiptsFuzzTest do
       blob = :binary.copy(<<0>>, 5 * 1024 * 1024)
       receipt = observe_outcome({:ok, blob})
       assert receipt.status == :succeeded
-      assert String.length(receipt.outcome_digest) == 64
+      assert String.length(receipt.outcome_digest) == 128
 
       other = :binary.copy(<<1>>, 5 * 1024 * 1024)
       assert receipt.outcome_digest != observe_outcome({:ok, other}).outcome_digest
@@ -126,7 +126,7 @@ defmodule AshPPlan.Hardening.ReceiptsFuzzTest do
 
     test "keyword-list-like maps with mixed key types digest without crashing" do
       receipt = observe_outcome({:ok, %{1 => :a, :a => 1, "s" => 2.5}})
-      assert String.length(receipt.outcome_digest) == 64
+      assert String.length(receipt.outcome_digest) == 128
     end
   end
 
@@ -225,7 +225,7 @@ defmodule AshPPlan.Hardening.ReceiptsFuzzTest do
       end
 
       digest = ReleaseReceipt.digest(@head40, "26.9.6", [])
-      assert String.length(digest) == 64
+      assert String.length(digest) == 128
     end
 
     test "digest/3 is order-independent over sources and binds the head" do

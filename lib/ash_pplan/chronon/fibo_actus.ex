@@ -52,7 +52,9 @@ defmodule AshPPlan.Chronon.FiboActus do
           {integer(), pos_integer(), pos_integer()},
           String.t(),
           atom()
-        ) :: {:ok, %{accrual_days: integer(), payment_date: tuple(), mode: atom()}} | {:error, atom()}
+        ) ::
+          {:ok, %{accrual_days: integer(), payment_date: tuple(), mode: atom()}}
+          | {:error, atom()}
   def actus_accrual_days(start_date, end_date, center, mode) when mode in [:sc, :cs] do
     with {:ok, adj_start} <- adjust_business_day(start_date, center, :following),
          {:ok, adj_end} <- adjust_business_day(end_date, center, :following),

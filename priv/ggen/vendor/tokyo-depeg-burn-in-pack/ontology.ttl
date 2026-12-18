@@ -2,7 +2,7 @@
 #
 # One ontology, everything a Chicago-style burn-in of the flash-depeg scenario
 # needs as data: the 6 protocol stages, the required trade lifecycle as a
-# Petri net (places/transitions/arcs), effect-identity invariants (BLAKE3 over
+# Petri net (places/transitions/arcs), effect-identity invariants (SHA-512 over
 # the JCS-canonical payload, unique effect_instance_id), the typed refusal
 # classes (each carrying a receipt subject; consumer-grounded rows carry
 # tdb:emittedAtom naming the exact atom ash_pplan emits), the four-participant settlement
@@ -66,7 +66,7 @@ tdb:consumer-ash-pplan a tdb:Consumer ;
 # ---------------------------------------------------------------------------
 
 tdb:stage-identity a tdb:Stage ; tdb:stageId "identity" ; tdb:order 1 ;
-    tdb:title "Identity: JCS-canonical order payload, BLAKE3 effect identity, affidavit commit" ;
+    tdb:title "Identity: JCS-canonical order payload, SHA-512 effect identity, affidavit commit" ;
     tdb:handlerVerb "commit_identity" ;
     tdb:deviation "tampered payload hash verifies" ;
     tdb:refusalBinding tdb:ref-duplicate-effect .
@@ -126,9 +126,9 @@ tdb:arc-sanctions-execution a tdb:Arc ;
 # Effect-identity invariants
 # ---------------------------------------------------------------------------
 
-tdb:inv-blake3-jcs a tdb:EffectInvariant ; tdb:invariantId "blake3_over_jcs" ;
+tdb:inv-sha512-jcs a tdb:EffectInvariant ; tdb:invariantId "sha512_over_jcs" ;
     tdb:invariantKind "hash" ;
-    tdb:invariantExpr "effect_identity = BLAKE3(JCS_canonical(order_payload))" ;
+    tdb:invariantExpr "effect_identity = SHA-512(JCS_canonical(order_payload))" ;
     tdb:invariantOrder 1 .
 tdb:inv-unique-effect a tdb:EffectInvariant ; tdb:invariantId "unique_effect_instance" ;
     tdb:invariantKind "uniqueness" ;

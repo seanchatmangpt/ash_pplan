@@ -1,6 +1,6 @@
 defmodule AshPPlan.VSM.AlgedonicInterrupt.Mint do
   @moduledoc """
-  Issues and verifies HMAC-SHA256 seals over the four `:admit` attributes. The 32-byte key
+  Issues and verifies HMAC-SHA512 seals over the four `:admit` attributes. The 64-byte key
   is held in a `:private` ETS table owned by `Mint.Owner` (under `AshPPlan.VSM.Supervisor`);
   this module only ever receives MACs, never the key.
   """

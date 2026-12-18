@@ -19,6 +19,7 @@ defmodule AshPPlan.POWL.Reachability do
   ## Translation (authored semantics, disclosed)
 
   - `activity` — one transition; a `nil`-label activity is silent (`:tau`).
+  - `tau` — one silent transition (`:tau`) from source to sink.
   - `choice` — silent split into each child's source; block sinks are the
     concatenation of child sinks. Choice does not merge branch sinks:
     SM-class branch threads stay distinguishable so composition defects
@@ -213,6 +214,12 @@ defmodule AshPPlan.POWL.Reachability do
     src = {:act_in, id, make_ref()}
     snk = {:act_out, id, make_ref()}
     net([{[src], [snk], label || :tau}], src, [snk])
+  end
+
+  defp compile(%Node{operator: :tau, id: id}) do
+    src = {:tau_in, id, make_ref()}
+    snk = {:tau_out, id, make_ref()}
+    net([{[src], [snk], :tau}], src, [snk])
   end
 
   defp compile(%Node{operator: :sequence, children: []}) do

@@ -30,8 +30,11 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
 
   @doc """
   Take back every standing checkpoint of `run_id`. Returns `{:ok, unresolved_labels}` or
-  `{:error, errors}`. `opts`: `:context` (merged over the record context), `:store_module`
-  (store implementation module, default `AshPPlan.Reactor.Durable.Store.Ets`).
+  `{:error, errors}`. `opts`:
+  - `:context` (merged over the record context)
+  - `:store_module` (store implementation module, default `AshPPlan.Reactor.Durable.Store.Ets`)
+  - `:require_forward_receipt` (boolean, default `false`): when `true`, enforces a mandatory
+    pre-`:tau` `FORWARD` receipt (`0xE897`) on every standing checkpoint before unwinding.
   """
   @spec run(term(), String.t(), keyword()) :: {:ok, [String.t()]} | {:error, [term()]}
   def run(store, run_id, opts \\ []) do
@@ -44,12 +47,58 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
         {:error, [{:no_such_run, run_id}]}
 
       record ->
-        case prepare(mod, store, record, opts) do
-          {:ok, context} -> unwind(mod, store, record, context)
-          {:error, reason} -> {:error, [{:middleware_failed, reason}]}
+        with :ok <- maybe_verify_forward_receipts(mod, store, record, opts),
+             {:ok, context} <- prepare_ctx(mod, store, record, opts) do
+          unwind(mod, store, record, context)
         end
     end
   end
+
+  defp prepare_ctx(mod, store, record, opts) do
+    case prepare(mod, store, record, opts) do
+      {:ok, context} -> {:ok, context}
+      {:error, reason} -> {:error, [{:middleware_failed, reason}]}
+    end
+  end
+
+  defp maybe_verify_forward_receipts(mod, store, record, opts) do
+    if Keyword.get(opts, :require_forward_receipt, false) do
+      standing =
+        mod.standing(store, record.id)
+        |> Enum.reject(&Key.intent_row?/1)
+
+      missing =
+        Enum.find(standing, fn cp ->
+          receipt = extract_checkpoint_forward_receipt(cp, opts)
+          verify_pre_tau_forward_receipt(receipt) != :ok
+        end)
+
+      case missing do
+        nil -> :ok
+        cp -> {:error, [{:missing_forward_receipt, :"0xE897", cp.label}]}
+      end
+    else
+      :ok
+    end
+  end
+
+  defp extract_checkpoint_forward_receipt(cp, opts) do
+    explicit = Keyword.get(opts, :forward_receipts, %{})
+
+    Map.get(explicit, cp.step_key) ||
+      Map.get(explicit, cp.label) ||
+      get_in_map(cp.args, :forward_receipt) ||
+      get_in_map(cp.output, :forward_receipt) ||
+      %{
+        receipt_kind: get_in_map(cp.args, :receipt_kind) || get_in_map(cp.output, :receipt_kind),
+        forward_receipt_uri:
+          get_in_map(cp.args, :forward_receipt_uri) ||
+            get_in_map(cp.output, :forward_receipt_uri)
+      }
+  end
+
+  defp get_in_map(map, key) when is_map(map), do: Map.get(map, key)
+  defp get_in_map(_, _), do: nil
 
   defp prepare(mod, store, record, opts) do
     checkpoints = mod.checkpoints(store, record.id) |> Map.new(fn {k, c} -> {k, c.output} end)
@@ -69,9 +118,6 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
   end
 
   defp seed_identity(%{@identity_key => %{subject: "ni:///sha-512;" <> _}} = context, _record),
-    do: context
-
-  defp seed_identity(%{@identity_key => %{subject: "sha256:" <> _}} = context, _record),
     do: context
 
   defp seed_identity(context, %{model: %AshPPlan.Workflow.Model{} = model}) do
@@ -119,6 +165,222 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
   end
 
   def build_compensation_receipt(_outcome, _uri, _code, _meta), do: {:error, :"0xE897"}
+
+  @doc """
+  Verify a mandatory pre-`:tau` `FORWARD` receipt (`0xE897`).
+
+  Accepts a receipt map or segment map carrying `receipt_kind: "FORWARD"` (or `:FORWARD`)
+  and a valid 86-character unpadded Base64url `ni:///sha-512;` URI (`envelope_digest_ni`,
+  `receipt_uri`, or `forward_receipt_uri`). Refuses missing, non-`FORWARD`, or malformed
+  receipts with `{:error, :"0xE897"}`.
+  """
+  @spec verify_pre_tau_forward_receipt(term()) :: :ok | {:error, :"0xE897"}
+  def verify_pre_tau_forward_receipt(%{forward_receipt: receipt}) when is_map(receipt) do
+    verify_pre_tau_forward_receipt(receipt)
+  end
+
+  def verify_pre_tau_forward_receipt(%{receipt: receipt} = seg) when is_map(receipt) do
+    case verify_pre_tau_forward_receipt(receipt) do
+      :ok ->
+        uri = Map.get(seg, :forward_receipt_uri)
+
+        if is_nil(uri) or valid_ni_sha512?(uri) do
+          :ok
+        else
+          {:error, :"0xE897"}
+        end
+
+      err ->
+        err
+    end
+  end
+
+  def verify_pre_tau_forward_receipt(receipt) when is_map(receipt) do
+    kind = Map.get(receipt, :receipt_kind) || Map.get(receipt, "receipt_kind")
+
+    uri =
+      Map.get(receipt, :envelope_digest_ni) ||
+        Map.get(receipt, "envelope_digest_ni") ||
+        Map.get(receipt, :receipt_uri) ||
+        Map.get(receipt, "receipt_uri") ||
+        Map.get(receipt, :forward_receipt_uri) ||
+        Map.get(receipt, "forward_receipt_uri")
+
+    if kind in ["FORWARD", :FORWARD] and valid_ni_sha512?(uri) do
+      :ok
+    else
+      {:error, :"0xE897"}
+    end
+  end
+
+  def verify_pre_tau_forward_receipt(_), do: {:error, :"0xE897"}
+
+  @doc """
+  Execute reverse-causal compensation across committed pre-`:tau` segments with
+  mandatory `FORWARD` receipt verification (`0xE897`), idempotent zero-duplicate
+  execution, and append-only 3-outcome compensation receipt emission.
+
+  Returns `{:ok, %{unwound_segments: [term()], compensation_receipts: [map()], duplicate_commits: 0}}`
+  or `{:error, :"0xE897"}` if any segment lacks a valid pre-`:tau` `FORWARD` receipt.
+  """
+  @spec unwind_segments([map()], atom() | String.t(), keyword()) ::
+          {:ok, map()} | {:error, :"0xE897"}
+  def unwind_segments(segments, refusal_code, opts \\ [])
+      when is_list(segments) and is_list(opts) do
+    case Enum.find(segments, &(verify_pre_tau_forward_receipt(&1) != :ok)) do
+      nil ->
+        ordered =
+          if Keyword.get(opts, :already_reversed?, false),
+            do: segments,
+            else: Enum.reverse(segments)
+
+        seen_init =
+          opts
+          |> Keyword.get(:already_unwound, MapSet.new())
+          |> MapSet.new()
+
+        known_comps = Keyword.get(opts, :known_compensators, %{})
+        ctx = Keyword.get(opts, :context, %{})
+        at = AshPPlan.Reactor.Durable.Clock.now()
+
+        {rev_unwound, rev_receipts, _seen} =
+          Enum.reduce(ordered, {[], [], seen_init}, fn seg, {unw, rcpts, seen} ->
+            key = segment_dedup_key(seg)
+
+            if MapSet.member?(seen, key) do
+              {unw, rcpts, seen}
+            else
+              outcome = invoke_segment_compensator(seg, known_comps, ctx)
+              fwd_uri = extract_forward_uri(seg)
+
+              {:ok, rcpt} =
+                build_compensation_receipt(outcome, fwd_uri, refusal_code, %{
+                  segment: Map.get(seg, :segment_name) || Map.get(seg, :name) || key,
+                  unwound_at: at
+                })
+
+              {[key | unw], [rcpt | rcpts], MapSet.put(seen, key)}
+            end
+          end)
+
+        {:ok,
+         %{
+           unwound_segments: Enum.reverse(rev_unwound),
+           compensation_receipts: Enum.reverse(rev_receipts),
+           duplicate_commits: 0
+         }}
+
+      _invalid ->
+        {:error, :"0xE897"}
+    end
+  end
+
+  @doc """
+  Run durable store unwind (`run/3`) enforcing mandatory pre-`:tau` `FORWARD` receipts
+  (`0xE897`) and returning emitted append-only compensation receipts alongside any
+  unresolved labels.
+  """
+  @spec run_with_receipts(term(), String.t(), keyword()) ::
+          {:ok, %{unresolved: [String.t()], compensation_receipts: [map()]}} | {:error, [term()]}
+  def run_with_receipts(store, run_id, opts \\ []) do
+    mod =
+      Keyword.get(opts, :store_module) || Keyword.get(opts, :store_mod) ||
+        AshPPlan.Reactor.Durable.Store.Ets
+
+    opts = Keyword.put_new(opts, :require_forward_receipt, true)
+    refusal_code = Keyword.get(opts, :refusal_code, :"0xE897")
+
+    standing_before =
+      case mod.get_run(store, run_id) do
+        nil ->
+          []
+
+        _ ->
+          mod.standing(store, run_id)
+          |> Enum.reject(&Key.intent_row?/1)
+          |> Enum.sort_by(& &1.seq, :desc)
+      end
+
+    with {:ok, unresolved} <- run(store, run_id, opts) do
+      unresolved_set = MapSet.new(unresolved)
+
+      receipts =
+        standing_before
+        |> Enum.reject(&MapSet.member?(unresolved_set, &1.label))
+        |> Enum.flat_map(fn cp ->
+          fwd_uri = extract_forward_uri(extract_checkpoint_forward_receipt(cp, opts))
+
+          case build_compensation_receipt(:compensated, fwd_uri, refusal_code, %{
+                 segment: cp.label
+               }) do
+            {:ok, rcpt} -> [rcpt]
+            {:error, _} -> []
+          end
+        end)
+
+      {:ok, %{unresolved: unresolved, compensation_receipts: receipts}}
+    end
+  end
+
+  defp valid_ni_sha512?("ni:///sha-512;" <> b64) when byte_size(b64) == 86 do
+    Regex.match?(~r/\A[A-Za-z0-9_-]{86}\z/, b64)
+  end
+
+  defp valid_ni_sha512?(_), do: false
+
+  defp extract_forward_uri(%{forward_receipt: r}) when is_map(r), do: extract_forward_uri(r)
+
+  defp extract_forward_uri(%{receipt: r} = seg) when is_map(r),
+    do: Map.get(seg, :forward_receipt_uri) || extract_forward_uri(r)
+
+  defp extract_forward_uri(map) when is_map(map) do
+    Map.get(map, :envelope_digest_ni) ||
+      Map.get(map, "envelope_digest_ni") ||
+      Map.get(map, :receipt_uri) ||
+      Map.get(map, "receipt_uri") ||
+      Map.get(map, :forward_receipt_uri) ||
+      Map.get(map, "forward_receipt_uri")
+  end
+
+  defp extract_forward_uri(_), do: nil
+
+  defp segment_dedup_key(seg) do
+    Map.get(seg, :idempotency_key) ||
+      Map.get(seg, :segment_name) ||
+      Map.get(seg, :name) ||
+      extract_forward_uri(seg)
+  end
+
+  defp invoke_segment_compensator(seg, known_comps, ctx) do
+    comp =
+      Map.get(seg, :compensator) ||
+        Map.get(known_comps, Map.get(seg, :known_compensator))
+
+    args = Map.get(seg, :compensator_args, %{})
+
+    result =
+      cond do
+        is_function(comp, 1) ->
+          comp.(args)
+
+        is_function(comp, 2) ->
+          comp.(args, ctx)
+
+        match?({m, f, a} when is_atom(m) and is_atom(f) and is_list(a), comp) ->
+          {m, f, a} = comp
+          apply(m, f, [args | a])
+
+        true ->
+          :ok
+      end
+
+    case result do
+      :ok -> :compensated
+      {:ok, _} -> :compensated
+      {:counter_action, _} -> :counter_action_recorded
+      _ -> :algedonic_escalation
+    end
+  end
 
   defp unwind(mod, store, record, context) do
     standing =

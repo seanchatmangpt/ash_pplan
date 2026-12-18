@@ -108,26 +108,40 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
   end
 
   defp check_compensation_references(acc, cfg, workflow_steps, workflow_names) do
+    known = Map.get(cfg, :known_compensators, MapSet.new())
+
     acc =
       Enum.reduce(cfg.transitions, acc, fn {name, %Transition{compensated_by: comp}}, errs ->
-        if comp == name do
-          [
-            dsl_error(
-              cfg.module,
-              [:powl, :transition, name, :compensated_by],
-              "0xE834_MISSING_SAGA_COMPENSATOR: Transition `#{inspect(name)}` cannot declare itself as `compensated_by`."
-            )
-            | errs
-          ]
-        else
-          errs
+        cond do
+          comp == name ->
+            [
+              dsl_error(
+                cfg.module,
+                [:powl, :transition, name, :compensated_by],
+                "0xE834_MISSING_SAGA_COMPENSATOR: Transition `#{inspect(name)}` cannot declare itself as `compensated_by`."
+              )
+              | errs
+            ]
+
+          not is_nil(comp) and MapSet.size(known) > 0 and not MapSet.member?(known, comp) and
+              not MapSet.member?(workflow_names, comp) ->
+            [
+              dsl_error(
+                cfg.module,
+                [:powl, :transition, name, :compensated_by],
+                "0xE834_MISSING_SAGA_COMPENSATOR: Transition `#{inspect(name)}` declares `compensated_by` `#{inspect(comp)}` that is neither a declared step nor a member of `known_compensators`."
+              )
+              | errs
+            ]
+
+          true ->
+            errs
         end
       end)
 
     Enum.reduce(workflow_steps, acc, fn wf_step, errs ->
       name = Map.fetch!(wf_step, :name)
       comp = Map.get(wf_step, :compensated_by)
-      known = Map.get(cfg, :known_compensators, MapSet.new())
 
       cond do
         is_nil(comp) ->
@@ -579,7 +593,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
               dsl_error(
                 cfg.module,
                 path ++ [:impl],
-                "Step `#{inspect(name)}` module `#{inspect(step_mod)}` does not implement `Reactor.Step` `undo/4` (`can?(step, :undo)` is `false`)."
+                "0xE834_MISSING_SAGA_COMPENSATOR: Step `#{inspect(name)}` module `#{inspect(step_mod)}` does not implement `Reactor.Step` `undo/4` (`can?(step, :undo)` is `false`)."
               )
               | errs
             ]
@@ -686,7 +700,13 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
 
   defp verify_child_reactor_saga(errs, cfg, %Reactor{steps: steps} = child, path, step_name)
        when is_list(steps) do
-    forced_cfg = %{cfg | reversible?: true, transitions: %{}, silent_steps: MapSet.new()}
+    forced_cfg = %{
+      cfg
+      | reversible?: true,
+        transitions: %{},
+        silent_steps: Map.get(cfg, :silent_steps, MapSet.new()),
+        known_compensators: Map.get(cfg, :known_compensators, MapSet.new())
+    }
 
     case check_reactor_saga_steps([], forced_cfg, steps, [:reactor]) do
       [] ->
@@ -710,7 +730,19 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
   defp verify_child_reactor_saga(errs, cfg, other, path, step_name),
     do: unresolvable_child(errs, cfg, path, step_name, other, :not_a_module)
 
-  defp child_config(_cfg, child_dsl, _child_mod, true), do: Dsl.extract_config(child_dsl)
+  defp child_config(cfg, child_dsl, _child_mod, true) do
+    child = Dsl.extract_config(child_dsl)
+
+    %{
+      child
+      | silent_steps: MapSet.union(Map.get(cfg, :silent_steps, MapSet.new()), child.silent_steps),
+        known_compensators:
+          MapSet.union(
+            Map.get(cfg, :known_compensators, MapSet.new()),
+            child.known_compensators
+          )
+    }
+  end
 
   defp child_config(cfg, _child_dsl, child_mod, false),
     do: %{
@@ -718,7 +750,8 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
       | module: child_mod,
         reversible?: true,
         transitions: %{},
-        silent_steps: MapSet.new()
+        silent_steps: Map.get(cfg, :silent_steps, MapSet.new()),
+        known_compensators: Map.get(cfg, :known_compensators, MapSet.new())
     }
 
   defp unresolvable_child(errs, cfg, path, step_name, child, reason) do
@@ -742,6 +775,32 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
 
   defp check_workflow_saga_steps(acc, cfg, workflow_steps, workflow_names) do
     comps = Map.new(workflow_steps, fn s -> {Map.fetch!(s, :name), effective_comp(s, cfg)} end)
+
+    acc =
+      if Enum.any?(workflow_steps, &(Map.get(&1, :kind) in [:compensable, :pivot, :retriable])) do
+        saga_steps =
+          Enum.map(workflow_steps, fn s ->
+            %{
+              name: Map.fetch!(s, :name),
+              kind: Map.get(s, :kind),
+              known_compensator: effective_comp(s, cfg),
+              ctd_route: Map.get(s, :ctd_route),
+              side_effect?: Map.get(s, :side_effect?)
+            }
+          end)
+
+        known_list = cfg |> Map.get(:known_compensators, MapSet.new()) |> MapSet.to_list()
+
+        case verify_pivot_and_saga_chain(saga_steps, known_compensators: known_list) do
+          :ok ->
+            acc
+
+          {:error, _code, msg} ->
+            [dsl_error(cfg.module, [:workflow], msg) | acc]
+        end
+      else
+        acc
+      end
 
     Enum.reduce(workflow_steps, acc, fn wf_step, errs ->
       name = Map.fetch!(wf_step, :name)
@@ -914,50 +973,225 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
 
   @doc """
   Verify a `PPLAN-SAGA-RFC-0001` segmented saga step chain (`0xE891`):
-  - Every `:compensable` step MUST declare a non-nil `known_compensator`.
+  - Every `:compensable` step MUST declare a non-nil `known_compensator` (and when
+    `:known_compensators` is given in `opts`, it must be a member of that set).
   - At most one (`<= 1`) `:pivot` step per saga chain; any `:pivot` MUST declare a `ctd_route`.
   - Every step after `:pivot` MUST be `:retriable` (idempotent forward recovery only).
-  - Silent `:tau` steps may appear anywhere as segment boundaries.
+  - Silent `:tau` steps may appear anywhere as segment boundaries (unless `side_effect?: true`).
+  - When `AshPPlan.Planlaw.Engine` is available, executes `0x0317` closed-world SHACL
+    shape admission (`planlaw_admit::admit`) fail-closed (`0xE891`).
   """
-  @spec verify_pivot_and_saga_chain([map()]) :: :ok | {:error, atom(), String.t()}
-  def verify_pivot_and_saga_chain(steps) when is_list(steps) do
+  @spec verify_pivot_and_saga_chain([map()], keyword()) :: :ok | {:error, atom(), String.t()}
+  def verify_pivot_and_saga_chain(steps, opts \\ []) when is_list(steps) and is_list(opts) do
+    known =
+      case Keyword.get(opts, :known_compensators, []) do
+        %MapSet{} = ms -> ms
+        list when is_list(list) -> MapSet.new(list)
+        _ -> MapSet.new()
+      end
+
     pivots = Enum.filter(steps, &(Map.get(&1, :kind) == :pivot))
 
+    with :ok <- check_pivot_count_and_routes(pivots),
+         :ok <- check_step_order(steps, false, known) do
+      maybe_verify_shapes_kernel(steps, opts)
+    end
+  end
+
+  @doc """
+  Encode a saga step chain as closed-world SHACL shapes + triples and invoke
+  `AshPPlan.Planlaw.Engine` opcode `0x0317` (`AdmitSemanticShapes`).
+  """
+  @spec admit_saga_shapes([map()], keyword()) ::
+          {:ok, non_neg_integer()} | {:error, atom(), String.t()}
+  def admit_saga_shapes(steps, opts \\ []) when is_list(steps) and is_list(opts) do
+    with {:ok, payload} <- encode_saga_shapes_payload(steps),
+         {:ok, resp} <- call_admit_engine(payload, opts) do
+      decode_admit_response(resp)
+    end
+  end
+
+  @doc "Encode a saga step chain into `0x0317` closed-world SHACL admission binary payload."
+  @spec encode_saga_shapes_payload([map()]) :: {:ok, binary()}
+  def encode_saga_shapes_payload(steps) when is_list(steps) do
+    # Closed classes:
+    # 1 = :compensable (requires pred 10 known_compensator: min 1, max 1)
+    # 2 = :pivot (requires pred 11 ctd_route: min 1, max 1)
+    # 3 = :retriable (0 required props)
+    # 4 = :tau (0 required props; 0 mutating props)
+    classes = [
+      {1, 1, [{10, 1, 1}]},
+      {2, 1, [{11, 1, 1}]},
+      {3, 1, []},
+      {4, 1, []}
+    ]
+
+    type_pred = 1
+
+    triples =
+      steps
+      |> Enum.with_index(100)
+      |> Enum.flat_map(fn {step, subj} ->
+        kind = Map.get(step, :kind)
+
+        class_id =
+          case kind do
+            :compensable -> 1
+            :pivot -> 2
+            :retriable -> 3
+            :tau -> 4
+            _ -> 99
+          end
+
+        comp = Map.get(step, :known_compensator) || Map.get(step, :compensated_by)
+        route = Map.get(step, :ctd_route)
+
+        base = [[subj, type_pred, class_id]]
+
+        comp_t =
+          if is_nil(comp),
+            do: [],
+            else: [[subj, 10, 10_000 + :erlang.phash2(comp, 1_000_000)]]
+
+        route_t =
+          if blank_route?(route),
+            do: [],
+            else: [[subj, 11, 20_000 + :erlang.phash2(route, 1_000_000)]]
+
+        base ++ comp_t ++ route_t
+      end)
+
+    bin =
+      IO.iodata_to_binary([
+        <<length(classes)::unsigned-little-32>>,
+        Enum.map(classes, fn {term, closed, props} ->
+          [
+            <<term::unsigned-little-32, closed::unsigned-little-32,
+              length(props)::unsigned-little-32>>,
+            Enum.map(props, fn {p, min, max} ->
+              <<p::unsigned-little-32, min::unsigned-little-32, max::unsigned-little-32>>
+            end)
+          ]
+        end),
+        <<type_pred::unsigned-little-32, length(triples)::unsigned-little-32>>,
+        Enum.map(triples, fn [s, p, o] ->
+          <<s::unsigned-little-32, p::unsigned-little-32, o::unsigned-little-32>>
+        end)
+      ])
+
+    {:ok, bin}
+  end
+
+  defp check_pivot_count_and_routes(pivots) do
     cond do
       length(pivots) > 1 ->
         {:error, :"0xE891", "dual PIVOT steps forbidden in a single saga chain (0xE891)"}
 
-      Enum.any?(pivots, &(is_nil(Map.get(&1, :ctd_route)))) ->
+      Enum.any?(pivots, &blank_route?(Map.get(&1, :ctd_route))) ->
         {:error, :"0xE891", "PIVOT step must declare a Contrary-to-Duty ctd_route (0xE891)"}
 
       true ->
-        check_step_order(steps, false)
+        :ok
     end
   end
 
-  defp check_step_order([], _seen_pivot?), do: :ok
+  defp maybe_verify_shapes_kernel(steps, opts) do
+    if engine_available?(opts) do
+      case admit_saga_shapes(steps, opts) do
+        {:ok, _n_triples} -> :ok
+        {:error, _code, _msg} = err -> err
+      end
+    else
+      :ok
+    end
+  end
 
-  defp check_step_order([step | rest], seen_pivot?) do
+  defp call_admit_engine(payload, opts) do
+    engine = Keyword.get(opts, :engine, AshPPlan.Planlaw.Engine)
+
+    if Code.ensure_loaded?(engine) do
+      engine_opts = Keyword.drop(opts, [:engine, :known_compensators])
+
+      case apply(engine, :call_slice, [0x0317, payload, engine_opts]) do
+        {:ok, resp} ->
+          {:ok, resp}
+
+        {:error, %{code: code} = refusal} ->
+          {:error, :"0xE891",
+           "planlaw 0x0317 saga shape admission refused (#{code}: #{inspect(Map.get(refusal, :reason))}) (0xE891)"}
+
+        {:error, other} ->
+          {:error, :"0xE891",
+           "planlaw 0x0317 saga shape admission refused (#{inspect(other)}) (0xE891)"}
+      end
+    else
+      {:error, :"0xE605", "AshPPlan.Planlaw.Engine unavailable for 0x0317 check"}
+    end
+  end
+
+  defp decode_admit_response(
+         <<1::unsigned-little-32, _n_words::unsigned-little-32, n_triples::unsigned-little-32,
+           _rest::binary>>
+       ) do
+    {:ok, n_triples}
+  end
+
+  defp decode_admit_response(_) do
+    {:error, :"0xE891", "malformed 0x0317 admission response from planlaw kernel (0xE891)"}
+  end
+
+  defp engine_available?(opts) do
+    engine = Keyword.get(opts, :engine, AshPPlan.Planlaw.Engine)
+
+    Code.ensure_loaded?(engine) and
+      (Keyword.has_key?(opts, :engine) or Keyword.has_key?(opts, :adapter) or
+         apply(engine, :available?, [Keyword.drop(opts, [:engine, :known_compensators])]))
+  rescue
+    _ -> false
+  end
+
+  defp blank_route?(nil), do: true
+  defp blank_route?(route) when is_binary(route), do: String.trim(route) == ""
+  defp blank_route?(_), do: false
+
+  defp check_step_order([], _seen_pivot?, _known), do: :ok
+
+  defp check_step_order([step | rest], seen_pivot?, known) do
     kind = Map.get(step, :kind)
+    name = Map.get(step, :name)
+    comp = Map.get(step, :known_compensator) || Map.get(step, :compensated_by)
 
     cond do
+      kind == :tau and Map.get(step, :side_effect?, false) == true ->
+        {:error, :"0xE835",
+         "silent :tau step #{inspect(name)} cannot mutate external state (0xE835)"}
+
       kind == :tau ->
-        check_step_order(rest, seen_pivot?)
+        check_step_order(rest, seen_pivot?, known)
 
       kind == :compensable and seen_pivot? ->
-        {:error, :"0xE891", "compensable step cannot follow PIVOT; post-pivot steps must be :retriable (0xE891)"}
+        {:error, :"0xE891",
+         "compensable step cannot follow PIVOT; post-pivot steps must be :retriable (0xE891)"}
 
-      kind == :compensable and is_nil(Map.get(step, :known_compensator)) ->
-        {:error, :"0xE891", "compensable step #{inspect(Map.get(step, :name))} missing known_compensator (0xE891)"}
+      kind == :compensable and is_nil(comp) ->
+        {:error, :"0xE891",
+         "compensable step #{inspect(name)} missing known_compensator (0xE891)"}
+
+      kind == :compensable and comp == name ->
+        {:error, :"0xE891", "compensable step #{inspect(name)} cannot compensate itself (0xE891)"}
+
+      kind == :compensable and MapSet.size(known) > 0 and not MapSet.member?(known, comp) ->
+        {:error, :"0xE891",
+         "compensable step #{inspect(name)} compensator #{inspect(comp)} not in known_compensators (0xE891)"}
 
       kind == :compensable ->
-        check_step_order(rest, seen_pivot?)
+        check_step_order(rest, seen_pivot?, known)
 
       kind == :pivot ->
-        check_step_order(rest, true)
+        check_step_order(rest, true, known)
 
       kind == :retriable ->
-        check_step_order(rest, seen_pivot?)
+        check_step_order(rest, seen_pivot?, known)
 
       true ->
         {:error, :"0xE891", "unknown saga step kind #{inspect(kind)} (0xE891)"}

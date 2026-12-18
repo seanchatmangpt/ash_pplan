@@ -29,7 +29,7 @@ defmodule AshPPlan.FrontierEvidenceTest do
     assert fragment.schema == "frontier-evidence/v1"
     assert fragment.producer == "ash_pplan"
     assert fragment.authority_ceiling == "CONSTRUCT"
-    assert fragment.artifact_hash =~ ~r/^sha256:[0-9a-f]{64}$/
+    assert fragment.artifact_hash =~ ~r/^ni:\/\/\/sha-512;[A-Za-z0-9_-]{86}$/
     assert "job_schedule" in fragment.refused
     assert "reactor_execution" in fragment.refused
   end

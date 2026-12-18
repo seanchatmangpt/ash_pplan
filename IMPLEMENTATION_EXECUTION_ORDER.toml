@@ -1,0 +1,234 @@
+# ash_pplan v26.12.18 x planlaw v26.12.18 Stage 2 Implementation Execution Order
+# Read-only sealed manifest (chmod 0444). Any 1-byte drift triggers 0xE811.
+
+[projection_seal]
+read_only = true
+source_graph_oid = "urn:oid:1.3.6.1.4.1.0.20.20261218.20"
+source_graph_path = "priv/ontology/planlaw_bridge.ttl"
+source_graph_sha512 = "ni:///sha-512;Zq1j6lRyyN2e_W1lj1GdpCQhl0546nqvK2gn-Os7xM7SDSxsh3pvw6gT40Y7YAH3PNVb88ZNbYd3Ue13PAMulw"
+manifest_path = "priv/manifests/planlaw_integration.toml"
+manifest_sha512 = "ni:///sha-512;RC-AApDm95zdBGJ-Yzv3VTRibjmAWl9TYuCCNvhNG29tJFsAmYQ7b4MLlnaAifdGbSOxlOOOHqVkyyskPeMR_A"
+root_ontology_path = "ontology.ttl"
+root_ontology_sha512 = "ni:///sha-512;6Mbvez-wvrMZEHz8DnNmCvIfadL9HKf1vzOdasoLhZCbntvN8eeYZ0Jue5GA4iNcjeswDwQJhllQQTEriQRK4A"
+wasm_artifact_path = "priv/wasm/planlaw_wasm.wasm"
+wasm_artifact_sha512 = "ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA"
+wasm_artifact_bytes = 179864
+canonicalization = "SHA-512-FILE"
+receipt_phase = "SHA-512-CHAIN-PHASE0"
+standing_target = "ALIVE_PHASE0"
+ga_eligible = false
+dcat_enabled = false
+blank_nodes = 0
+crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
+drift_refusal = "0xE811"
+ifr_refusal = "0xE812"
+graphlaw_main_cli_present = false
+graphlaw_main_cli_status = "MISSING_LOCAL"
+git_head_at_seal = "521faf3e8789bee174597bc1af4f1393667a019b"
+note = "graphlaw main CLI binary is absent locally ([NOT FOUND ON MACHINE] per Stage 1 #10 / GAP-APPL-12); Stage 2 gap disposition is strictly bounded inside ~/ash_pplan on trunk main without touching ~/planlaw, ~/fmam, ~/graphlaw, ~/ggen, or pre-existing dirty files."
+
+[[waves]]
+id = "W0"
+name = "Wafer Pin, Bridge Ontology, Sealed Manifest & Stage 2 Rubric Gate"
+owner = "stage2-w0"
+status = "ACTIVE"
+depends_on = []
+owned_files = [
+  "priv/wasm/planlaw_wasm.wasm",
+  "priv/ontology/planlaw_bridge.ttl",
+  "priv/manifests/planlaw_integration.toml",
+  "IMPLEMENTATION_EXECUTION_ORDER.toml",
+  "scripts/validate_stage2_rubric.py",
+  "receipts/wave_W0_seal.toml",
+]
+gate = "python3 scripts/validate_stage2_rubric.py (7/7 PASS)"
+
+[[waves]]
+id = "W1"
+name = "Ring 0/1 Binary Seam & OTP Dual-Profile Adapter"
+owner = "w1-beam-seam"
+status = "QUEUED_ON_W0"
+depends_on = ["W0"]
+owned_files = [
+  "lib/ash_pplan/planlaw.ex",
+  "lib/ash_pplan/planlaw/manifest.ex",
+  "lib/ash_pplan/planlaw/codec.ex",
+  "lib/ash_pplan/planlaw/engine.ex",
+  "lib/ash_pplan/planlaw/supervisor.ex",
+  "lib/ash_pplan/planlaw/adapter/wasmex.ex",
+  "lib/ash_pplan/planlaw/adapter/popcorn.ex",
+  "mix.exs",
+  "receipts/wave_W1_seal.toml",
+]
+gate = "mix compile --warnings-as-errors AND FMAM_POPCORN=1 mix compile --warnings-as-errors"
+
+[[waves]]
+id = "W2"
+name = "Ring 1 Control Plane: :tau, known_compensators, Verifiers & Planners"
+owner = "w2-control-plane"
+status = "QUEUED_ON_W0_W1"
+depends_on = ["W0", "W1"]
+owned_files = [
+  "lib/ash_pplan/powl/verifier.ex",
+  "lib/ash_pplan/powl/project.ex",
+  "lib/ash_pplan/powl/reachability.ex",
+  "lib/ash_pplan/powl/verifiers/verify_separability.ex",
+  "lib/ash_pplan/powl/verifiers/verify_saga_completeness.ex",
+  "lib/ash_pplan/powl/verifiers/verify_powl2_action_binding.ex",
+  "lib/ash_pplan/reactor/durable/unwind.ex",
+  "lib/ash_pplan/powl/planner/fixed_od.ex",
+  "lib/ash_pplan/powl/planner/reactive.ex",
+  "lib/ash_pplan/powl/planner/guidance.ex",
+  "lib/ash_pplan/reactor/replan.ex",
+  "receipts/wave_W2_seal.toml",
+]
+gate = "mix compile --warnings-as-errors AND FMAM_POPCORN=1 compile compatibility AND existing POWL/Saga/Durable tests"
+
+[[waves]]
+id = "W3"
+name = "Zero-Mock Courts, RW-APPL-01..14 & 2-Pass Latency Benchmark"
+owner = "w3-w4-courts-docs"
+status = "QUEUED_ON_W0_W1_W2"
+depends_on = ["W0", "W1", "W2"]
+owned_files = [
+  "test/courts/planlaw_integration_court_test.exs",
+  "receipts/wave_W3_seal.toml",
+]
+gate = "mix test --warnings-as-errors test/courts/planlaw_integration_court_test.exs under hermetic env -i"
+
+[[waves]]
+id = "W4"
+name = "Diataxis Documentation & 100% Coverage Gate"
+owner = "w3-w4-courts-docs"
+status = "QUEUED_ON_W0_W1_W2_W3"
+depends_on = ["W0", "W1", "W2", "W3"]
+owned_files = [
+  "docs/diataxis/tutorials/planlaw_integration.md",
+  "docs/diataxis/how-to/planlaw_integration.md",
+  "docs/diataxis/reference/planlaw_integration.md",
+  "docs/diataxis/explanation/planlaw_integration.md",
+  "scripts/verify_diataxis_coverage.py",
+  "receipts/wave_W4_seal.toml",
+]
+gate = "python3 scripts/verify_diataxis_coverage.py (100% 0x0301..=0x0320 and RW-APPL-01..14, 0 broken links)"
+
+[[waves]]
+id = "HORIZON_2_QUARANTINED"
+name = "External/Legacy Items Quarantined Beyond Stage 2 Trunk Scope"
+owner = "deferred"
+status = "QUARANTINED"
+depends_on = ["W4"]
+owned_files = []
+gate = "Explicit post-Stage-2 multi-repo stabilization and legacy cleanup"
+
+[[gaps]]
+id = "GAP-APPL-01"
+title = "~/planlaw Active WIP & Pin Drift (wip_ceiling = 1)"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "HORIZON_2_QUARANTINED"
+supporting_waves = ["W0"]
+disposition = "Quarantined outside ~/ash_pplan (~/planlaw untouched per hard rules). W0 pins the stabilized copied priv/wasm/planlaw_wasm.wasm byte-exact SHA-512 digest locally."
+
+[[gaps]]
+id = "GAP-APPL-02"
+title = "planlaw_wasm.wasm Pin/Target Split & Runtime Boundary"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "W1"
+supporting_waves = ["W0", "W3"]
+disposition = "W0 copies pure wasm32-unknown-unknown wafer (0 imports, 11 exports) into priv/wasm/planlaw_wasm.wasm and pins SHA-512 in priv/manifests/planlaw_integration.toml; W1 upgrades AshPPlan.Planlaw from stale legacy hash + Ex4pm delegation to SHA-512 + Wasmex/Popcorn adapters."
+
+[[gaps]]
+id = "GAP-APPL-03"
+title = "ash_planlaw AoD Seal Enforcement Failure (0xE605), slice-v1, :erlang.md5"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "W1"
+supporting_waves = ["W3"]
+disposition = "W1 builds native AshPPlan.Planlaw.Codec using planlaw-slice-v1 and PLAWAOD1/CTRT0001 with zero :erlang.md5 and fail-closed 0xE605 on unsealed AoD; W3 tests codec round-trips and 0xE605 red witness."
+
+[[gaps]]
+id = "GAP-APPL-04"
+title = "~/ash_pplan Fast-Tier AirbusFondDifferentialTest 8 Invalid Tests"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "HORIZON_2_QUARANTINED"
+supporting_waves = ["W3"]
+disposition = "External /tmp/airbus_oracle.sock lacks check_policy (-32601). Quarantined from Stage 2; W3/verifier report full regression baseline honestly."
+
+[[gaps]]
+id = "GAP-APPL-05"
+title = "Transitive Rustler & Wasmex in mix.lock vs FMAM_POPCORN=1 Wafer Mode"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "W1"
+supporting_waves = ["W4"]
+disposition = "W1 gates lib/ash_pplan/planlaw/adapter/wasmex.ex in mix.exs popcorn_excluded?/1 and provides pure-Elixir Adapter.Popcorn refusing browser JS-eval (0xE864). Dev/test mix.lock Rustler deps quarantined to HORIZON_2_QUARANTINED."
+
+[[gaps]]
+id = "GAP-APPL-06"
+title = ":tau Node Handling Gaps in AshPPlan.POWL.{Verifier,Project,Reachability}"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "W2"
+supporting_waves = ["W3"]
+disposition = "W2 implements %Node{operator: :tau} clauses in Verifier.verify_node/1, Project.walk/5 (including :choice_graph), and Reachability.compile/1; W3 verifies end-to-end."
+
+[[gaps]]
+id = "GAP-APPL-07"
+title = "known_compensators, Child-Reactor :tau Reset, Segmentation & 0xE898"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "W2"
+supporting_waves = ["W3", "W4"]
+disposition = "W2 preserves silent_steps in VerifySagaCompleteness.verify_child_reactor_saga/5, wires known_compensators + 0xE891 + Reactor.Durable.Unwind + 0xE897, implements VerifyPowl2ActionBinding (0xE898, G_VAULT 0xE549), and delegates VerifySeparability/planners to Planlaw.Engine; W3/W4 prove & document."
+
+[[gaps]]
+id = "GAP-APPL-08"
+title = "Shadow Powl2 / PplanCompensation in ~/fmam, Absent in ~/ash_pplan"
+stage1_status = "VERIFIED ON DISK"
+assigned_wave = "W2"
+supporting_waves = ["HORIZON_2_QUARANTINED"]
+disposition = "W2 lands canonical VerifyPowl2ActionBinding and reverse-causal compensation in ~/ash_pplan without mutating ~/fmam; ~/fmam shadow absorption & Popcorn 1.0.2 vs 1.0.1 alignment quarantined to HORIZON_2_QUARANTINED."
+
+[[gaps]]
+id = "GAP-APPL-09"
+title = "Unguarded Ambient Clock Calls (0xE895)"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "W2"
+supporting_waves = ["W1", "W3", "HORIZON_2_QUARANTINED"]
+disposition = "W1/W2/W3 enforce AshPPlan.Reactor.Durable.Clock with zero ambient clock calls in all Stage 2 code (verified by static scan); pre-existing legacy ambient calls outside Stage 2 files are quarantined to HORIZON_2_QUARANTINED."
+
+[[gaps]]
+id = "GAP-APPL-10"
+title = "Banned Legacy Crypto (0xE820) Active in Legacy ~/ash_pplan Files"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "W1"
+supporting_waves = ["W0", "HORIZON_2_QUARANTINED"]
+disposition = "W0 uses strictly SHA-512 ni:///sha-512; under urn:oid:1.3.6.1.4.1.0.20.2; W1 eliminates legacy hex hashing from AshPPlan.Planlaw; legacy digest.ex/release_receipt.ex/vendor packs quarantined to HORIZON_2_QUARANTINED."
+
+[[gaps]]
+id = "GAP-APPL-11"
+title = "Turtle Anonymous Blank Nodes (0xE880) & Unsealed Configs (0xE811)"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "W0"
+supporting_waves = ["HORIZON_2_QUARANTINED"]
+disposition = "W0 authors priv/ontology/planlaw_bridge.ttl with 0 blank nodes and seals priv/manifests/planlaw_integration.toml + IMPLEMENTATION_EXECUTION_ORDER.toml (0444, 0xE811). Refactoring root ontology.ttl (pinned at EXACT_TRIPLES = 2151 by bin/conform) and legacy priv/ JSON/TOML quarantined to HORIZON_2_QUARANTINED."
+
+[[gaps]]
+id = "GAP-APPL-12"
+title = "IFR Toolchain Gaps (graphlaw Main CLI Missing, Non-Stratified Datalog, ggen Drift)"
+stage1_status = "PARTIAL / IN PROGRESS"
+assigned_wave = "W0"
+supporting_waves = ["HORIZON_2_QUARANTINED"]
+disposition = "W0 honestly records graphlaw main CLI absence ([NOT FOUND ON MACHINE]) in priv/manifests/planlaw_integration.toml and verifies planlaw_bridge.ttl via rapper + validate_stage2_rubric.py; building graphlaw main CLI and aligning ggen 26.11.5 vs 26.9.28 quarantined to HORIZON_2_QUARANTINED."
+
+[[gaps]]
+id = "GAP-APPL-13"
+title = "N09 Triple-KEM Court Status in ~/fmam"
+stage1_status = "PARTIAL / IN PROGRESS"
+assigned_wave = "HORIZON_2_QUARANTINED"
+supporting_waves = []
+disposition = "Quarantined outside ~/ash_pplan Stage 2 scope (~/fmam untouched per hard rules)."
+
+[[gaps]]
+id = "GAP-APPL-14"
+title = "~/ash_pplan/test/ash_pplan/cron/lease_test.exs & justfile Pre-existing Dirty State"
+stage1_status = "CONFLICTING / DRIFTED"
+assigned_wave = "W0"
+supporting_waves = ["HORIZON_2_QUARANTINED"]
+disposition = "W0..W4 strictly preserve test/ash_pplan/cron/lease_test.exs and justfile untouched; post-Stage-2 DIRTY_TREE_DISPOSITION.md refresh quarantined to HORIZON_2_QUARANTINED."

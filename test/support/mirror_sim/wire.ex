@@ -222,6 +222,6 @@ defmodule AshPPlan.MirrorSim.Wire do
         fields["replay_key"]
       ])
 
-    :crypto.hash(:sha256, canon) |> Base.encode16(case: :lower)
+    :crypto.hash(:sha512, canon) |> Base.encode16(case: :lower)
   end
 end

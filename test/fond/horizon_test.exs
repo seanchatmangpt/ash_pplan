@@ -43,12 +43,12 @@ defmodule AshPPlan.FONDHorizonTest do
       assert s2.attempts == 2
       assert PolicySupervisor.horizon_exceeded?(s2)
 
-      # exhaustion: typed refusal, k = the horizon, witness a sha256 hex
+      # exhaustion: typed refusal, k = the horizon, witness a sha512 hex
       assert {:error, {:horizon_exceeded, 2, witness}} =
                PolicySupervisor.observe(s2, 2, :pending)
 
       assert is_binary(witness)
-      assert String.length(witness) == 64
+      assert String.length(witness) == 128
 
       # the witness is the no-drift fingerprint: the same exhausted state
       # reproduces it, a different one moves it
@@ -115,7 +115,7 @@ defmodule AshPPlan.FONDHorizonTest do
       assert {:error, {:horizon_exceeded, 1, witness}} =
                PolicySwitch.select(domain, :pending, horizon: 1)
 
-      assert is_binary(witness) and String.length(witness) == 64
+      assert is_binary(witness) and String.length(witness) == 128
 
       # deterministic: the same sweep reproduces the same witness
       assert {:error, {:horizon_exceeded, 1, witness}} =

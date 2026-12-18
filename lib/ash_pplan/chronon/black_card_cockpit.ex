@@ -371,8 +371,9 @@ defmodule AshPPlan.Chronon.BlackCardCockpit do
     }
   end
 
-  defp valid_pointer_target?({:hover, slot}) when slot in [:synthetic_cost_metric, :compliance_slot],
-    do: true
+  defp valid_pointer_target?({:hover, slot})
+       when slot in [:synthetic_cost_metric, :compliance_slot],
+       do: true
 
   defp valid_pointer_target?({:marquee, slots}) when is_list(slots) and slots != [],
     do: Enum.all?(slots, &(&1 in [:synthetic_cost_metric, :compliance_slot]))

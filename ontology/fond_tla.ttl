@@ -61,15 +61,15 @@ fond:replayOf a rdf:Property ;
 fond:semanticSeed a rdf:Property ;
   rdfs:domain fond:ReplayBundle .
 
-tla:moduleSha256 a rdf:Property ;
+tla:moduleSha512 a rdf:Property ;
   rdfs:domain tla:RenderManifest ;
   rdfs:range xsd:string .
 
-tla:cfgSha256 a rdf:Property ;
+tla:cfgSha512 a rdf:Property ;
   rdfs:domain tla:RenderManifest ;
   rdfs:range xsd:string .
 
-tla:subjectSha256 a rdf:Property ;
+tla:subjectSha512 a rdf:Property ;
   rdfs:domain tla:RenderManifest ;
   rdfs:range xsd:string .
 

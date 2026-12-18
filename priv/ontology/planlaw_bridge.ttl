@@ -1,0 +1,293 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix p-plan:  <http://purl.org/net/p-plan#> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix oslc_cm: <http://open-services.net/ns/cm#> .
+@prefix time:    <http://www.w3.org/2006/time#> .
+@prefix odrl:    <http://www.w3.org/ns/odrl/2/> .
+@prefix earl:    <http://www.w3.org/ns/earl#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix qudt:    <http://qudt.org/schema/qudt/> .
+
+# ash_pplan v26.12.18 x planlaw v26.12.18 Bridge Ontology (Stage 2 / Wave A)
+# Strictly public vocabularies, ground urn:oid IRIs, zero blank nodes (0xE880),
+# zero private HTTP/HTTPS ontology IRIs (0xE881), DCAT = false.
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20>
+    a p-plan:Plan, prov:Entity, odrl:Policy, sh:NodeShape ;
+    rdfs:label "ash_pplan x planlaw Stage 2 Control-Plane Bridge Ontology" ;
+    skos:notation "ASH-PPLAN-PLANLAW-BRIDGE-V26.12.18" ;
+    prov:wasDerivedFrom <ni:///sha-512;6Mbvez-wvrMZEHz8DnNmCvIfadL9HKf1vzOdasoLhZCbntvN8eeYZ0Jue5GA4iNcjeswDwQJhllQQTEriQRK4A> ;
+    prov:wasInfluencedBy <urn:oid:1.3.6.1.4.1.0.20.20261217.2> ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.cryptoProfileOid> <urn:oid:1.3.6.1.4.1.0.20.2> ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmArtifactPin> <ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA> ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmArtifactBytes> 179864 ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmMaxBytes> 524288 ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmInitialPages> 169 ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmMaxInitialPages> 192 ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmMeasuredUnreachableTraps> 36 ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmMaxUnreachableTraps> 64 ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmAmbientImports> 0 ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmExportsCount> 11 ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.hotPathWorkerRecycle> false ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.precompileSharedWasmModule> true ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmSoakMaxPageGrowth> 0 ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.standingTarget> "ALIVE_PHASE0" ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.dcatEnabled> false ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.blankNodes> 0 ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.receiptPhase> "SHA-512-CHAIN-PHASE0" ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.gaEligible> false ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.driftRefusal> "0xE811" ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.ifrRefusal> "0xE812" ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wipCeiling> 1 ;
+    qudt:hasUnit <urn:oid:1.3.6.1.4.1.0.20.20261218.20.unit.i64Micro> ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.20.shape.waferPin> ;
+    odrl:prohibition <urn:oid:1.3.6.1.4.1.0.20.20261218.20.prohibition.ambientExecution> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmArtifact>
+    a prov:Entity ;
+    rdfs:label "planlaw_wasm.wasm wasm32-unknown-unknown Pure Wafer" ;
+    skos:notation "planlaw_wasm.wasm" ;
+    prov:wasDerivedFrom <ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA> ;
+    qudt:numericValue 179864 ;
+    qudt:hasUnit <urn:oid:1.3.6.1.4.1.0.20.20261218.20.unit.bytes> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.unit.i64Micro>
+    a qudt:Unit ;
+    rdfs:label "Unitless i64 Micro-Cost Scale" ;
+    skos:notation "qudt:Unitless-i64-micro" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.unit.bytes>
+    a qudt:Unit ;
+    rdfs:label "Octet Byte Count" ;
+    skos:notation "qudt:Byte" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.horizonBound>
+    a time:ProperInterval, time:DurationDescription ;
+    rdfs:label "Bounded Loop Horizon Ceiling (400 Years Max)" ;
+    time:years 400 ;
+    skos:notation "K_MAX_400_YEARS" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.shape.waferPin>
+    a sh:PropertyShape ;
+    rdfs:label "Mandatory 86-Char Base64url ni:///sha-512; Wafer Digest Pin" ;
+    sh:path <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmArtifactPin> ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.prohibition.ambientExecution>
+    a odrl:Prohibition ;
+    rdfs:label "Forbid Ambient Clocks, Blank Nodes, Private HTTP IRIs, Popcorn JS-eval, and Legacy Crypto" ;
+    skos:notation "PROHIBIT-AMBIENT-E880-E881-E895-E864-E820" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.changeRequest.stage2>
+    a oslc_cm:ChangeRequest, prov:Activity ;
+    rdfs:label "Stage 2 Bridge Integration Change Request (W0-W4)" ;
+    oslc_cm:status "In Progress" ;
+    skos:notation "CR-ASH-PPLAN-PLANLAW-STAGE2" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.earl.syntaxCheck>
+    a earl:Assertion ;
+    rdfs:label "Bridge Ontology Turtle Hygiene & Ground-IRI Assertion" ;
+    earl:result <urn:oid:1.3.6.1.4.1.0.20.20261218.20.earl.syntaxResult> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.earl.syntaxResult>
+    a earl:TestResult ;
+    earl:outcome earl:passed ;
+    rdfs:label "Passed Turtle Ground-IRI, Zero-Blank-Node, Zero-DCAT Check" .
+
+# Opcode Bindings: 0x0301..=0x0320 (32 Ring-0 Capabilities)
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0301>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0301" ;
+    rdfs:label "SolveClassicalSatisficing (planlaw_classical::ehc_gbfs)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0302>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0302" ;
+    rdfs:label "SolveClassicalOptimal (planlaw_classical::astar_lmcut)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0303>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0303" ;
+    rdfs:label "SolveWidthNovelty (planlaw_width::iw_bfws)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0304>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0304" ;
+    rdfs:label "SolveHtnProgression (planlaw_htn::csr_progression)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0305>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0305" ;
+    rdfs:label "SolveFondStrongCyclic (planlaw_fond::and_star_cyclic)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0306>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0306" ;
+    rdfs:label "SolveChronicleStn (planlaw_chronicle::stn_farkas)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0307>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0307" ;
+    rdfs:label "EvalDerivedDatalog (planlaw_datalog::purrdf_seminaive)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0308>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0308" ;
+    rdfs:label "SolveEpistemicRollout (planlaw_epistemic::lrtdp_mcts)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0309>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0309" ;
+    rdfs:label "SolveMinimaxLp (planlaw_lp::simplex_saddle_i64)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x030A>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x030A" ;
+    rdfs:label "ClearStableMatching (planlaw_clearing::gale_shapley_roth)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x030B>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x030B" ;
+    rdfs:label "ClearVcgCombinatorial (planlaw_clearing::vcg_clarke_pivot)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x030C>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x030C" ;
+    rdfs:label "VerifyOcelConformance (planlaw_ocel::powl_token_replay)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x030D>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x030D" ;
+    rdfs:label "ClearCoreAuction (planlaw_clearing::core_auction)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x030E>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x030E" ;
+    rdfs:label "DispatchWorkOrders (planlaw_clearing::dispatch_mcf)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x030F>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x030F" ;
+    rdfs:label "DispatchAutoDfcm (planlaw_abi::structural_router)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0310>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0310" ;
+    rdfs:label "SolveCorrelatedEquilibrium (planlaw_lp::ce_simplex)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0311>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0311" ;
+    rdfs:label "RevenueMyersonAuction (planlaw_lp::myerson_ironed)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0312>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0312" ;
+    rdfs:label "AlignOcelOptimal (planlaw_ocel::align_dijkstra)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0313>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0313" ;
+    rdfs:label "DetectDriftSpc (planlaw_ocel::drift_spc)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0314>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0314" ;
+    rdfs:label "ReplayObjectCentric (planlaw_ocel::objcentric_flatten)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0315>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0315" ;
+    rdfs:label "AdmitPowlLegacy (planlaw_powl::admit_legacy)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0316>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0316" ;
+    rdfs:label "CheckPowlHitlSese (planlaw_powl::check_sese)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0317>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0317" ;
+    rdfs:label "AdmitSemanticShapes (planlaw_admit::admit)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0318>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0318" ;
+    rdfs:label "VerifyWitnessCert (planlaw_cert::verify_witness)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0319>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0319" ;
+    rdfs:label "ConstructiveEscalate (planlaw_escalation::escalate_witness)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x031A>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x031A" ;
+    rdfs:label "SocialChoiceMoulin (planlaw_clearing::moulin_median)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x031B>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x031B" ;
+    rdfs:label "ClearFederatedAdmm (planlaw_admm::federated_clear)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x031C>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x031C" ;
+    rdfs:label "ReplanOrtactHdrtp (planlaw_hdrtp::replan_ortact)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x031D>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x031D" ;
+    rdfs:label "ClearSyndicateEscrow (planlaw_escrow::net_syndicate)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x031E>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x031E" ;
+    rdfs:label "SolveFondHtnAcyclic (planlaw_fond::method_fond_acyclic)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x031F>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x031F" ;
+    rdfs:label "SolveFondHtnCyclic (planlaw_fond::method_fond_cyclic)" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.20.opcode.0x0320>
+    a p-plan:Step, prov:Activity ;
+    p-plan:isStepOfPlan <urn:oid:1.3.6.1.4.1.0.20.20261218.20> ;
+    skos:notation "0x0320" ;
+    rdfs:label "SolveClassicalIncrementalLmcut (planlaw_classical::lmcut_incremental)" .

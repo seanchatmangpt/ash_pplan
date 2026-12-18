@@ -155,7 +155,9 @@ defmodule AshPPlan.Reactor.Durable.StatusFuzzTest do
 
       # Messages are built only on mismatch (eager inspect over ~2000 pairs dominated runtime).
       off_model =
-        for from <- ts, to <- ts, Status.can?(from, to) != MapSet.member?(@model_pairs, {from, to}) do
+        for from <- ts,
+            to <- ts,
+            Status.can?(from, to) != MapSet.member?(@model_pairs, {from, to}) do
           "can?(#{inspect(from, limit: 2)}, #{inspect(to, limit: 2)}) off-model"
         end
 

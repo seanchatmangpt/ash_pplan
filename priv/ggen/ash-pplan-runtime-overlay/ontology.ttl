@@ -127,4 +127,5 @@ rt:subject-ashpplan a rt:ExactSubject ;
   dct:isPartOf "ash_pplan" ;
   dct:source "c42ee1989db28cf544b26a0d13e084a3e1d4c7da" .
 
-rt:policy-ashpplan-construct odrl:permission [ odrl:action "CONSTRUCT" ] .
+rt:policy-ashpplan-construct odrl:permission rt:policy-ashpplan-construct-permission .
+rt:policy-ashpplan-construct-permission odrl:action "CONSTRUCT" .

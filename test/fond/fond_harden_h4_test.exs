@@ -59,7 +59,7 @@ defmodule AshPPlan.FONDHardenH4Test do
       assert {:error, {:horizon_exceeded, 3, witness}} =
                PolicySupervisor.replace_domain(s, other)
 
-      assert is_binary(witness) and String.length(witness) == 64
+      assert is_binary(witness) and String.length(witness) == 128
     end
 
     test "an interleaved observe/replace_domain loop is also bounded" do

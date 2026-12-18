@@ -60,10 +60,10 @@ defmodule AshPPlan.Standing.CachedAdversarialTest do
     # exactly (injectivity among these terms is what the uniq-identity
     # assertion above witnesses).
     for {label, term} <- variants do
-      # spec frame: no :events list -> tagged whole-term sha256
+      # spec frame: no :events list -> tagged whole-term sha512
       assert Cached.identity(term, []) ==
                :crypto.hash(
-                 :sha256,
+                 :sha512,
                  ["ash-pplan-standing-identity-v2", <<0::8>>, :erlang.term_to_binary({term, []})]
                ),
              "identity drifted from its spec for #{label}"

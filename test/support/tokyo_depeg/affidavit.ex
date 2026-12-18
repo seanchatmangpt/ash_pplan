@@ -31,7 +31,7 @@ defmodule AshPPlan.Test.TokyoDepeg.Affidavit do
       end
     else
       {:unsupported, :no_dep,
-       "ash_affidavit is not a mix dep of ash_pplan; BLAKE3 identity stays a " <>
+       "ash_affidavit is not a mix dep of ash_pplan; SHA-512 identity stays a " <>
          "documented :blake2b stand-in"}
     end
   end

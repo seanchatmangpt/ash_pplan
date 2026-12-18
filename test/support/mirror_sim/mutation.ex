@@ -5,9 +5,9 @@ defmodule AshPPlan.MirrorSim.Mutation do
   Mutations are applied ONLY to a scratch copy of `lib/` (`mktemp -d`); the real
   source tree is read, hashed, and never written. Protocol per mutant:
 
-      BASELINE (sha256 of scratch tree) -> BEFORE (court must pass)
+      BASELINE (sha512 of scratch tree) -> BEFORE (court must pass)
       -> SHIM (mutation, marked `# SHIM-COURT: <op>`) -> AFTER (court outcome)
-      -> RESTORE (scratch tree sha256 byte-exact, fail-closed)
+      -> RESTORE (scratch tree sha512 byte-exact, fail-closed)
 
   A mutant is `:killed` when the court passes BEFORE and fails AFTER, `:survived`
   when the court still passes (a court that cannot flip is FAIL), and `:skip`
@@ -140,11 +140,11 @@ defmodule AshPPlan.MirrorSim.Mutation do
 
   # ---------------------------------------------------------------- hashing
 
-  @doc "sha256 (hex) of one file."
+  @doc "sha512 (hex) of one file."
   @spec sha(Path.t()) :: String.t()
-  def sha(path), do: :crypto.hash(:sha256, File.read!(path)) |> Base.encode16(case: :lower)
+  def sha(path), do: :crypto.hash(:sha512, File.read!(path)) |> Base.encode16(case: :lower)
 
-  @doc "Map of relative path => sha256 for every regular file under `dir`."
+  @doc "Map of relative path => sha512 for every regular file under `dir`."
   @spec tree_hashes(Path.t()) :: %{String.t() => String.t()}
   def tree_hashes(dir) do
     dir

@@ -34,7 +34,7 @@ defmodule AshPPlan.Examples.Selfhost.Steps do
     @doc "Recompute the digest of `id`."
     @spec digest(atom()) :: String.t()
     def digest(id),
-      do: :crypto.hash(:sha256, "selfhost:" <> to_string(id)) |> Base.encode16(case: :lower)
+      do: :crypto.hash(:sha512, "selfhost:" <> to_string(id)) |> Base.encode16(case: :lower)
   end
 
   defmodule Observe do

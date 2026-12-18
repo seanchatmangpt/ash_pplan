@@ -78,8 +78,8 @@ defmodule AshPPlan.Cron.ScheduleTest do
 
       for {_capability, proof} <- reg.proofs do
         assert is_binary(proof)
-        assert byte_size(proof) == 64
-        assert Regex.match?(~r/^[0-9a-f]{64}$/, proof)
+        assert byte_size(proof) == 128
+        assert Regex.match?(~r/^[0-9a-f]{128}$/, proof)
       end
 
       # Each proof digest is the canonical content digest of the exact ok
@@ -297,14 +297,21 @@ defmodule AshPPlan.Cron.ScheduleTest do
     alias AshPPlan.Cron.Lease
 
     test "RW-CRON-01: malformed / unpinned RRULE or unknown timezone rejected at registration" do
-      assert {:error, %{code: "CRON-E006"}} = register(%{@base_schedule | rrule: "FREQ=EONS;INTERVAL=0"})
-      assert {:error, %{code: "CRON-E006"}} = register(%{@base_schedule | tz: "Mars/Olympus_Mons"})
+      assert {:error, %{code: "CRON-E006"}} =
+               register(%{@base_schedule | rrule: "FREQ=EONS;INTERVAL=0"})
+
+      assert {:error, %{code: "CRON-E006"}} =
+               register(%{@base_schedule | tz: "Mars/Olympus_Mons"})
     end
 
     test "RW-CRON-02: simultaneous duplicate lease under single-writer k_max=1 refuses CRON-E008" do
       {:ok, pid} = start_supervised({Lease, name: nil})
-      assert {:ok, _lease} = Lease.acquire(pid, "rw-cron-02", @now, tick_seq: 1, now: @now, ttl: 60)
-      assert {:error, %{wire_code: "CRON-E008"}} = Lease.acquire(pid, "rw-cron-02", @now, tick_seq: 1, now: @now, ttl: 60)
+
+      assert {:ok, _lease} =
+               Lease.acquire(pid, "rw-cron-02", @now, tick_seq: 1, now: @now, ttl: 60)
+
+      assert {:error, %{wire_code: "CRON-E008"}} =
+               Lease.acquire(pid, "rw-cron-02", @now, tick_seq: 1, now: @now, ttl: 60)
     end
 
     test "RW-CRON-03: stale / replayed tick_seq after terminal seal refuses CRON-E003" do
@@ -313,15 +320,26 @@ defmodule AshPPlan.Cron.ScheduleTest do
       assert {:ok, receipt} = Lease.complete(pid, "rw-cron-03", @now, now: @now + 10)
       # Replay same tick and stale tick_seq=1
       assert {:error, %{wire_code: "CRON-E003"}} =
-               Lease.acquire(pid, "rw-cron-03", @now, tick_seq: 2, now: @now + 20, prev_digest: receipt.digest)
+               Lease.acquire(pid, "rw-cron-03", @now,
+                 tick_seq: 2,
+                 now: @now + 20,
+                 prev_digest: receipt.digest
+               )
+
       assert {:error, %{wire_code: "CRON-E003"}} =
-               Lease.acquire(pid, "rw-cron-03", @next_tick, tick_seq: 1, now: @now + 20, prev_digest: receipt.digest)
+               Lease.acquire(pid, "rw-cron-03", @next_tick,
+                 tick_seq: 1,
+                 now: @now + 20,
+                 prev_digest: receipt.digest
+               )
     end
 
     test "RW-CRON-04: late commit after TTL expiry (61s > 60s) is refused fail-closed" do
       {:ok, pid} = start_supervised({Lease, name: nil})
       assert {:ok, _} = Lease.acquire(pid, "rw-cron-04", @now, tick_seq: 1, now: @now, ttl: 60)
-      assert {:error, %{reason: :lease_already_expired}} = Lease.complete(pid, "rw-cron-04", @now, now: @now + 61)
+
+      assert {:error, %{reason: :lease_already_expired}} =
+               Lease.complete(pid, "rw-cron-04", @now, now: @now + 61)
     end
 
     test "RW-CRON-05: reachable post-initial dead-end (lease_acquired with empty transitions) refuses CRON-E011" do
@@ -329,7 +347,11 @@ defmodule AshPPlan.Cron.ScheduleTest do
       dead_transitions = Enum.reject(base_lc.transitions, &(&1.action == :run_plan))
       broken_lc = %{base_lc | transitions: dead_transitions}
 
-      assert {:error, %{wire_code: "CRON-E011", detail: %{cause: :reachable_state_unsolvable, states: states}}} =
+      assert {:error,
+              %{
+                wire_code: "CRON-E011",
+                detail: %{cause: :reachable_state_unsolvable, states: states}
+              }} =
                FondPolicy.validate_schedule_policies(@base_schedule, broken_lc)
 
       assert :lease_acquired in states
@@ -337,11 +359,19 @@ defmodule AshPPlan.Cron.ScheduleTest do
 
     test "RW-CRON-06: weakening/waiving Ulysses exclusion without cool-down + Purpose Trust co-sig refused" do
       pact = %{requested_at: @now, cool_down_sec: 3600}
-      assert {:error, %{reason: reason1}} = Exclusion.amend_exclusion(pact, [], now: @now + 100, trust_co_sig_verified: true)
+
+      assert {:error, %{reason: reason1}} =
+               Exclusion.amend_exclusion(pact, [], now: @now + 100, trust_co_sig_verified: true)
+
       refute reason1 == :invalid_amendment_request
-      assert {:error, %{reason: reason2}} = Exclusion.amend_exclusion(pact, [], now: @now + 3601, trust_co_sig_verified: false)
+
+      assert {:error, %{reason: reason2}} =
+               Exclusion.amend_exclusion(pact, [], now: @now + 3601, trust_co_sig_verified: false)
+
       refute reason2 == :invalid_amendment_request
-      assert {:ok, %{amended_spans: []}} = Exclusion.amend_exclusion(pact, [], now: @now + 3601, trust_co_sig_verified: true)
+
+      assert {:ok, %{amended_spans: []}} =
+               Exclusion.amend_exclusion(pact, [], now: @now + 3601, trust_co_sig_verified: true)
     end
 
     test "RW-CRON-07: missing or unhandled DST policy refuses CRON-E010" do
@@ -352,12 +382,14 @@ defmodule AshPPlan.Cron.ScheduleTest do
       # 2026-12-19 10:00 PST = 2026-12-19 18:00 UTC = 1_797_703_200
       sat_10am_pt = 1_797_703_200
       weekend_span = {1_797_667_200, 1_797_839_999}
+
       assert {:ok, %{admissible: [], excluded: [%Exclusion{tick: ^sat_10am_pt}]}} =
                Exclusion.admissible([sat_10am_pt], [weekend_span])
     end
 
     test "RW-CRON-09: missed-tick catch-up exceeding k_max refuses CRON-E012" do
       ticks = [@now, @now + 3600, @now + 7200, @now + 10_800]
+
       assert {:error, %{wire_code: "CRON-E012", reason: :thundering_herd_catchup_breach}} =
                Lease.classify_missed(:bounded_replay_n, ticks, 2)
     end
@@ -368,8 +400,13 @@ defmodule AshPPlan.Cron.ScheduleTest do
       assert {:ok, receipt} = Lease.complete(pid, "rw-cron-10", @now, now: @now + 5)
       tampered = String.reverse(receipt.digest)
       refute tampered == receipt.digest
+
       assert {:error, %{wire_code: "CRON-E003"}} =
-               Lease.acquire(pid, "rw-cron-10", @next_tick, tick_seq: 2, now: @next_tick, prev_digest: tampered)
+               Lease.acquire(pid, "rw-cron-10", @next_tick,
+                 tick_seq: 2,
+                 now: @next_tick,
+                 prev_digest: tampered
+               )
     end
   end
 end

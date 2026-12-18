@@ -26,7 +26,8 @@ defmodule AshPPlan.Chronon.GallLadder do
   def required_legs, do: @required_legs
 
   @doc "Validate promotion of `rung` given `sealed_rungs` and `present_legs` (`0xE871`/`0xE872`/`0xE873`)."
-  @spec admit_rung(atom(), MapSet.t(), [atom()]) :: {:ok, %{rung: atom(), earl: :passed}} | {:error, atom()}
+  @spec admit_rung(atom(), MapSet.t(), [atom()]) ::
+          {:ok, %{rung: atom(), earl: :passed}} | {:error, atom()}
   def admit_rung(rung, sealed_rungs, present_legs) do
     cond do
       rung not in @order ->
@@ -59,19 +60,38 @@ defmodule AshPPlan.Chronon.GallLadder do
   def run_c0_art14_seed do
     # GW-GALL-C0: Rested overseer outside sleep/meal windows, decisions_in_2h < 12, zero profiling
     green_proposal = %{
-      triples: [{"urn:oid:1.3.6.1.4.1.0.20.32.req1", "http://www.w3.org/ns/earl#outcome", "http://www.w3.org/ns/earl#passed"}],
+      triples: [
+        {"urn:oid:1.3.6.1.4.1.0.20.32.req1", "http://www.w3.org/ns/earl#outcome",
+         "http://www.w3.org/ns/earl#passed"}
+      ],
       debit_minor_units: 0,
       credit_minor_units: 0,
       gleif_elf: "8888",
-      art14: %{in_sleep_interval: false, in_meal_interval: false, decisions_in_2h: 3, max_decisions_per_2h: 12}
+      art14: %{
+        in_sleep_interval: false,
+        in_meal_interval: false,
+        decisions_in_2h: 3,
+        max_decisions_per_2h: 12
+      }
     }
 
     # RW-GALL-C0: Overseer inside declared sleep window -> MUST return :partial (or 0xE892 on coercion)
-    sleep_proposal = %{green_proposal | art14: %{in_sleep_interval: true, in_meal_interval: false, decisions_in_2h: 3, max_decisions_per_2h: 12, rested_delegate_available: true}}
+    sleep_proposal = %{
+      green_proposal
+      | art14: %{
+          in_sleep_interval: true,
+          in_meal_interval: false,
+          decisions_in_2h: 3,
+          max_decisions_per_2h: 12,
+          rested_delegate_available: true
+        }
+    }
+
     coerce_proposal = Map.put(sleep_proposal, :force_coerce_partial, true)
 
     with {:admit, gw} <- Gate.evaluate(green_proposal),
-         {:partial, %{reason: :art14_sleep_blackout, route: :delegate_rested}} <- Gate.evaluate(sleep_proposal),
+         {:partial, %{reason: :art14_sleep_blackout, route: :delegate_rested}} <-
+           Gate.evaluate(sleep_proposal),
          {:refuse, %{code: :"0xE892", delta_e: 0, delta_s: []}} <- Gate.evaluate(coerce_proposal),
          {:ok, sealed} <- admit_rung(:c0, MapSet.new(), @required_legs) do
       {:ok, %{rung: sealed.rung, gw_receipt: gw.receipt, rw_killed: true}}
@@ -90,7 +110,11 @@ defmodule AshPPlan.Chronon.GallLadder do
          # C2: Insurance enrollment, COBRA & single-pivot policy bind
          :ok <-
            VerifySagaCompleteness.verify_pivot_and_saga_chain([
-             %{name: :reserve_underwriting, kind: :compensable, known_compensator: :release_underwriting},
+             %{
+               name: :reserve_underwriting,
+               kind: :compensable,
+               known_compensator: :release_underwriting
+             },
              %{name: :cobra_wait, kind: :tau},
              %{name: :bind_policy, kind: :pivot, ctd_route: :carrier_endorsement_ctd},
              %{name: :emit_certificate, kind: :retriable}
@@ -98,7 +122,11 @@ defmodule AshPPlan.Chronon.GallLadder do
          {:ok, _} <- admit_rung(:c2, MapSet.new([:c0, :c1]), @required_legs),
          # C3: Title 26 & EU CRA Art. 14 / EU AI Act Art. 73 cascades
          {:ok, _} <- Statutory.title26_7503_deadline({2026, 4, 15}),
-         {:ok, _} <- Statutory.eu_cra_art14_cascade(1_790_000_000, stage: :early_warning_24h, submitted_utc: 1_790_010_000),
+         {:ok, _} <-
+           Statutory.eu_cra_art14_cascade(1_790_000_000,
+             stage: :early_warning_24h,
+             submitted_utc: 1_790_010_000
+           ),
          {:ok, _} <-
            Statutory.eu_ai_act_art73_check(%{
              awareness_utc: 1_790_000_000,
@@ -111,7 +139,10 @@ defmodule AshPPlan.Chronon.GallLadder do
          # C4: Cross-entity privacy-stripped proof exchange (4-char GLEIF ELF, 0 vault triples)
          {:admit, _} <-
            Gate.evaluate(%{
-             triples: [{"urn:oid:1.3.6.1.4.1.0.20.33.c4", "http://www.w3.org/ns/earl#outcome", "http://www.w3.org/ns/earl#passed"}],
+             triples: [
+               {"urn:oid:1.3.6.1.4.1.0.20.33.c4", "http://www.w3.org/ns/earl#outcome",
+                "http://www.w3.org/ns/earl#passed"}
+             ],
              gleif_elf: "T0JJ",
              contains_g_vault_triples: false
            }),

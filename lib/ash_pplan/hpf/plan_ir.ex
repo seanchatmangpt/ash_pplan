@@ -41,7 +41,9 @@ defmodule AshPPlan.HPF.PlanIR do
 
     edges =
       Enum.map(Map.get(attrs, :order_edges, []), fn {a, b} -> %{from: a, to: b, kind: :order} end) ++
-        Enum.map(Map.get(attrs, :choice_edges, []), fn {a, b} -> %{from: a, to: b, kind: :choice} end)
+        Enum.map(Map.get(attrs, :choice_edges, []), fn {a, b} ->
+          %{from: a, to: b, kind: :choice}
+        end)
 
     policy = %{
       provenance: Map.get(attrs, :provenance, :none),

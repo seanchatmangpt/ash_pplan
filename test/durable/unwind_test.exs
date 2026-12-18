@@ -99,7 +99,7 @@ defmodule AshPPlan.Reactor.Durable.UnwindTest do
     {:ok, store: store, log: log}
   end
 
-  defp identity_ctx, do: %{@id_key => %{subject: "sha256:court", workflow: :court}}
+  defp identity_ctx, do: %{@id_key => %{subject: "ni:///sha-512;court", workflow: :court}}
 
   defp run!(store, id, extra \\ %{}) do
     {:ok, _} = Ets.start_run(store, %{id: id, context: Map.merge(identity_ctx(), extra)})

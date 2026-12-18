@@ -163,7 +163,7 @@ defmodule AshPPlan.MirrorSim.Ext06 do
   post "/evidence/plan_iri" do
     guarded(conn, fn ->
       case conn.body_params["subject_id"] do
-        "sha256:" <> _ = id -> {:ok, %{plan_iri: Evidence.plan_iri(id)}}
+        "ni:///sha-512;" <> _ = id -> {:ok, %{plan_iri: Evidence.plan_iri(id)}}
         other -> {:error, %{reason: :unbound_subject, subject_id: other}}
       end
     end)
@@ -438,9 +438,9 @@ defmodule AshPPlan.MirrorSim.Ext06 do
 
       case params["tamper"] do
         "missing" -> {:ok, Map.delete(evidence, :ocel), id}
-        "subject" -> {:ok, Map.put(evidence, :subject_id, "sha256:other"), id}
-        "unbound" -> {:ok, put_in(evidence.ocel.attributes.subject_id, "sha256:other"), id}
-        "wrong_expected" -> {:ok, evidence, "sha256:other"}
+        "subject" -> {:ok, Map.put(evidence, :subject_id, "ni:///sha-512;other"), id}
+        "unbound" -> {:ok, put_in(evidence.ocel.attributes.subject_id, "ni:///sha-512;other"), id}
+        "wrong_expected" -> {:ok, evidence, "ni:///sha-512;other"}
         _ -> {:ok, evidence, id}
       end
     end

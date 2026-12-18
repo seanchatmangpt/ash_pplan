@@ -276,7 +276,7 @@ defmodule AshPPlan.MirrorSim.StateTest do
     assert first["id"] == direct.id
     assert first["digest"] == second["digest"]
     assert String.starts_with?(first["id"], "obl-")
-    assert String.starts_with?(first["digest"], "sha256:")
+    assert String.starts_with?(first["digest"], "ni:///sha-512;")
 
     assert ok!(base, "/state/obligation/verify", %{obligation: first}) == %{"valid" => true}
     assert Obligation.verify_digest(direct)
@@ -380,16 +380,16 @@ defmodule AshPPlan.MirrorSim.StateTest do
 
   # ---- digest --------------------------------------------------------------
 
-  test "digest hash is deterministic and equals sha256 by default", %{base: base} do
+  test "digest hash is deterministic and equals sha512 by default", %{base: base} do
     a = ok!(base, "/state/digest/hash", %{input: "hello"})
     b = ok!(base, "/state/digest/hash", %{input: "hello"})
     c = ok!(base, "/state/digest/hash", %{input: "hellp"})
 
     assert a == b
     refute a["hash_hex"] == c["hash_hex"]
-    assert a["bytes"] == 32
+    assert a["bytes"] == 64
     assert a["hash_hex"] == Digest.hex(Digest.hash("hello"))
-    assert a["hash_hex"] == Base.encode16(:crypto.hash(:sha256, "hello"), case: :lower)
+    assert a["hash_hex"] == Base.encode16(:crypto.hash(:sha512, "hello"), case: :lower)
 
     assert ok!(base, "/state/digest/hex", %{base64: Base.encode64(<<0, 255, 16>>)}) ==
              %{"hex" => "00ff10"}

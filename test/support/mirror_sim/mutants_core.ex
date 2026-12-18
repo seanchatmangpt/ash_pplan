@@ -330,8 +330,8 @@ defmodule AshPPlan.MirrorSim.MutantsCore do
       m(
         "STD-15-ocel-digest-unprefixed",
         @standing,
-        ~S'"sha256:" <> (:crypto.hash(:sha256, json) |> Base.encode16(case: :lower))',
-        ~S'(:crypto.hash(:sha256, json) |> Base.encode16(case: :lower))',
+        ~S'"ni:///sha-512;" <> (:crypto.hash(:sha512, json) |> Base.url_encode64(padding: false))',
+        ~S'(:crypto.hash(:sha512, json) |> Base.url_encode64(padding: false))',
         @c_portable,
         :probable
       ),
@@ -500,7 +500,7 @@ defmodule AshPPlan.MirrorSim.MutantsCore do
       m(
         "OBL-02-digest-unprefixed",
         @obligation,
-        ~S'digest: "sha256:" <> digest,',
+        ~S'digest: "ni:///sha-512;" <> digest,',
         ~S'digest: digest,',
         @c_oblig,
         :killed
@@ -527,10 +527,10 @@ defmodule AshPPlan.MirrorSim.MutantsCore do
   defp digest do
     [
       m(
-        "DIG-01-sha512",
+        "DIG-01-sha256-downgrade",
         @digest,
-        ~S'do: :crypto.hash(:sha256, IO.iodata_to_binary(input))',
-        ~S'do: :crypto.hash(:sha512, IO.iodata_to_binary(input))',
+        ~S'def hash(input), do: :crypto.hash(:sha512, IO.iodata_to_binary(input))',
+        ~S'def hash(input), do: :crypto.hash(:sha256, IO.iodata_to_binary(input))',
         @c_receipt,
         :probable
       ),

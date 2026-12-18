@@ -99,7 +99,7 @@ defmodule AshPPlan.Reactor.Durable.SemanticRealityOcelCourtTest do
 
     Enum.each(steps, fn e ->
       assert {_, _, "step"} = Enum.find(e.objects, fn {_t, _id, role} -> role == "step" end)
-      assert e.attributes[:output_digest] =~ ~r/^[0-9a-f]{64}$/
+      assert e.attributes[:output_digest] =~ ~r/^[0-9a-f]{128}$/
       assert is_binary(e.attributes[:task])
     end)
 
@@ -146,7 +146,7 @@ defmodule AshPPlan.Reactor.Durable.SemanticRealityOcelCourtTest do
     assert {:ok, d1} = LedgerOCEL.digest(store, "sroc-3")
     assert {:ok, d2} = LedgerOCEL.digest(store, "sroc-3")
     assert d1 == d2
-    assert d1 =~ ~r/^[0-9a-f]{64}$/
+    assert d1 =~ ~r/^[0-9a-f]{128}$/
   end
 
   test "digest changes when a standing checkpoint's output leaves the standing set", %{

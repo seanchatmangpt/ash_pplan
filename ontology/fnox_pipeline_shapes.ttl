@@ -1,259 +1,380 @@
 @prefix ap: <https://w3id.org/ash-pplan#> .
 @prefix p-plan: <http://purl.org/net/p-plan#> .
-@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
-@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-# Conformance profile for ontology/fnox_pipeline.ttl (C01, backlog N-35).
-# Companion to ontology/shapes.ttl: wired through ggen.toml [law].shapes and
-# evaluated by `ggen law validate` (bin/conform). bin/conform-falsify-fnox-pipeline
-# proves every law below can still refuse (drop hasValue / loosen pattern /
-# remove a binding -> REFUSED under canonical, ADMITTED under the weakening).
-#
-# SHACL-core only (ggen CORE_ONLY boundary skips sh:sparql); sh:pattern uses
-# no backslash escapes (the \-form false-fails ggen's SHACL engine).
-
-# --- Per-step payload shapes -------------------------------------------------
-# Payload laws:
-#   nda_verified        hasValue "true"            (Dispatch..Closed)
-#   arrival_selfie_hash pattern ^[0-9a-f]{64}$     (Approval..Closed)
-#   margin_bps          integer, minInclusive 0    (Dispatch, Settlement)
-#   approved_cents      integer, minInclusive 1    (Verification..Closed)
-#   invoice_match       hasValue "exact"           (Settlement, Closed)
-
-ap:PipelineDispatchPayloadShape a sh:NodeShape ;
-    sh:targetClass ap:PipelineDispatchPayload ;
-    sh:property [
-        sh:path ap:nda_verified ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:hasValue "true" ;
-        sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated."
-    ] ;
-    sh:property [
-        sh:path ap:margin_bps ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:integer ;
-        sh:minInclusive 0 ;
-        sh:message "margin_bps must be a single non-negative integer."
-    ] .
-
-ap:PipelineArrivalPayloadShape a sh:NodeShape ;
-    sh:targetClass ap:PipelineArrivalPayload ;
-    sh:property [
-        sh:path ap:nda_verified ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:hasValue "true" ;
-        sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated."
-    ] .
+ap:PipelineApprovalBindingShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.10>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.22>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.25>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.51> ;
+    sh:targetNode ap:PipelineApproval .
 
 ap:PipelineApprovalPayloadShape a sh:NodeShape ;
-    sh:targetClass ap:PipelineApprovalPayload ;
-    sh:property [
-        sh:path ap:nda_verified ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:hasValue "true" ;
-        sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated."
-    ] ;
-    sh:property [
-        sh:path ap:arrival_selfie_hash ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:pattern "^[0-9a-f]{64}$" ;
-        sh:message "arrival_selfie_hash must be a single lowercase hex SHA-256 digest (64 chars)."
-    ] .
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.17>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.44> ;
+    sh:targetClass ap:PipelineApprovalPayload .
 
-ap:PipelineVerificationPayloadShape a sh:NodeShape ;
-    sh:targetClass ap:PipelineVerificationPayload ;
-    sh:property [
-        sh:path ap:nda_verified ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:hasValue "true" ;
-        sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated."
-    ] ;
-    sh:property [
-        sh:path ap:arrival_selfie_hash ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:pattern "^[0-9a-f]{64}$" ;
-        sh:message "arrival_selfie_hash must be a single lowercase hex SHA-256 digest (64 chars)."
-    ] ;
-    sh:property [
-        sh:path ap:approved_cents ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:integer ;
-        sh:minInclusive 1 ;
-        sh:message "approved_cents must be a single positive integer >= 1."
-    ] .
-
-ap:PipelineSettlementPayloadShape a sh:NodeShape ;
-    sh:targetClass ap:PipelineSettlementPayload ;
-    sh:property [
-        sh:path ap:nda_verified ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:hasValue "true" ;
-        sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated."
-    ] ;
-    sh:property [
-        sh:path ap:arrival_selfie_hash ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:pattern "^[0-9a-f]{64}$" ;
-        sh:message "arrival_selfie_hash must be a single lowercase hex SHA-256 digest (64 chars)."
-    ] ;
-    sh:property [
-        sh:path ap:margin_bps ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:integer ;
-        sh:minInclusive 0 ;
-        sh:message "margin_bps must be a single non-negative integer."
-    ] ;
-    sh:property [
-        sh:path ap:approved_cents ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:integer ;
-        sh:minInclusive 1 ;
-        sh:message "approved_cents must be a single positive integer >= 1."
-    ] ;
-    sh:property [
-        sh:path ap:invoice_match ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:hasValue "exact" ;
-        sh:message "invoice_match must be present exactly once and equal \"exact\"; settlement requires an exact invoice match."
-    ] .
-
-ap:PipelineClosedPayloadShape a sh:NodeShape ;
-    sh:targetClass ap:PipelineClosedPayload ;
-    sh:property [
-        sh:path ap:nda_verified ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:hasValue "true" ;
-        sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated."
-    ] ;
-    sh:property [
-        sh:path ap:arrival_selfie_hash ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:pattern "^[0-9a-f]{64}$" ;
-        sh:message "arrival_selfie_hash must be a single lowercase hex SHA-256 digest (64 chars)."
-    ] ;
-    sh:property [
-        sh:path ap:approved_cents ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:integer ;
-        sh:minInclusive 1 ;
-        sh:message "approved_cents must be a single positive integer >= 1."
-    ] ;
-    sh:property [
-        sh:path ap:invoice_match ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:hasValue "exact" ;
-        sh:message "invoice_match must be present exactly once and equal \"exact\"; settlement requires an exact invoice match."
-    ] .
-
-# --- Per-step binding shapes (mirror ap:WorkOrderInputsBindingShape) ---------
-
-ap:PipelineDispatchBindingShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineDispatch ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:PipelineWorkOrder ; sh:message "ap:PipelineDispatch must bind ap:PipelineWorkOrder." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarNdaVerified ; sh:message "ap:PipelineDispatch must bind ap:VarNdaVerified." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarMarginBps ; sh:message "ap:PipelineDispatch must bind ap:VarMarginBps." ] .
+ap:PipelineApprovalPredecessorShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.30> ;
+    sh:targetNode ap:PipelineApproval .
 
 ap:PipelineArrivalBindingShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineArrival ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:PipelineWorkOrder ; sh:message "ap:PipelineArrival must bind ap:PipelineWorkOrder." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarNdaVerified ; sh:message "ap:PipelineArrival must bind ap:VarNdaVerified." ] ;
-    sh:property [ sh:path p-plan:hasOutputVar ; sh:hasValue ap:VarArrivalSelfieHash ; sh:message "ap:PipelineArrival must produce ap:VarArrivalSelfieHash." ] .
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.33>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.48>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.5> ;
+    sh:targetNode ap:PipelineArrival .
 
-ap:PipelineApprovalBindingShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineApproval ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:PipelineWorkOrder ; sh:message "ap:PipelineApproval must bind ap:PipelineWorkOrder." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarNdaVerified ; sh:message "ap:PipelineApproval must bind ap:VarNdaVerified." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarArrivalSelfieHash ; sh:message "ap:PipelineApproval must bind ap:VarArrivalSelfieHash." ] ;
-    sh:property [ sh:path p-plan:hasOutputVar ; sh:hasValue ap:VarApprovedCents ; sh:message "ap:PipelineApproval must produce ap:VarApprovedCents." ] .
+ap:PipelineArrivalPayloadShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.49> ;
+    sh:targetClass ap:PipelineArrivalPayload .
 
-ap:PipelineVerificationBindingShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineVerification ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:PipelineWorkOrder ; sh:message "ap:PipelineVerification must bind ap:PipelineWorkOrder." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarNdaVerified ; sh:message "ap:PipelineVerification must bind ap:VarNdaVerified." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarArrivalSelfieHash ; sh:message "ap:PipelineVerification must bind ap:VarArrivalSelfieHash." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarApprovedCents ; sh:message "ap:PipelineVerification must bind ap:VarApprovedCents." ] ;
-    sh:property [ sh:path p-plan:hasOutputVar ; sh:hasValue ap:VarInvoiceMatch ; sh:message "ap:PipelineVerification must produce ap:VarInvoiceMatch." ] .
-
-ap:PipelineSettlementBindingShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineSettlement ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:PipelineWorkOrder ; sh:message "ap:PipelineSettlement must bind ap:PipelineWorkOrder." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarNdaVerified ; sh:message "ap:PipelineSettlement must bind ap:VarNdaVerified." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarArrivalSelfieHash ; sh:message "ap:PipelineSettlement must bind ap:VarArrivalSelfieHash." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarMarginBps ; sh:message "ap:PipelineSettlement must bind ap:VarMarginBps." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarApprovedCents ; sh:message "ap:PipelineSettlement must bind ap:VarApprovedCents." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarInvoiceMatch ; sh:message "ap:PipelineSettlement must bind ap:VarInvoiceMatch." ] ;
-    sh:property [ sh:path p-plan:hasOutputVar ; sh:hasValue ap:PipelineSettlementRecord ; sh:message "ap:PipelineSettlement must produce ap:PipelineSettlementRecord." ] .
+ap:PipelineArrivalPredecessorShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.47> ;
+    sh:targetNode ap:PipelineArrival .
 
 ap:PipelineClosedBindingShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineClosed ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:PipelineWorkOrder ; sh:message "ap:PipelineClosed must bind ap:PipelineWorkOrder." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:PipelineSettlementRecord ; sh:message "ap:PipelineClosed must bind ap:PipelineSettlementRecord." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarNdaVerified ; sh:message "ap:PipelineClosed must bind ap:VarNdaVerified." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarArrivalSelfieHash ; sh:message "ap:PipelineClosed must bind ap:VarArrivalSelfieHash." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarApprovedCents ; sh:message "ap:PipelineClosed must bind ap:VarApprovedCents." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarInvoiceMatch ; sh:message "ap:PipelineClosed must bind ap:VarInvoiceMatch." ] .
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.20>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.29>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.35>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.36>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.46>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.52> ;
+    sh:targetNode ap:PipelineClosed .
 
-# --- Plan topology pin -------------------------------------------------------
-# The seven-step linear order is itself a law: each successor must name its
-# exact predecessor (SHACL-core; the cross-plan / self-precedence invariants
-# are carried by ontology/law_parity.n3 on the union).
-ap:PipelineTopologyShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineDispatch, ap:PipelineArrival, ap:PipelineApproval,
-                  ap:PipelineVerification, ap:PipelineSettlement, ap:PipelineClosed ;
-    sh:property [
-        sh:path p-plan:isPrecededBy ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:class p-plan:Step ;
-        sh:message "Every non-initial WorkOrderPipeline step has exactly one predecessor step."
-    ] .
+ap:PipelineClosedPayloadShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.15>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.21>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.24>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.37> ;
+    sh:targetClass ap:PipelineClosedPayload .
+
+ap:PipelineClosedPredecessorShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.2> ;
+    sh:targetNode ap:PipelineClosed .
+
+ap:PipelineDispatchBindingShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.39>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.40>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.50> ;
+    sh:targetNode ap:PipelineDispatch .
+
+ap:PipelineDispatchPayloadShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.32>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.43> ;
+    sh:targetClass ap:PipelineDispatchPayload .
 
 ap:PipelineDispatchPredecessorShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineDispatch ;
-    sh:property [ sh:path p-plan:isPrecededBy ; sh:hasValue ap:PipelineIntake ; sh:message "Dispatch follows Intake." ] .
-ap:PipelineArrivalPredecessorShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineArrival ;
-    sh:property [ sh:path p-plan:isPrecededBy ; sh:hasValue ap:PipelineDispatch ; sh:message "Arrival follows Dispatch." ] .
-ap:PipelineApprovalPredecessorShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineApproval ;
-    sh:property [ sh:path p-plan:isPrecededBy ; sh:hasValue ap:PipelineArrival ; sh:message "Approval follows Arrival." ] .
-ap:PipelineVerificationPredecessorShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineVerification ;
-    sh:property [ sh:path p-plan:isPrecededBy ; sh:hasValue ap:PipelineApproval ; sh:message "Verification follows Approval." ] .
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.13> ;
+    sh:targetNode ap:PipelineDispatch .
+
+ap:PipelineSettlementBindingShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.1>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.14>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.19>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.31>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.38>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.41>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.9> ;
+    sh:targetNode ap:PipelineSettlement .
+
+ap:PipelineSettlementPayloadShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.16>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.27>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.28>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.3>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.8> ;
+    sh:targetClass ap:PipelineSettlementPayload .
+
 ap:PipelineSettlementPredecessorShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineSettlement ;
-    sh:property [ sh:path p-plan:isPrecededBy ; sh:hasValue ap:PipelineVerification ; sh:message "Settlement follows Verification." ] .
-ap:PipelineClosedPredecessorShape a sh:NodeShape ;
-    sh:targetNode ap:PipelineClosed ;
-    sh:property [ sh:path p-plan:isPrecededBy ; sh:hasValue ap:PipelineSettlement ; sh:message "Closed follows Settlement." ] .
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.42> ;
+    sh:targetNode ap:PipelineSettlement .
+
+ap:PipelineTopologyShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.23> ;
+    sh:targetNode ap:PipelineApproval,
+        ap:PipelineArrival,
+        ap:PipelineClosed,
+        ap:PipelineDispatch,
+        ap:PipelineSettlement,
+        ap:PipelineVerification .
+
+ap:PipelineVerificationBindingShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.12>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.18>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.26>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.34>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.45> ;
+    sh:targetNode ap:PipelineVerification .
+
+ap:PipelineVerificationPayloadShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.4>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.6>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.32.7> ;
+    sh:targetClass ap:PipelineVerificationPayload .
+
+ap:PipelineVerificationPredecessorShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.32.11> ;
+    sh:targetNode ap:PipelineVerification .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.1> sh:hasValue ap:VarMarginBps ;
+    sh:message "ap:PipelineSettlement must bind ap:VarMarginBps." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.10> sh:hasValue ap:PipelineWorkOrder ;
+    sh:message "ap:PipelineApproval must bind ap:PipelineWorkOrder." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.11> sh:hasValue ap:PipelineApproval ;
+    sh:message "Verification follows Approval." ;
+    sh:path p-plan:isPrecededBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.12> sh:hasValue ap:VarApprovedCents ;
+    sh:message "ap:PipelineVerification must bind ap:VarApprovedCents." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.13> sh:hasValue ap:PipelineIntake ;
+    sh:message "Dispatch follows Intake." ;
+    sh:path p-plan:isPrecededBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.14> sh:hasValue ap:VarArrivalSelfieHash ;
+    sh:message "ap:PipelineSettlement must bind ap:VarArrivalSelfieHash." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.15> sh:datatype xsd:string ;
+    sh:hasValue "true" ;
+    sh:maxCount 1 ;
+    sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated." ;
+    sh:minCount 1 ;
+    sh:path ap:nda_verified .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.16> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:message "approved_cents must be a single positive integer >= 1." ;
+    sh:minCount 1 ;
+    sh:minInclusive 1 ;
+    sh:path ap:approved_cents .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.17> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "arrival_selfie_hash must be a single lowercase 64-hex digest." ;
+    sh:minCount 1 ;
+    sh:path ap:arrival_selfie_hash ;
+    sh:pattern "^[0-9a-f]{64}$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.18> sh:hasValue ap:VarInvoiceMatch ;
+    sh:message "ap:PipelineVerification must produce ap:VarInvoiceMatch." ;
+    sh:path p-plan:hasOutputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.19> sh:hasValue ap:PipelineSettlementRecord ;
+    sh:message "ap:PipelineSettlement must produce ap:PipelineSettlementRecord." ;
+    sh:path p-plan:hasOutputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.2> sh:hasValue ap:PipelineSettlement ;
+    sh:message "Closed follows Settlement." ;
+    sh:path p-plan:isPrecededBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.20> sh:hasValue ap:VarNdaVerified ;
+    sh:message "ap:PipelineClosed must bind ap:VarNdaVerified." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.21> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "arrival_selfie_hash must be a single lowercase 64-hex digest." ;
+    sh:minCount 1 ;
+    sh:path ap:arrival_selfie_hash ;
+    sh:pattern "^[0-9a-f]{64}$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.22> sh:hasValue ap:VarNdaVerified ;
+    sh:message "ap:PipelineApproval must bind ap:VarNdaVerified." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.23> sh:class p-plan:Step ;
+    sh:maxCount 1 ;
+    sh:message "Every non-initial WorkOrderPipeline step has exactly one predecessor step." ;
+    sh:minCount 1 ;
+    sh:path p-plan:isPrecededBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.24> sh:datatype xsd:string ;
+    sh:hasValue "exact" ;
+    sh:maxCount 1 ;
+    sh:message "invoice_match must be present exactly once and equal \"exact\"; settlement requires an exact invoice match." ;
+    sh:minCount 1 ;
+    sh:path ap:invoice_match .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.25> sh:hasValue ap:VarApprovedCents ;
+    sh:message "ap:PipelineApproval must produce ap:VarApprovedCents." ;
+    sh:path p-plan:hasOutputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.26> sh:hasValue ap:VarArrivalSelfieHash ;
+    sh:message "ap:PipelineVerification must bind ap:VarArrivalSelfieHash." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.27> sh:datatype xsd:string ;
+    sh:hasValue "true" ;
+    sh:maxCount 1 ;
+    sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated." ;
+    sh:minCount 1 ;
+    sh:path ap:nda_verified .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.28> sh:datatype xsd:string ;
+    sh:hasValue "exact" ;
+    sh:maxCount 1 ;
+    sh:message "invoice_match must be present exactly once and equal \"exact\"; settlement requires an exact invoice match." ;
+    sh:minCount 1 ;
+    sh:path ap:invoice_match .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.29> sh:hasValue ap:VarApprovedCents ;
+    sh:message "ap:PipelineClosed must bind ap:VarApprovedCents." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.3> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:message "margin_bps must be a single non-negative integer." ;
+    sh:minCount 1 ;
+    sh:minInclusive 0 ;
+    sh:path ap:margin_bps .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.30> sh:hasValue ap:PipelineArrival ;
+    sh:message "Approval follows Arrival." ;
+    sh:path p-plan:isPrecededBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.31> sh:hasValue ap:VarInvoiceMatch ;
+    sh:message "ap:PipelineSettlement must bind ap:VarInvoiceMatch." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.32> sh:datatype xsd:string ;
+    sh:hasValue "true" ;
+    sh:maxCount 1 ;
+    sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated." ;
+    sh:minCount 1 ;
+    sh:path ap:nda_verified .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.33> sh:hasValue ap:VarArrivalSelfieHash ;
+    sh:message "ap:PipelineArrival must produce ap:VarArrivalSelfieHash." ;
+    sh:path p-plan:hasOutputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.34> sh:hasValue ap:VarNdaVerified ;
+    sh:message "ap:PipelineVerification must bind ap:VarNdaVerified." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.35> sh:hasValue ap:PipelineSettlementRecord ;
+    sh:message "ap:PipelineClosed must bind ap:PipelineSettlementRecord." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.36> sh:hasValue ap:VarArrivalSelfieHash ;
+    sh:message "ap:PipelineClosed must bind ap:VarArrivalSelfieHash." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.37> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:message "approved_cents must be a single positive integer >= 1." ;
+    sh:minCount 1 ;
+    sh:minInclusive 1 ;
+    sh:path ap:approved_cents .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.38> sh:hasValue ap:VarNdaVerified ;
+    sh:message "ap:PipelineSettlement must bind ap:VarNdaVerified." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.39> sh:hasValue ap:PipelineWorkOrder ;
+    sh:message "ap:PipelineDispatch must bind ap:PipelineWorkOrder." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.4> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:message "approved_cents must be a single positive integer >= 1." ;
+    sh:minCount 1 ;
+    sh:minInclusive 1 ;
+    sh:path ap:approved_cents .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.40> sh:hasValue ap:VarNdaVerified ;
+    sh:message "ap:PipelineDispatch must bind ap:VarNdaVerified." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.41> sh:hasValue ap:VarApprovedCents ;
+    sh:message "ap:PipelineSettlement must bind ap:VarApprovedCents." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.42> sh:hasValue ap:PipelineVerification ;
+    sh:message "Settlement follows Verification." ;
+    sh:path p-plan:isPrecededBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.43> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:message "margin_bps must be a single non-negative integer." ;
+    sh:minCount 1 ;
+    sh:minInclusive 0 ;
+    sh:path ap:margin_bps .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.44> sh:datatype xsd:string ;
+    sh:hasValue "true" ;
+    sh:maxCount 1 ;
+    sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated." ;
+    sh:minCount 1 ;
+    sh:path ap:nda_verified .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.45> sh:hasValue ap:PipelineWorkOrder ;
+    sh:message "ap:PipelineVerification must bind ap:PipelineWorkOrder." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.46> sh:hasValue ap:VarInvoiceMatch ;
+    sh:message "ap:PipelineClosed must bind ap:VarInvoiceMatch." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.47> sh:hasValue ap:PipelineDispatch ;
+    sh:message "Arrival follows Dispatch." ;
+    sh:path p-plan:isPrecededBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.48> sh:hasValue ap:PipelineWorkOrder ;
+    sh:message "ap:PipelineArrival must bind ap:PipelineWorkOrder." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.49> sh:datatype xsd:string ;
+    sh:hasValue "true" ;
+    sh:maxCount 1 ;
+    sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated." ;
+    sh:minCount 1 ;
+    sh:path ap:nda_verified .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.5> sh:hasValue ap:VarNdaVerified ;
+    sh:message "ap:PipelineArrival must bind ap:VarNdaVerified." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.50> sh:hasValue ap:VarMarginBps ;
+    sh:message "ap:PipelineDispatch must bind ap:VarMarginBps." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.51> sh:hasValue ap:VarArrivalSelfieHash ;
+    sh:message "ap:PipelineApproval must bind ap:VarArrivalSelfieHash." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.52> sh:hasValue ap:PipelineWorkOrder ;
+    sh:message "ap:PipelineClosed must bind ap:PipelineWorkOrder." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.6> sh:datatype xsd:string ;
+    sh:hasValue "true" ;
+    sh:maxCount 1 ;
+    sh:message "nda_verified must be present exactly once and equal \"true\"; dispatch is NDA-gated." ;
+    sh:minCount 1 ;
+    sh:path ap:nda_verified .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.7> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "arrival_selfie_hash must be a single lowercase 64-hex digest." ;
+    sh:minCount 1 ;
+    sh:path ap:arrival_selfie_hash ;
+    sh:pattern "^[0-9a-f]{64}$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.8> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "arrival_selfie_hash must be a single lowercase 64-hex digest." ;
+    sh:minCount 1 ;
+    sh:path ap:arrival_selfie_hash ;
+    sh:pattern "^[0-9a-f]{64}$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.32.9> sh:hasValue ap:PipelineWorkOrder ;
+    sh:message "ap:PipelineSettlement must bind ap:PipelineWorkOrder." ;
+    sh:path p-plan:hasInputVar .
+

@@ -1,0 +1,52 @@
+# Wave W4 Seal Receipt (Stage 2: ash_pplan v26.12.18 x planlaw v26.12.18)
+# Emitted by w3-w4-courts-docs. 100% opcode + Red Witness coverage, 0 broken links.
+
+[receipt]
+wave = "W4"
+owner = "w3-w4-courts-docs"
+repo = "ash_pplan"
+branch = "main"
+git_head = "521faf3e8789bee174597bc1af4f1393667a019b"
+pt_weekday = 5
+blackout_checked = "0xE550_PASS"
+receipt_phase = "SHA-512-CHAIN-PHASE0"
+ga_eligible = false
+crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
+standing = "PARTIAL_ALIVE"
+
+[verification_gates]
+coverage_gate_cmd = "python3 scripts/verify_diataxis_coverage.py"
+coverage_gate_exit = 0
+docs_present = "4/4"
+opcodes_covered = "32/32"
+opcode_range = "0x0301..=0x0320"
+red_witnesses_covered = "14/14"
+red_witness_range = "RW-APPL-01..14"
+links_checked = 63
+broken_links = 0
+status = "PASS"
+
+[artifacts.tutorial_planlaw_integration_md]
+path = "docs/diataxis/tutorials/planlaw_integration.md"
+bytes = 6087
+sha512_ni = "ni:///sha-512;FrHMpH_yAUzmKg5QgPj8yiM2zjQJhYyE8jMpXGKVNv0ioIp9GlrT9_USEcuCZ4UsO1TKOtD0ZBubJ1ftd9F68A"
+
+[artifacts.how_to_planlaw_integration_md]
+path = "docs/diataxis/how-to/planlaw_integration.md"
+bytes = 6196
+sha512_ni = "ni:///sha-512;iMd6sj0Lnpa9M9pO2Fu6akUJr-uh-_F5ofmZyS2RG36VzxBTl1r-plsOKxh064xSwuUHoidxAoK2LqSSYzDYUQ"
+
+[artifacts.reference_planlaw_integration_md]
+path = "docs/diataxis/reference/planlaw_integration.md"
+bytes = 12949
+sha512_ni = "ni:///sha-512;h5lmllAOkZlXwBjMLBZ-tvDLLlirqgQGaMk8q89OPWo17QTkQNAQ6XbuR8vTTyUY8D8xLZbiuBT86uhdFcCU-g"
+
+[artifacts.explanation_planlaw_integration_md]
+path = "docs/diataxis/explanation/planlaw_integration.md"
+bytes = 6444
+sha512_ni = "ni:///sha-512;8PY2_QR_Pck0ghqm_gjh9lcHiiQLEjIjQ5i4FxqLmBiQ872lAu81I4T7VTVCVEM5tOzI0wwb0ejotwSj92jNKQ"
+
+[artifacts.verify_diataxis_coverage_py]
+path = "scripts/verify_diataxis_coverage.py"
+bytes = 6028
+sha512_ni = "ni:///sha-512;b1j94YFpeT4_enzUoWhxbrmZ4s9lEgTwKtLBycNZe-tx7ojbk30DsH6Hnp-IV9t8UHoyEPswr4jSEDjiXLVp5Q"

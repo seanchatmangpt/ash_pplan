@@ -54,9 +54,9 @@ defmodule AshPPlan.Cron.ProjectorTest do
         {spring, fall} = Map.fetch!(table, year)
 
         assert spring ==
-                 (spring_iso |> DateTime.from_iso8601() |> elem(1) |> DateTime.to_unix())
+                 spring_iso |> DateTime.from_iso8601() |> elem(1) |> DateTime.to_unix()
 
-        assert fall == (fall_iso |> DateTime.from_iso8601() |> elem(1) |> DateTime.to_unix())
+        assert fall == fall_iso |> DateTime.from_iso8601() |> elem(1) |> DateTime.to_unix()
 
         # 238 days apart (offset 307..310 vs 66..72, constant across the
         # leap years), with fall at 09:00 UTC and spring at 10:00 UTC.
@@ -131,8 +131,12 @@ defmodule AshPPlan.Cron.ProjectorTest do
       # lawful refusal instead of the RFC-invalid expansion.
       sched = schedule("FREQ=MINUTELY;INTERVAL=30;BYHOUR=6;COUNT=2", @monday_0600_pst)
 
-      assert {:error, %{code: "CRON-E006", reason: :refuse_invalid_or_unbounded_rrule,
-                        detail: %{part: :by_hour, freq: :minutely}}} =
+      assert {:error,
+              %{
+                code: "CRON-E006",
+                reason: :refuse_invalid_or_unbounded_rrule,
+                detail: %{part: :by_hour, freq: :minutely}
+              }} =
                Projector.expand(sched, horizon_sec: 1_900_000_000)
     end
 
@@ -357,8 +361,7 @@ defmodule AshPPlan.Cron.ProjectorTest do
     test "unknown timezone string (RW-06 Mars/Olympus_Mons)" do
       sched = %{schedule("FREQ=DAILY;COUNT=2", @start) | tz: "Mars/Olympus_Mons"}
 
-      assert {:error,
-              %{code: "CRON-E006", detail: %{unknown_timezone: "Mars/Olympus_Mons"}}} =
+      assert {:error, %{code: "CRON-E006", detail: %{unknown_timezone: "Mars/Olympus_Mons"}}} =
                Projector.expand(sched, @horizon)
     end
 

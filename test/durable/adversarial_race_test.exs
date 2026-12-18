@@ -31,7 +31,10 @@ defmodule AshPPlan.Reactor.Durable.AdversarialRaceTest do
 
   defp start!(s, id) do
     {:ok, _} =
-      Engine.start(s, %{id: id, context: %{@id_key => %{subject: "sha256:r", workflow: :r}}})
+      Engine.start(s, %{
+        id: id,
+        context: %{@id_key => %{subject: "ni:///sha-512;r", workflow: :r}}
+      })
 
     id
   end

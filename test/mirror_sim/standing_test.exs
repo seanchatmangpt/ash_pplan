@@ -373,7 +373,7 @@ defmodule AshPPlan.MirrorSim.StandingTest do
     assert r["status"] == "succeeded"
     assert r["outcome_digest"] == d
     assert r["subject_sha"] == @head
-    assert r["release_receipt_digest"] =~ ~r/^[0-9a-f]{64}$/
+    assert r["release_receipt_digest"] =~ ~r/^[0-9a-f]{128}$/
     assert r["rdf"] =~ "ap:resultDigest" or r["rdf"] =~ "resultDigest"
     assert r["rdf"] =~ "releaseReceiptDigest"
 
@@ -451,7 +451,7 @@ defmodule AshPPlan.MirrorSim.StandingTest do
     assert env["authority_ceiling"] == "CONSTRUCT"
     assert env["standing"] == "CANDIDATE"
     assert "actuation_authority" in env["refused"]
-    assert env["artifact_hash"] =~ ~r/^sha256:[0-9a-f]{64}$/
+    assert env["artifact_hash"] =~ ~r/^ni:\/\/\/sha-512;[A-Za-z0-9_-]{86}$/
 
     assert {200, %{"verified" => true}} =
              post(base, "/standing/frontier/verify", %{"envelope" => env})
@@ -460,7 +460,7 @@ defmodule AshPPlan.MirrorSim.StandingTest do
           Map.put(env, "standing", "ALIVE"),
           Map.put(env, "authority_ceiling", "DO"),
           Map.put(env, "producer_head", @base),
-          Map.put(env, "artifact_hash", "sha256:" <> String.duplicate("0", 64))
+          Map.put(env, "artifact_hash", "ni:///sha-512;" <> String.duplicate("A", 86))
         ] do
       {422, t} = post(base, "/standing/frontier/verify", %{"envelope" => tampered})
       assert t["broken_term"] == "digest_mismatch"

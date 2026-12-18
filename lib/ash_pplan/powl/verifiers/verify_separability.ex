@@ -40,11 +40,104 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
     |> check_switch_invariants(cfg, steps, [:reactor])
     |> check_composed_separability(cfg, steps)
     |> check_operator_kind(cfg, steps, step_names, step_set)
+    |> check_sese_kernel_dsl(cfg, steps)
     |> Enum.reverse()
   end
 
   defp flatten_steps(steps) do
     Enum.flat_map(steps, fn step -> [step | flatten_steps(nested_steps(step))] end)
+  end
+
+  defp check_sese_kernel_dsl([], cfg, steps) when cfg.kind in [:partial_order, :choice_graph] do
+    if steps != [] and engine_available?([]) do
+      {root, human_nodes} = dsl_to_powl_node(cfg, steps)
+
+      case verify_sese_kernel_only(root, human_nodes, []) do
+        {:ok, _} ->
+          []
+
+        {:error, code, msg} ->
+          prefix_code =
+            if code == :"0xE504", do: "0xE504_ORDERING_CYCLE", else: "0xE890_POWL_SESE_REFUSED"
+
+          [dsl_error(cfg.module, [:powl, :kind], "#{prefix_code}: #{msg}")]
+      end
+    else
+      []
+    end
+  end
+
+  defp check_sese_kernel_dsl(errs, _cfg, _steps), do: errs
+
+  defp dsl_to_powl_node(cfg, steps) do
+    children =
+      Enum.map(steps, fn step ->
+        name = Map.fetch!(step, :name)
+        tr = Map.get(cfg.transitions, name)
+        silent? = MapSet.member?(cfg.silent_steps, name) or (not is_nil(tr) and tr.label == :tau)
+
+        if silent? do
+          AshPPlan.POWL.tau(name)
+        else
+          AshPPlan.POWL.activity(name, Atom.to_string(name))
+        end
+      end)
+
+    human_nodes =
+      steps
+      |> Enum.filter(&dsl_step_human?/1)
+      |> MapSet.new(&Atom.to_string(Map.fetch!(&1, :name)))
+
+    root =
+      case cfg.kind do
+        :partial_order ->
+          edge_pairs =
+            Enum.map(cfg.edges, fn %Edge{from: u, to: v} ->
+              {Atom.to_string(u), Atom.to_string(v)}
+            end)
+
+          dep_pairs =
+            for step <- steps,
+                dep <- Dsl.step_dependencies(step),
+                do: {Atom.to_string(dep), Atom.to_string(Map.fetch!(step, :name))}
+
+          AshPPlan.POWL.partial_order(
+            Atom.to_string(cfg.module || :powl_po),
+            children,
+            Enum.uniq(edge_pairs ++ dep_pairs)
+          )
+
+        :choice_graph ->
+          idx_by_name =
+            steps |> Enum.with_index() |> Map.new(fn {s, i} -> {Map.fetch!(s, :name), i} end)
+
+          edges =
+            Enum.map(cfg.edges, fn %Edge{from: u, to: v} ->
+              {dsl_cg_endpoint(u, cfg.start_node, cfg.end_node, idx_by_name),
+               dsl_cg_endpoint(v, cfg.start_node, cfg.end_node, idx_by_name)}
+            end)
+
+          AshPPlan.POWL.choice_graph(Atom.to_string(cfg.module || :powl_cg), children, edges)
+      end
+
+    {root, human_nodes}
+  end
+
+  defp dsl_cg_endpoint(node, start_n, _end_n, _idx) when node == start_n, do: :start
+  defp dsl_cg_endpoint(node, _start_n, end_n, _idx) when node == end_n, do: :end
+  defp dsl_cg_endpoint(node, _start_n, _end_n, idx), do: {:child, Map.fetch!(idx, node)}
+
+  defp dsl_step_human?(step) do
+    opts_map =
+      case Map.get(step, :impl) do
+        {_m, opts} when is_list(opts) -> Map.new(opts)
+        _ -> %{}
+      end
+
+    Map.get(step, :human?, false) == true or
+      Map.get(step, :hitl?, false) == true or
+      Map.get(opts_map, :human?, false) == true or
+      Map.get(opts_map, :hitl?, false) == true
   end
 
   defp collect_top_steps(dsl_state) do
@@ -1081,18 +1174,331 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
   end
 
   @doc """
-  Verify a standalone `%AshPPlan.POWL.Node{}` for POWL 2.0 separability and acyclic choice
-  graphs (`PPLAN-SAGA-RFC-0001`, `0xE890`) plus bounded loop horizon (`0xE88F`).
+  Verify a standalone `%AshPPlan.POWL.Node{}` for POWL 2.0 separability, acyclic choice
+  graphs (`PPLAN-SAGA-RFC-0001`, `0xE890`), bounded loop horizon (`0xE88F`), and — when
+  `AshPPlan.Planlaw.Engine` is available — SESE containment via opcode `0x0316` (`0xE504`).
+
+  Zero flower fallback: any unsound, cyclic, or kernel-refused net fails closed.
   """
-  @spec verify_powl2_net(AshPPlan.POWL.Node.t()) :: :ok | {:error, atom(), String.t()}
-  def verify_powl2_net(%AshPPlan.POWL.Node{} = root) do
-    case AshPPlan.POWL.validate_horizon(root) do
-      {:error, code} -> {:error, code, "loop horizon exceeds K_max = 400 yr"}
-      :ok -> check_node_acyclic(root)
+  @spec verify_powl2_net(AshPPlan.POWL.Node.t(), keyword()) :: :ok | {:error, atom(), String.t()}
+  def verify_powl2_net(%AshPPlan.POWL.Node{} = root, opts \\ []) when is_list(opts) do
+    with :ok <- check_horizon_code(root),
+         :ok <- check_node_acyclic(root),
+         :ok <- check_structural_verifier(root) do
+      maybe_verify_sese_kernel(root, Keyword.get(opts, :human_nodes, %{}), opts)
     end
   end
 
-  defp check_node_acyclic(%AshPPlan.POWL.Node{operator: :choice_graph, edges: edges, children: children}) do
+  @doc """
+  Verify HITL SESE containment (`0x0316`) for `root` with `human_nodes` (a `MapSet`,
+  list of node ids, or `%{id => boolean}` map) via `AshPPlan.Planlaw.Engine`.
+  """
+  @spec verify_sese(AshPPlan.POWL.Node.t(), MapSet.t() | [String.t()] | map(), keyword()) ::
+          {:ok, non_neg_integer()} | {:error, atom(), String.t()}
+  def verify_sese(%AshPPlan.POWL.Node{} = root, human_nodes \\ %{}, opts \\ [])
+      when is_list(opts) do
+    with :ok <- check_horizon_code(root),
+         :ok <- check_node_acyclic(root),
+         :ok <- check_structural_verifier(root),
+         {:ok, payload} <- encode_powl_sese_payload(root, human_nodes),
+         {:ok, resp} <- call_sese_engine(payload, opts) do
+      decode_sese_response(resp)
+    end
+  end
+
+  @doc "Encode `%AshPPlan.POWL.Node{}` and `human_nodes` into a `0x0316` slice-v1 payload."
+  @spec encode_powl_sese_payload(AshPPlan.POWL.Node.t(), MapSet.t() | [String.t()] | map()) ::
+          {:ok, binary()} | {:error, atom(), String.t()}
+  def encode_powl_sese_payload(%AshPPlan.POWL.Node{} = root, human_nodes \\ %{}) do
+    human_fn = human_predicate(human_nodes)
+    {nodes, _next_idx} = flatten_powl_tree(root, 0, human_fn)
+    n_nodes = length(nodes)
+
+    kind_words = Enum.map(nodes, &<<&1.kind::unsigned-little-32>>)
+    label_words = Enum.map(nodes, &<<&1.label::unsigned-little-32>>)
+    human_words = Enum.map(nodes, &<<if(&1.human?, do: 1, else: 0)::unsigned-little-32>>)
+
+    {child_off_rev, child_idx_rev, _} =
+      Enum.reduce(nodes, {[0], [], 0}, fn node, {offs, idxs, cur} ->
+        nxt = cur + length(node.child_indices)
+        {[nxt | offs], Enum.reverse(node.child_indices, idxs), nxt}
+      end)
+
+    {edge_off_rev, edge_src_rev, edge_dst_rev, _} =
+      Enum.reduce(nodes, {[0], [], [], 0}, fn node, {offs, srcs, dsts, cur} ->
+        nxt = cur + length(node.local_edges)
+        s = Enum.map(node.local_edges, &elem(&1, 0))
+        d = Enum.map(node.local_edges, &elem(&1, 1))
+        {[nxt | offs], Enum.reverse(s, srcs), Enum.reverse(d, dsts), nxt}
+      end)
+
+    child_off = Enum.reverse(child_off_rev)
+    child_idx = Enum.reverse(child_idx_rev)
+    edge_off = Enum.reverse(edge_off_rev)
+    edge_src = Enum.reverse(edge_src_rev)
+    edge_dst = Enum.reverse(edge_dst_rev)
+
+    bin =
+      IO.iodata_to_binary([
+        <<n_nodes::unsigned-little-32, 0::unsigned-little-32>>,
+        kind_words,
+        label_words,
+        Enum.map(child_off, &<<&1::unsigned-little-32>>),
+        <<length(child_idx)::unsigned-little-32>>,
+        Enum.map(child_idx, &<<&1::unsigned-little-32>>),
+        Enum.map(edge_off, &<<&1::unsigned-little-32>>),
+        <<length(edge_src)::unsigned-little-32>>,
+        Enum.map(edge_src, &<<&1::unsigned-little-32>>),
+        <<length(edge_dst)::unsigned-little-32>>,
+        Enum.map(edge_dst, &<<&1::unsigned-little-32>>),
+        human_words
+      ])
+
+    {:ok, bin}
+  end
+
+  defp check_horizon_code(root) do
+    case AshPPlan.POWL.validate_horizon(root) do
+      {:error, code} -> {:error, code, "loop horizon exceeds K_max = 400 yr"}
+      :ok -> :ok
+    end
+  end
+
+  defp check_structural_verifier(root) do
+    case AshPPlan.POWL.Verifier.verify(root) do
+      :ok ->
+        :ok
+
+      {:error, %{reason: reason}} ->
+        {:error, :"0xE890",
+         "POWL 2.0 non-separable block (#{reason}) refused with zero flower fallback (0xE890)"}
+    end
+  end
+
+  defp maybe_verify_sese_kernel(root, human_nodes, opts) do
+    if engine_available?(opts) do
+      case verify_sese_kernel_only(root, human_nodes, opts) do
+        {:ok, _n_human} -> :ok
+        {:error, _code, _msg} = err -> err
+      end
+    else
+      :ok
+    end
+  end
+
+  defp verify_sese_kernel_only(root, human_nodes, opts) do
+    with {:ok, payload} <- encode_powl_sese_payload(root, human_nodes),
+         {:ok, resp} <- call_sese_engine(payload, opts) do
+      decode_sese_response(resp)
+    end
+  end
+
+  defp call_sese_engine(payload, opts) do
+    engine = Keyword.get(opts, :engine, AshPPlan.Planlaw.Engine)
+
+    if Code.ensure_loaded?(engine) do
+      engine_opts = Keyword.drop(opts, [:engine, :human_nodes])
+
+      case apply(engine, :call_slice, [0x0316, payload, engine_opts]) do
+        {:ok, resp} ->
+          {:ok, resp}
+
+        {:error, %{code: code} = refusal} ->
+          {:error, map_sese_refusal_code(code),
+           "planlaw 0x0316 refused SESE check (#{code}: #{inspect(Map.get(refusal, :reason))})"}
+
+        {:error, other} ->
+          {:error, :"0xE890", "planlaw 0x0316 refused SESE check (#{inspect(other)})"}
+      end
+    else
+      {:error, :"0xE605", "AshPPlan.Planlaw.Engine unavailable for 0x0316 SESE check"}
+    end
+  end
+
+  defp map_sese_refusal_code(:"0xE504"), do: :"0xE504"
+  defp map_sese_refusal_code(code) when is_atom(code), do: code
+
+  defp decode_sese_response(
+         <<1::unsigned-little-32, 1::unsigned-little-32, n_human::unsigned-little-32>>
+       ) do
+    {:ok, n_human}
+  end
+
+  defp decode_sese_response(_) do
+    {:error, :"0xE890", "malformed 0x0316 SESE response from planlaw kernel"}
+  end
+
+  defp engine_available?(opts) do
+    engine = Keyword.get(opts, :engine, AshPPlan.Planlaw.Engine)
+
+    Code.ensure_loaded?(engine) and
+      (Keyword.has_key?(opts, :engine) or Keyword.has_key?(opts, :adapter) or
+         apply(engine, :available?, [Keyword.drop(opts, [:engine, :human_nodes])]))
+  rescue
+    _ -> false
+  end
+
+  defp human_predicate(%MapSet{} = ms), do: &MapSet.member?(ms, &1)
+  defp human_predicate(list) when is_list(list), do: &(&1 in list)
+  defp human_predicate(map) when is_map(map), do: &(Map.get(map, &1, false) == true)
+
+  defp flatten_powl_tree(%AshPPlan.POWL.Node{operator: :activity, id: id}, idx, human_fn) do
+    {[
+       %{
+         kind: 0,
+         label: :erlang.phash2(id, 0xFFFF_FFFF),
+         child_indices: [],
+         local_edges: [],
+         human?: human_fn.(id)
+       }
+     ], idx + 1}
+  end
+
+  defp flatten_powl_tree(%AshPPlan.POWL.Node{operator: :tau, id: id}, idx, human_fn) do
+    {[%{kind: 1, label: 0, child_indices: [], local_edges: [], human?: human_fn.(id)}], idx + 1}
+  end
+
+  defp flatten_powl_tree(
+         %AshPPlan.POWL.Node{operator: :sequence, id: id, children: children},
+         idx,
+         human_fn
+       ) do
+    {child_indices, child_nodes, next_idx} = flatten_children(children, idx + 1, human_fn)
+    k = length(child_indices)
+    edges = if k >= 2, do: Enum.map(0..(k - 2), &{&1, &1 + 1}), else: []
+
+    node = %{
+      kind: 2,
+      label: 0,
+      child_indices: child_indices,
+      local_edges: edges,
+      human?: human_fn.(id)
+    }
+
+    {[node | child_nodes], next_idx}
+  end
+
+  defp flatten_powl_tree(
+         %AshPPlan.POWL.Node{
+           operator: :partial_order,
+           id: id,
+           children: children,
+           order_edges: order_edges
+         },
+         idx,
+         human_fn
+       ) do
+    {child_indices, child_nodes, next_idx} = flatten_children(children, idx + 1, human_fn)
+    pos_by_id = children |> Enum.with_index() |> Map.new(fn {c, p} -> {c.id, p} end)
+
+    edges =
+      for {s, t} <- order_edges,
+          Map.has_key?(pos_by_id, s) and Map.has_key?(pos_by_id, t),
+          do: {Map.fetch!(pos_by_id, s), Map.fetch!(pos_by_id, t)}
+
+    node = %{
+      kind: 2,
+      label: 0,
+      child_indices: child_indices,
+      local_edges: edges,
+      human?: human_fn.(id)
+    }
+
+    {[node | child_nodes], next_idx}
+  end
+
+  defp flatten_powl_tree(
+         %AshPPlan.POWL.Node{operator: :choice, id: id, children: children},
+         idx,
+         human_fn
+       ) do
+    {child_indices, child_nodes, next_idx} = flatten_children(children, idx + 1, human_fn)
+    k = length(child_indices)
+
+    edges =
+      Enum.flat_map(0..(max(k, 1) - 1), fn p ->
+        if(k > 0, do: [{k, p}, {p, k + 1}], else: [{0, 1}])
+      end)
+
+    node = %{
+      kind: 3,
+      label: 0,
+      child_indices: child_indices,
+      local_edges: edges,
+      human?: human_fn.(id)
+    }
+
+    {[node | child_nodes], next_idx}
+  end
+
+  defp flatten_powl_tree(
+         %AshPPlan.POWL.Node{
+           operator: :choice_graph,
+           id: id,
+           children: children,
+           edges: raw_edges
+         },
+         idx,
+         human_fn
+       ) do
+    {child_indices, child_nodes, next_idx} = flatten_children(children, idx + 1, human_fn)
+    k = length(child_indices)
+
+    edges =
+      Enum.map(raw_edges, fn {f, t} ->
+        {cg_pos(f, k), cg_pos(t, k)}
+      end)
+
+    node = %{
+      kind: 3,
+      label: 0,
+      child_indices: child_indices,
+      local_edges: edges,
+      human?: human_fn.(id)
+    }
+
+    {[node | child_nodes], next_idx}
+  end
+
+  defp flatten_powl_tree(
+         %AshPPlan.POWL.Node{operator: :loop, id: id, children: children},
+         idx,
+         human_fn
+       ) do
+    {child_indices, child_nodes, next_idx} = flatten_children(children, idx + 1, human_fn)
+    k = length(child_indices)
+    edges = if k >= 2, do: [{k, 0}, {0, 1}, {1, 0}, {0, k + 1}], else: [{k, 0}, {0, k + 1}]
+
+    node = %{
+      kind: 3,
+      label: 0,
+      child_indices: child_indices,
+      local_edges: edges,
+      human?: human_fn.(id)
+    }
+
+    {[node | child_nodes], next_idx}
+  end
+
+  defp cg_pos(:start, k), do: k
+  defp cg_pos(:end, k), do: k + 1
+  defp cg_pos({:child, i}, _k), do: i
+
+  defp flatten_children(children, start_idx, human_fn) do
+    {indices_rev, nodes_acc, cur} =
+      Enum.reduce(children, {[], [], start_idx}, fn child, {idxs, nodes, c_idx} ->
+        {sub_nodes, nxt} = flatten_powl_tree(child, c_idx, human_fn)
+        {[c_idx | idxs], nodes ++ sub_nodes, nxt}
+      end)
+
+    {Enum.reverse(indices_rev), nodes_acc, cur}
+  end
+
+  defp check_node_acyclic(%AshPPlan.POWL.Node{
+         operator: :choice_graph,
+         edges: edges,
+         children: children
+       }) do
     if graph_has_cycle?(edges) do
       {:error, :"0xE890", "cyclic POWL 2.0 choice_graph refused (0xE890)"}
     else
@@ -1100,7 +1506,11 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
     end
   end
 
-  defp check_node_acyclic(%AshPPlan.POWL.Node{operator: :partial_order, order_edges: edges, children: children}) do
+  defp check_node_acyclic(%AshPPlan.POWL.Node{
+         operator: :partial_order,
+         order_edges: edges,
+         children: children
+       }) do
     if graph_has_cycle?(edges) do
       {:error, :"0xE890", "cyclic POWL 2.0 partial_order refused (0xE890)"}
     else
@@ -1108,7 +1518,8 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
     end
   end
 
-  defp check_node_acyclic(%AshPPlan.POWL.Node{children: children}), do: check_children_acyclic(children)
+  defp check_node_acyclic(%AshPPlan.POWL.Node{children: children}),
+    do: check_children_acyclic(children)
 
   defp check_children_acyclic(children) do
     Enum.reduce_while(children, :ok, fn child, :ok ->

@@ -10,8 +10,8 @@ defmodule AshPPlan.Standing.Chain do
   Algorithm, genesis, canonical fields, phases and standing values come from the standing ontology.
   """
 
-  @algorithm "sha256"
-  @genesis "0000000000000000000000000000000000000000000000000000000000000000"
+  @algorithm "sha512"
+  @genesis "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
   @fields [
     "entry_id",
     "parent_hash",
@@ -48,7 +48,6 @@ defmodule AshPPlan.Standing.Chain do
   @doc "Lowercase hex digest of `text` under the policy algorithm."
   def digest(text) do
     case @algorithm do
-      "sha256" -> :crypto.hash(:sha256, text) |> Base.encode16(case: :lower)
       "sha512" -> :crypto.hash(:sha512, text) |> Base.encode16(case: :lower)
       other -> raise ArgumentError, "unsupported algorithm #{other}"
     end

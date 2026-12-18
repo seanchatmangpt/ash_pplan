@@ -429,8 +429,10 @@ defmodule AshPPlan.BurnIn.TokyoMutantChurnTest do
   # ---------------------------------------------------------------------------
 
   defp run_subject(cycle) do
-    "sha256:" <>
-      Base.encode16(:crypto.hash(:sha256, "tokyo-depeg/churn/c#{cycle}/order1"), case: :lower)
+    "ni:///sha-512;" <>
+      Base.url_encode64(:crypto.hash(:sha512, "tokyo-depeg/churn/c#{cycle}/order1"),
+        padding: false
+      )
   end
 
   defp replay_cmds(cycle) do

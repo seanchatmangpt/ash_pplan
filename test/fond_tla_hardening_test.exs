@@ -257,8 +257,10 @@ defmodule AshPPlan.FONDTLAHardeningTest do
     # Pinned digests of the canonical retry model. Any change to the rendered
     # text (encoding, fairness, comments) must update these deliberately.
     @pins %{
-      strong: "ae853c99e7afb6e840bb9337c82bd3790cf0684cb7f943fb4002e798055542fa",
-      strong_cyclic: "049f78cdd4daf3f3726f6573b9957c48f5e25a442d001f763c82c44901019997"
+      strong:
+        "95e90e46e17076738d24adc3227946720c335e70b9e87ce21abd6f3f52f2f97404ad2bc3f06d82d7c00c2d065761811065fa520d03a55a13b1716a8a794efe6c",
+      strong_cyclic:
+        "354a78c4f16c78715f97a1c7da2df55906761151b98e0fd7b0192f1b8e4b57381d69caeee35f1f5fbaece114ee87f39b38cbb3a6fe7de945cf2e51a543aba36c"
     }
 
     test "rendered module + cfg digests are pinned and stable across repeated renders" do
@@ -270,7 +272,7 @@ defmodule AshPPlan.FONDTLAHardeningTest do
           for _ <- 1..3, uniq: true do
             r = render!(domain, %{pending: :attempt}, :pending, mode)
 
-            :crypto.hash(:sha256, r.module <> "\n--cfg--\n" <> r.cfg)
+            :crypto.hash(:sha512, r.module <> "\n--cfg--\n" <> r.cfg)
             |> Base.encode16(case: :lower)
           end
 
@@ -357,8 +359,16 @@ defmodule AshPPlan.FONDTLAHardeningTest do
 
   describe "TLC differential court on the seeded random corpus" do
     case TLCCourt.availability() do
-      :ok -> @describetag :tlc
-      {:unavailable, reason} -> @describetag skip: "TLC court unavailable: " <> reason
+      :ok ->
+        @describetag :tlc
+
+      {:unavailable, reason} ->
+        IO.puts(
+          :stderr,
+          "LOUD_SKIP: TLC court unavailable: #{reason} (excluded via :external_oracle)"
+        )
+
+        @describetag :external_oracle
     end
 
     test "the TLC random corpus has exactly #{@tlc_random_count} replayable domains" do

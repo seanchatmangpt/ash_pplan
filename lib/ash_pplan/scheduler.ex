@@ -87,8 +87,7 @@ defmodule AshPPlan.Scheduler do
     # SLEEP-CLASS: SCHEDULING
     timer = Process.send_after(self(), {:fire, id}, delay_ms)
 
-    {:reply, {:ok, id},
-     %{state | next_id: id + 1, jobs: Map.put(state.jobs, id, {job, timer})}}
+    {:reply, {:ok, id}, %{state | next_id: id + 1, jobs: Map.put(state.jobs, id, {job, timer})}}
   end
 
   def handle_call({:cancel, id}, _from, state) do

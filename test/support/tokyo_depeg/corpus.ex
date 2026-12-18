@@ -17,7 +17,7 @@ defmodule AshPPlan.Test.TokyoDepeg.Corpus do
     [
       %{
         id: :identity,
-        title: "Identity: JCS-canonical order payload, BLAKE3 effect identity, affidavit commit",
+        title: "Identity: JCS-canonical order payload, SHA-512 effect identity, affidavit commit",
         order: 1,
         verb: :commit_identity,
         refusal_class: "REFUSED_DUPLICATE_EFFECT"

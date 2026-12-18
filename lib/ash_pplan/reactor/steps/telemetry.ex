@@ -15,7 +15,7 @@ defmodule AshPPlan.Reactor.Steps.Telemetry do
 
   defp run_gated(arguments, _context, options) do
     name = Keyword.get(options, :name, :observed)
-    measurements = %{system_time: System.system_time()}
+    measurements = %{system_time: AshPPlan.Reactor.Durable.Clock.system_time()}
     :telemetry.execute([:ash_pplan, :observation, name], measurements, %{arguments: arguments})
     {:ok, %{observed: name, arguments: arguments}}
   end

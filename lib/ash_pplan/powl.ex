@@ -52,9 +52,19 @@ defmodule AshPPlan.POWL do
     years = Map.get(meta, :horizon_years, 0)
 
     cond do
-      is_integer(years) and years > 400 -> {:error, :"0xE88F"}
-      Map.get(meta, :unbounded, false) == true -> {:error, :"0xE88F"}
-      true -> Enum.reduce_while(children, :ok, fn c, :ok -> case validate_horizon(c) do :ok -> {:cont, :ok}; err -> {:halt, err} end end)
+      is_integer(years) and years > 400 ->
+        {:error, :"0xE88F"}
+
+      Map.get(meta, :unbounded, false) == true ->
+        {:error, :"0xE88F"}
+
+      true ->
+        Enum.reduce_while(children, :ok, fn c, :ok ->
+          case validate_horizon(c) do
+            :ok -> {:cont, :ok}
+            err -> {:halt, err}
+          end
+        end)
     end
   end
 

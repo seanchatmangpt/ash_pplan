@@ -209,7 +209,7 @@ defmodule AshPPlan.Examples.Selfhost.Loop do
 
   defp digest(term),
     do:
-      :crypto.hash(:sha256, :erlang.term_to_binary(term, [:deterministic]))
+      :crypto.hash(:sha512, :erlang.term_to_binary(term, [:deterministic]))
       |> Base.encode16(case: :lower)
 
   @doc false

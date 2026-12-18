@@ -42,7 +42,8 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
   return :audit_s3_star
 
   @doc false
-  def hash(term), do: :crypto.hash(:sha256, :erlang.term_to_binary(term)) |> Base.encode16(case: :lower)
+  def hash(term),
+    do: :crypto.hash(:sha512, :erlang.term_to_binary(term)) |> Base.encode16(case: :lower)
 
   @actor %{role: :s3}
   @doc false
@@ -56,14 +57,17 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
     @impl true
     def run(%{system_id: id}, _ctx, _opts) do
       VarietyChannel
-      |> Ash.create(%{
-        direction: :attenuate,
-        source_layer: "environment",
-        target_layer: "s1:" <> to_string(id),
-        shacl_gate_ref: "urn:ash_pplan:shape:variety-gate",
-        aimd_window: 8,
-        structural_hash: HomeostaticCycle.hash(id)
-      }, actor: HomeostaticCycle.actor())
+      |> Ash.create(
+        %{
+          direction: :attenuate,
+          source_layer: "environment",
+          target_layer: "s1:" <> to_string(id),
+          shacl_gate_ref: "urn:ash_pplan:shape:variety-gate",
+          aimd_window: 8,
+          structural_hash: HomeostaticCycle.hash(id)
+        },
+        actor: HomeostaticCycle.actor()
+      )
     end
 
     @impl true

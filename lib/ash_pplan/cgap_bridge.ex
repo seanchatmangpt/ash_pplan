@@ -44,7 +44,7 @@ defmodule AshPPlan.CgapBridge do
   CREATE TABLE event_table (
     event_id BIGINT NOT NULL, -- receipt-chain ordinal; NOT a wall clock
     activity VARCHAR NOT NULL, -- closed value list: 'receipt.append' | 'session.step' | 'session.refuse' | 'boundary.poison'
-    receipt_digest VARCHAR NOT NULL, -- hex BLAKE3 link hash
+    receipt_digest VARCHAR NOT NULL, -- hex SHA-512 link hash
     block_digest VARCHAR NOT NULL,
     prev_hash VARCHAR NOT NULL
   );
@@ -241,7 +241,7 @@ defmodule AshPPlan.CgapBridge do
   Runs `cgap-p28` §5 full validation: intrinsic checks (steps 2-5, 8) plus
   step 6 (`origin_authority_digest` over canonical instrument header span)
   and step 7 (`upstream_receipt` binding for non-root lineages) using the
-  supplied 32-byte digest function (e.g. BLAKE3).
+  supplied digest function (e.g. SHA-512).
 
   Every failure collapses to `{:error, :spoliation}`.
   """
@@ -751,10 +751,10 @@ defmodule AshPPlan.CgapBridge do
 
   @doc """
   Reads a sealed journal segment fail-closed in `segment_source.rs` order:
-  `.seal` -> `.meta.json` -> manifest `sha256` -> `SMAL` frames.
+  `.seal` -> `.meta.json` -> manifest `sha512` -> `SMAL` frames.
   """
   @spec read_sealed_segment(Path.t()) ::
-          {:ok, %{frames: [journal_frame()], sha256: binary()}} | {:error, term()}
+          {:ok, %{frames: [journal_frame()], sha512: binary()}} | {:error, term()}
   def read_sealed_segment(path) when is_binary(path) do
     seal_path = path <> ".seal"
     meta_path = path <> ".meta.json"
@@ -776,11 +776,11 @@ defmodule AshPPlan.CgapBridge do
                    @default_max_segment_bytes
                  )
                ),
-             {:ok, manifest_sha} <- read_manifest_sha256(meta_path),
-             actual_sha = :crypto.hash(:sha256, bin),
+             {:ok, manifest_sha} <- read_manifest_sha512(meta_path),
+             actual_sha = :crypto.hash(:sha512, bin),
              :ok <- verify_manifest_sha(manifest_sha, actual_sha),
              {:ok, frames} <- parse_journal_frames(bin) do
-          {:ok, %{frames: frames, sha256: actual_sha}}
+          {:ok, %{frames: frames, sha512: actual_sha}}
         else
           {:error, reason} -> {:error, reason}
         end
@@ -795,9 +795,9 @@ defmodule AshPPlan.CgapBridge do
     end
   end
 
-  defp read_manifest_sha256(meta_path) do
+  defp read_manifest_sha512(meta_path) do
     with {:ok, body} <- read_capped(meta_path, @max_meta_bytes),
-         {:ok, %{"sha256" => hex}} when is_binary(hex) and byte_size(hex) == 64 <-
+         {:ok, %{"sha512" => hex}} when is_binary(hex) and byte_size(hex) == 128 <-
            Jason.decode(body),
          {:ok, raw} <- Base.decode16(hex, case: :mixed) do
       {:ok, raw}

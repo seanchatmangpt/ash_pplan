@@ -3,7 +3,7 @@
 # Do not edit. Re-render with mix ggen_igniter.sync --pack-dir.
 defmodule AshPPlan.TokyoDepeg.Stage.Identity do
   @moduledoc """
-  Generated stage handler for the `identity` stage: Identity: JCS-canonical order payload, BLAKE3 effect identity, affidavit commit.
+  Generated stage handler for the `identity` stage: Identity: JCS-canonical order payload, SHA-512 effect identity, affidavit commit.
 
   Anti-vacuity contract: the deviation "tampered payload hash verifies" MUST be detected --
   honest traffic passes this stage and the mutant fires

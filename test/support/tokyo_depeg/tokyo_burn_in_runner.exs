@@ -241,7 +241,8 @@ defmodule BurnIn do
       AshPPlan.Test.DurableFx.attrs(id, effects: @effects)
       |> Map.put(:context, %{
         AshPPlan.Reactor.context_key() => %{
-          subject: "sha256:" <> Base.encode16(:crypto.hash(:sha256, subject), case: :lower),
+          subject:
+            "ni:///sha-512;" <> Base.url_encode64(:crypto.hash(:sha512, subject), padding: false),
           task: "tokyo_depeg"
         }
       })

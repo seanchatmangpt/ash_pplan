@@ -33,11 +33,11 @@
         },
         "id": {
           "type": "string",
-          "pattern": "^sha256:[0-9a-f]{64}$"
+          "pattern": "^ni:///sha-512;[A-Za-z0-9_-]{86}$"
         },
         "digest": {
           "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
+          "pattern": "^[0-9a-f]{128}$"
         },
         "mode": {
           "enum": [
@@ -74,9 +74,9 @@
         "schema",
         "module_name",
         "mode",
-        "module_sha256",
-        "cfg_sha256",
-        "subject_sha256",
+        "module_sha512",
+        "cfg_sha512",
+        "subject_sha512",
         "module_bytes",
         "cfg_bytes"
       ],
@@ -94,17 +94,17 @@
             "strong_cyclic"
           ]
         },
-        "module_sha256": {
+        "module_sha512": {
           "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
+          "pattern": "^[0-9a-f]{128}$"
         },
-        "cfg_sha256": {
+        "cfg_sha512": {
           "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
+          "pattern": "^[0-9a-f]{128}$"
         },
-        "subject_sha256": {
+        "subject_sha512": {
           "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
+          "pattern": "^[0-9a-f]{128}$"
         },
         "module_bytes": {
           "type": "integer",
@@ -118,7 +118,7 @@
     },
     "replay_fingerprint": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "pattern": "^ni:///sha-512;[A-Za-z0-9_-]{86}$"
     }
   }
 }

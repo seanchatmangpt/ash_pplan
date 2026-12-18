@@ -4,11 +4,10 @@ defmodule AshPPlan.Digest do
 
   Digest-producing surfaces (durable step keys, checkpoint output digests,
   ledger/counterfactual digests) resolve their hash function through
-  `AshPPlan.Config.digest_module/0` instead of hardcoding `:crypto.hash(:sha256, _)`.
-  The default is `AshPPlan.Digest.SHA256`, so behavior is byte-identical with no
-  configuration. Content-addressing of stored data (the Store behaviour's shape)
-  is explicitly NOT changed — only the hash-call seam is injectable; the
-  content-addressing decision is recorded as open.
+  `AshPPlan.Config.digest_module/0` instead of hardcoding `:crypto.hash(:sha512, _)`.
+  The default is `AshPPlan.Digest.SHA512`. Content-addressing of stored data
+  (the Store behaviour's shape) is explicitly NOT changed — only the hash-call
+  seam is injectable; the content-addressing decision is recorded as open.
 
   A custom module only needs `hash/1` (binary -> binary). A test-only module can
   be configured via `Application.put_env(:ash_pplan, :digest_module, Mod)`.
@@ -26,11 +25,11 @@ defmodule AshPPlan.Digest do
 
   defp config, do: AshPPlan.Config.digest_module()
 
-  defmodule SHA256 do
-    @moduledoc "Default digest module: sha256, identical to the former hardcoded calls."
+  defmodule SHA512 do
+    @moduledoc "Default digest module: FIPS 180-4 SHA-512."
     @behaviour AshPPlan.Digest
 
     @impl true
-    def hash(input), do: :crypto.hash(:sha256, IO.iodata_to_binary(input))
+    def hash(input), do: :crypto.hash(:sha512, IO.iodata_to_binary(input))
   end
 end

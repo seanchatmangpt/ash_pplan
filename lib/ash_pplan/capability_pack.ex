@@ -38,8 +38,9 @@ defmodule AshPPlan.CapabilityPack do
     case attrs do
       %{id: id, capabilities: caps} when is_list(caps) ->
         with {:ok, properties} <- safe_to_atom_list(Map.get(attrs, :properties, [])),
-             {:ok, evidence} <- safe_to_atom_list(Map.get(attrs, :evidence, [])),
-             {:ok, authority} <- attrs |> Map.get(:authority, :construct) |> safe_to_atom() do
+             {:ok, evidence} <- safe_to_atom_list(Map.get(attrs, :evidence, [])) do
+          authority = attrs |> Map.get(:authority, :construct) |> parse_authority()
+
           pack = %__MODULE__{
             id: to_string(id),
             version: Map.get(attrs, :version, "0.0.0"),
@@ -94,6 +95,11 @@ defmodule AshPPlan.CapabilityPack do
   # Non-string/atom keys never map to `:id`/`:capabilities`; pass them through so
   # `load/1` refuses with a typed `:missing_id_or_capabilities` instead of raising.
   defp to_key(other), do: other
+
+  defp parse_authority("observe"), do: :observe
+  defp parse_authority("select"), do: :select
+  defp parse_authority("construct"), do: :construct
+  defp parse_authority(other), do: other
 
   defp safe_to_atom(a) when is_atom(a), do: {:ok, a}
 

@@ -349,7 +349,7 @@ defmodule AshPPlan.Cron.FondPolicy do
   defp chart_terminals_immutable(goals, transitions, policy) do
     mutated =
       goals
-      |> Enum.filter(&(state_has_departing_transition?(&1, transitions)))
+      |> Enum.filter(&state_has_departing_transition?(&1, transitions))
       |> Enum.sort()
 
     if mutated == [] do

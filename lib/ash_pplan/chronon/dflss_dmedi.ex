@@ -120,6 +120,7 @@ defmodule AshPPlan.Chronon.DflssDmedi do
           Enum.map(sql_rows, fn row ->
             id = Map.fetch!(row, :entry_id)
             cents = Map.fetch!(row, :minor_units)
+
             "<urn:oid:1.3.6.1.4.1.0.20.13.telemetry.#{id}> <http://qudt.org/schema/qudt/numericValue> \"#{cents}\"^^<http://www.w3.org/2001/XMLSchema#integer> <urn:oid:1.3.6.1.4.1.0.20.13.graph.G_TELEMETRY> ."
           end)
 
@@ -175,7 +176,9 @@ defmodule AshPPlan.Chronon.DflssDmedi do
           |> Enum.filter(fn c ->
             Map.get(c, :cost, 0) <= budget_max and Map.get(c, :contradiction_eliminated, false)
           end)
-          |> Enum.sort_by(fn c -> {-Map.get(c, :ctq_margin, 0), Map.get(c, :cost, 0), Map.get(c, :id, "")} end)
+          |> Enum.sort_by(fn c ->
+            {-Map.get(c, :ctq_margin, 0), Map.get(c, :cost, 0), Map.get(c, :id, "")}
+          end)
 
         case feasible do
           [] ->
@@ -227,7 +230,13 @@ defmodule AshPPlan.Chronon.DflssDmedi do
 
       true ->
         runs = parse_and_verify_l16!(File.read!(l16_ttl_path))
-        {:ok, wafer0} = BlackCardCockpit.compile_preview_drop(%{eta_max_bps: 4_200, baseline_leakage_cents: 25_000_000}, now_sec: 1_000)
+
+        {:ok, wafer0} =
+          BlackCardCockpit.compile_preview_drop(
+            %{eta_max_bps: 4_200, baseline_leakage_cents: 25_000_000},
+            now_sec: 1_000
+          )
+
         slab_64b = :binary.copy(<<0x41::8, 0::504>>, 64)
 
         # 16 runs x 5 reps = 80 real hermetic episodes
@@ -237,11 +246,14 @@ defmodule AshPPlan.Chronon.DflssDmedi do
               for rep <- 1..5 do
                 t0 = System.monotonic_time(:microsecond)
                 _hash = :crypto.hash(:sha512, slab_64b <> <<r.run::8, rep::8>>)
-                res = BlackCardCockpit.multimodal_deictic_command(
-                  wafer0,
-                  %{text: "adjust cost", adjust_cents: -1_000 * rep, now_sec: 1_050},
-                  {:hover, :synthetic_cost_metric}
-                )
+
+                res =
+                  BlackCardCockpit.multimodal_deictic_command(
+                    wafer0,
+                    %{text: "adjust cost", adjust_cents: -1_000 * rep, now_sec: 1_050},
+                    {:hover, :synthetic_cost_metric}
+                  )
+
                 true = res.verdict == :admitted
                 max(1, System.monotonic_time(:microsecond) - t0)
               end
@@ -274,7 +286,12 @@ defmodule AshPPlan.Chronon.DflssDmedi do
           # 200-trial deterministic LCG Monte Carlo burst stability sweep
           {_seed, mc_max_l} =
             Enum.reduce(1..200, {0x51A7_C0DE, 0}, fn _i, {s, mx} ->
-              s2 = rem(s * 6_364_136_223_846_793_005 + 1_442_695_040_888_963_407, 18_446_744_073_709_551_616)
+              s2 =
+                rem(
+                  s * 6_364_136_223_846_793_005 + 1_442_695_040_888_963_407,
+                  18_446_744_073_709_551_616
+                )
+
               lambda_i = 1 + rem(s2, 15)
               wait_i = 1 + rem(div(s2, 17), 5)
               {s2, max(mx, lambda_i * wait_i)}
@@ -282,13 +299,17 @@ defmodule AshPPlan.Chronon.DflssDmedi do
 
           # Level 3 isolated DuckDB SQL-in-RDF pushdown (outside Ring 0, behind P28-SIL v3.0)
           {duck_out, duck_rc} =
-            System.cmd(@duckdb, [
-              ":memory:",
-              "-noheader",
-              "-csv",
-              "-c",
-              "SELECT COUNT(*), SUM(saved_cents) FROM (VALUES (7000000), (15000000)) AS t(saved_cents);"
-            ], stderr_to_stdout: true)
+            System.cmd(
+              @duckdb,
+              [
+                ":memory:",
+                "-noheader",
+                "-csv",
+                "-c",
+                "SELECT COUNT(*), SUM(saved_cents) FROM (VALUES (7000000), (15000000)) AS t(saved_cents);"
+              ],
+              stderr_to_stdout: true
+            )
 
           if duck_rc != 0 or String.trim(duck_out) != "2,22000000" do
             {:error, :"0xE812", :level3_duckdb_pack_failed}
@@ -337,7 +358,10 @@ defmodule AshPPlan.Chronon.DflssDmedi do
     golden_share? = Map.get(req, :golden_share_veto, false)
 
     banned_hit? = Enum.any?(algs, &(&1 in @banned_primitives))
-    profile_collision? = length(Enum.uniq(profiles)) != 1 or not Enum.all?(profiles, &(&1 in @valid_profiles))
+
+    profile_collision? =
+      length(Enum.uniq(profiles)) != 1 or not Enum.all?(profiles, &(&1 in @valid_profiles))
+
     expected_price = incumbent_cloud_cents + div(eliminated_headcount_cents, 2)
 
     cond do
@@ -351,10 +375,12 @@ defmodule AshPPlan.Chronon.DflssDmedi do
         {:error, :"0xE111", %{reason: :quarantined_human_note_as_proof, epoch_delta: 0}}
 
       not verify_pccf_v2_768?(pccf, seed_hdr) ->
-        {:error, :"0xE112", %{reason: :pccfv2_ladder_or_size_invalid, saga_unwound: true, epoch_delta: 0}}
+        {:error, :"0xE112",
+         %{reason: :pccfv2_ladder_or_size_invalid, saga_unwound: true, epoch_delta: 0}}
 
       vault_bytes > 0 ->
-        {:error, :"0xE113", %{reason: :level1_vault_leak, vault_bytes: vault_bytes, epoch_delta: 0}}
+        {:error, :"0xE113",
+         %{reason: :level1_vault_leak, vault_bytes: vault_bytes, epoch_delta: 0}}
 
       client_cloud_creds != 0 or not sox_asc_bound? or quoted_price_cents != expected_price or
           (control_bps < 5_100 and not golden_share?) ->

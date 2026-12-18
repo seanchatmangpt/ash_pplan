@@ -3,7 +3,7 @@ defmodule AshPPlan.Test.TokyoDepeg.Canonical do
   W3 stage 1 (identity): JCS (RFC 8785) canonical-JSON serialization and an
   effect-identity hash over it, as a pure Elixir helper — no mocks, no stubs.
 
-  Identity stand-in, documented: the production identity is BLAKE3 computed by
+  Identity stand-in, documented: the production identity is SHA-512 computed by
   the affidavit wasm kernel (`affidavit commit` via `AshAffidavit.Host/Pool`).
   ash_affidavit is not a mix dep of ash_pplan (see mix.exs), so this court uses
   `:crypto.hash(:blake2b, canonical)` as an explicitly-marked stand-in. The
@@ -33,7 +33,7 @@ defmodule AshPPlan.Test.TokyoDepeg.Canonical do
 
   @doc """
   Effect identity: BLAKE2b-512 over the JCS canonical form. Explicit stand-in
-  for the affidavit kernel's BLAKE3 (see module doc).
+  for the affidavit kernel's SHA-512 (see module doc).
   """
   @spec identity(term()) :: String.t()
   def identity(term) do

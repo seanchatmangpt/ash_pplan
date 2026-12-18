@@ -15,7 +15,7 @@ defmodule AshPPlan.RuntimeContract.Receipt do
       action: action,
       result: result,
       replay_key: replay_key,
-      recorded_at: DateTime.utc_now()
+      recorded_at: AshPPlan.Reactor.Durable.Clock.now()
     }
   end
 end

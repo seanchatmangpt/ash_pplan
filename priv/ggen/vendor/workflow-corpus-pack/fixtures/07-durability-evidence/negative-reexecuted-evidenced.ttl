@@ -1,37 +1,43 @@
-@prefix wfc: <https://ggen.dev/ontology/workflow-corpus#> .
-@prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
-
-# ANTI-VACUITY WITNESS for gates/f07_durability_evidence.rq
-# (branch E-F07-REEXECUTED-EVIDENCED).
-# Malformed variant: the post-crash replay decomposition re-executes
-# migrate-records, which already has a completion receipt. The gate MUST
-# return at least one row against this graph.
+@prefix wfc: <https://ggen.dev/ontology/workflow-corpus#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 wfc:nf07a a wfc:WorkflowFixture ;
     dcterms:identifier "workflow-corpus-fixture-07-negative-reexecuted" ;
-    wfc:fixtureNumber 7 ;
-    wfc:expectedDecomposition wfc:nf07a-replay .
+    wfc:expectedDecomposition wfc:nf07a-replay ;
+    wfc:fixtureNumber 7 .
 
-wfc:nf07a-migrate a prov:Activity ;
-    dcterms:identifier "f07-sub-migrate" ;
-    dcterms:title "migrate-records" .
-
-wfc:nf07a-verify a prov:Activity ;
-    dcterms:identifier "f07-sub-verify" ;
-    dcterms:title "verify-counts" .
+wfc:nf07a-receipt a prov:Entity ;
+    dcterms:title "completion-receipt:migrate-records" ;
+    dcterms:type "evidence:completion-receipt" ;
+    prov:wasGeneratedBy wfc:nf07a-migrate .
 
 wfc:nf07a-emit a prov:Activity ;
     dcterms:identifier "f07-sub-emit" ;
     dcterms:title "emit-receipt" .
 
 wfc:nf07a-replay a wfc:ExpectedDecomposition ;
+    dcterms:hasPart <urn:oid:1.3.6.1.4.1.0.20.20261218.21.1> ;
     dcterms:title "method:post-crash-replay" ;
-    skos:note "arity:3" ;
-    dcterms:hasPart ( wfc:nf07a-migrate wfc:nf07a-verify wfc:nf07a-emit ) .
+    skos:note "arity:3" .
 
-wfc:nf07a-receipt a prov:Entity ;
-    dcterms:type "evidence:completion-receipt" ;
-    dcterms:title "completion-receipt:migrate-records" ;
-    prov:wasGeneratedBy wfc:nf07a-migrate .
+wfc:nf07a-verify a prov:Activity ;
+    dcterms:identifier "f07-sub-verify" ;
+    dcterms:title "verify-counts" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.21.1> rdf:first wfc:nf07a-migrate ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.21.3> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.21.2> rdf:first wfc:nf07a-emit ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.21.3> rdf:first wfc:nf07a-verify ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.21.2> .
+
+wfc:nf07a-migrate a prov:Activity ;
+    dcterms:identifier "f07-sub-migrate" ;
+    dcterms:title "migrate-records" .
+

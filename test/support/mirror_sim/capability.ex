@@ -125,11 +125,14 @@ defmodule AshPPlan.MirrorSim.Capability do
 
   post "/ceiling" do
     case param(conn, "authority") do
-      a when a in ["observe", "select", "construct"] ->
-        a
-        |> String.to_existing_atom()
-        |> AuthorityCeiling.admit()
-        |> result(conn, &%{"admitted" => to_string(&1)})
+      "observe" ->
+        AuthorityCeiling.admit(:observe) |> result(conn, &%{"admitted" => to_string(&1)})
+
+      "select" ->
+        AuthorityCeiling.admit(:select) |> result(conn, &%{"admitted" => to_string(&1)})
+
+      "construct" ->
+        AuthorityCeiling.admit(:construct) |> result(conn, &%{"admitted" => to_string(&1)})
 
       other ->
         other |> AuthorityCeiling.admit() |> result(conn, & &1)

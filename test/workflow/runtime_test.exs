@@ -15,7 +15,7 @@ defmodule AshPPlan.Workflow.RuntimeTest do
     assert {:ok, v} = Runtime.validate(Steps.workflow())
     assert v.granted == []
     assert v.ceiling == :construct
-    assert "sha256:" <> _ = v.subject.id
+    assert "ni:///sha-512;" <> _ = v.subject.id
   end
 
   test "authority above the ceiling is refused" do

@@ -41,7 +41,7 @@ defmodule AshPPlan.ProcessEvidence.AshEx4pm do
         "runtime" => "beam",
         "resource" => "AshPPlan.ProcessEvidence.AshEx4pm"
       },
-      "sequence" => System.os_time(:nanosecond),
+      "sequence" => AshPPlan.Reactor.Durable.Clock.os_time(:nanosecond),
       "objects" => objects,
       "object_relationships" => [],
       "events" => Enum.map(events, &event(&1, ctx, ctx_rels))

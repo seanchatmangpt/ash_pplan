@@ -86,14 +86,14 @@ defmodule AshPPlan.MirrorSim.KillStandingTest do
     refute receipt.replay.ledger_digest == Chain.head(alive)
   end
 
-  # STD-15: "sha256:" prefix dropped from the OCEL digest.
-  test "STD-15 ocel2 evidence digest is sha256-prefixed and equals the real export hash" do
+  # STD-15: "ni:///sha-512;" prefix dropped from the OCEL digest.
+  test "STD-15 ocel2 evidence digest is ni:///sha-512;-prefixed and equals the real export hash" do
     assert {:ok, receipt} = Standing.receipt(run(), replay_commands: cmds())
     {:ok, json} = ProcessEvidence.export(run().events, :ocel2_json)
-    expected = "sha256:" <> Base.encode16(:crypto.hash(:sha256, json), case: :lower)
+    expected = "ni:///sha-512;" <> Base.url_encode64(:crypto.hash(:sha512, json), padding: false)
 
-    assert receipt.replay.evidence.ocel2_sha256 == expected
-    assert String.starts_with?(receipt.replay.evidence.ocel2_sha256, "sha256:")
+    assert receipt.replay.evidence.ocel2_sha512 == expected
+    assert String.starts_with?(receipt.replay.evidence.ocel2_sha512, "ni:///sha-512;")
   end
 
   # STD-17: observed?/1 accepts an empty map. An empty observation must stop the ladder at
@@ -120,7 +120,8 @@ defmodule AshPPlan.MirrorSim.KillStandingTest do
   # OBL-01: id uses 16 hex chars of the digest, not 8.
   test "OBL-01 obligation id is obl- plus the first 16 hex chars of the digest" do
     o = Obligation.mint("run-1", :step, :send, %{a: 1})
-    "sha256:" <> hex = o.digest
+    "ni:///sha-512;" <> b64 = o.digest
+    hex = b64 |> Base.url_decode64!(padding: false) |> Base.encode16(case: :lower)
 
     assert o.id == "obl-" <> binary_part(hex, 0, 16)
     assert String.length(o.id) == 20
@@ -239,14 +240,14 @@ defmodule AshPPlan.MirrorSim.KillStandingTest do
 
   # OBL-04 alt: bare binary and integer never verify.
   test "OBL-04alt a binary and an integer never verify" do
-    refute Obligation.verify_digest("sha256:abc")
+    refute Obligation.verify_digest("ni:///sha-512;abc")
     refute Obligation.verify_digest(42)
   end
 
   # OBL-04: fallback clause `false` => `true`. Malformed input must not verify.
   test "OBL-04 malformed obligations never verify" do
     o = Obligation.mint("run-1", :step, :send, %{amount: 1})
-    refute Obligation.verify_digest(%{o | digest: "md5:abc"})
+    refute Obligation.verify_digest(%{o | digest: "bogus:abc"})
     refute Obligation.verify_digest(%{not: :an_obligation})
     refute Obligation.verify_digest(nil)
   end

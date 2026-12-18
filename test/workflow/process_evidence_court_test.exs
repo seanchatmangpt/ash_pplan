@@ -96,7 +96,7 @@ defmodule AshPPlan.Workflow.ProcessEvidenceCourtTest do
     assert s.observation.state == :succeeded
     assert r.status == :succeeded
     assert s.subject.id == Subject.bind(s.model).id
-    assert Subject.bind(@workflow.model()).id =~ "sha256:"
+    assert Subject.bind(@workflow.model()).id =~ "ni:///sha-512;"
     assert length(evs) == 2 * length(s.model.tasks)
     assert Enum.all?(evs, &match?(%{__struct__: Elixir.Ex4pm.Event}, &1))
     assert conformant?(s, evs)
@@ -125,7 +125,7 @@ defmodule AshPPlan.Workflow.ProcessEvidenceCourtTest do
     wrong_run = %{first | objects: [{"WorkflowRun", "run:other", "run"} | tl(first.objects)]}
     refute bound?(s, ex_events([wrong_run | rest]))
 
-    wrong_subject = %{first | subject_id: "sha256:other"}
+    wrong_subject = %{first | subject_id: "ni:///sha-512;other"}
     assert {:ok, [m | _]} = Adapter.to_events([wrong_subject | rest])
     refute bound?(s, [m])
   end

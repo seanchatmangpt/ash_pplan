@@ -60,7 +60,7 @@ defmodule <%= module_name %> do
 
   @impl true
   def init(context) do
-    :telemetry.execute(@run_prefix ++ [:start], %{system_time: System.system_time()}, %{
+    :telemetry.execute(@run_prefix ++ [:start], %{system_time: AshPPlan.Reactor.Durable.Clock.system_time()}, %{
       middleware: __MODULE__
     })
 
@@ -102,7 +102,7 @@ defmodule <%= module_name %> do
       {:run_start, _args} ->
         put_step_started(step.name)
 
-        :telemetry.execute(@step_prefix ++ [:start], %{system_time: System.system_time()}, %{
+        :telemetry.execute(@step_prefix ++ [:start], %{system_time: AshPPlan.Reactor.Durable.Clock.system_time()}, %{
           middleware: __MODULE__,
           step: step.name
         })
@@ -134,7 +134,7 @@ defmodule <%= module_name %> do
 
     :telemetry.execute(
       @step_prefix ++ [phase],
-      %{duration: step_duration, system_time: System.system_time()},
+      %{duration: step_duration, system_time: AshPPlan.Reactor.Durable.Clock.system_time()},
       %{
         middleware: __MODULE__,
         step: step_name,

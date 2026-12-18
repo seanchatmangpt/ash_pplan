@@ -1,0 +1,74 @@
+# Wave v26.12.18-C Seal Receipt (Compile-Time :tau AST Segmentation & Zero-Invalid/Zero-Skip Court Closure)
+# Emitted by wave-c-tau-tests on trunk main.
+
+[receipt]
+wave = "v26.12.18-C"
+owner = "wave-c-tau-tests"
+repo = "ash_pplan"
+branch = "main"
+git_head = "521faf3e8789bee174597bc1af4f1393667a019b"
+receipt_phase = "SHA-512-CHAIN-PHASE0"
+ga_eligible = false
+crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
+standing = "ALIVE_PHASE0"
+
+[verification_gates]
+hermetic_compile_cmd = "env -i ... MIX_ENV=test mix compile --warnings-as-errors"
+hermetic_compile_exit = 0
+popcorn_compile_cmd = "FMAM_POPCORN=1 ... mix compile --warnings-as-errors"
+popcorn_compile_exit = 0
+popcorn_files_compiled = 225
+airbus_fond_differential_cmd = "env -i ... mix test test/courts/airbus_fond_differential_test.exs"
+airbus_fond_differential_passed = 8
+airbus_fond_differential_failed = 0
+airbus_fond_differential_invalid = 0
+wave_c_suite_passed = 35
+wave_c_suite_failed = 0
+wave_c_suite_invalid = 0
+wave_c_suite_skipped = 0
+fast_tier_invalid = 0
+fast_tier_skipped = 0
+fast_tier_excluded = 1383
+format_check = "FORMAT_OK"
+ban_scan = "BAN_SCAN_CLEAN"
+just_list_exit = 0
+
+[artifacts.segment_tau_reactor_ex]
+path = "lib/ash_pplan/powl/transformers/segment_tau_reactor.ex"
+bytes = 30782
+sha512_ni = "ni:///sha-512;SgEs_qlRGwWXhxz_YcbcQfeAxUjK-NwRXVpCWUW7-D0fj6jWuWUEWGBjDGPPo3TO0YFKBhIveFrFFuoRVjR87A"
+
+[artifacts.powl_extension_ex]
+path = "lib/ash_pplan/powl/extension.ex"
+bytes = 4661
+sha512_ni = "ni:///sha-512;qNaLZiLCD7fTbIqol8jXMqrxGJJE-hro0lDJiGYpHU0l64Z-jp_dMSDYpthEqBOxaxVPBD-CSj9wnYes7zQMIQ"
+
+[artifacts.segment_tau_reactor_test_exs]
+path = "test/powl/segment_tau_reactor_test.exs"
+bytes = 9304
+sha512_ni = "ni:///sha-512;j1dOE16Netg1r_ZtD1qIF87YWIYEqc7PKFL-ZJUm9xEj9Wjbay0fXQx_IZAtlYp2RqysphvaByj28Ob3Id2rdw"
+
+[artifacts.airbus_fond_differential_test_exs]
+path = "test/courts/airbus_fond_differential_test.exs"
+bytes = 10253
+sha512_ni = "ni:///sha-512;SI8NEQEIsERBMptkTi9N6h27NmsaDYenV07J1K-CxkH8yDSsIdAPveUlqHUhnIpYRWgyJ-4SGlLLFPzqeBJMFw"
+
+[artifacts.test_helper_exs]
+path = "test/test_helper.exs"
+bytes = 2680
+sha512_ni = "ni:///sha-512;Mf8d0wz6ywZ1_cQQFs_QHskfiOLMXpKXrYpvEGmphfwGKmr4Hhxy-ox-LTJEZjo-KSv4P3QnCsluYrtXyd2QIg"
+
+[artifacts.lease_test_exs]
+path = "test/ash_pplan/cron/lease_test.exs"
+bytes = 24364
+sha512_ni = "ni:///sha-512;NwWUXuzPhBekAU4xTk03XV1BuoSR97b7yLFO-4Y0dWrNrWB1FHFYl9is8iPAc9oIxgbM4kvrZuq4TYWXN_FLqw"
+
+[artifacts.justfile]
+path = "justfile"
+bytes = 287
+sha512_ni = "ni:///sha-512;cyq3l9Y4BqFlc5cMQmNhagAuoUVZASVsoqRUSBaWb7U8gflIpFx5yYIMozG6zzD9yEbF_9Blnw99mhqEyRR9tQ"
+
+[artifacts.dirty_tree_disposition_md]
+path = "DIRTY_TREE_DISPOSITION.md"
+bytes = 1350
+sha512_ni = "ni:///sha-512;gpKgxdmaVkteVkRNF5joW_--iN886CzkfYUPDPwZxUWR9PaMV9PxjxMdcn4i9ZfBb-sGjS_bMrDIyFaL0hno6A"

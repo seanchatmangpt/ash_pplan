@@ -158,7 +158,7 @@ defmodule AshPPlan.FOND.TLADifferentialEdgeTest do
       {:ok, store} = Ets.start_link([])
 
       run_id = "edge-self-loop"
-      ctx = %{AshPPlan.Reactor.context_key() => %{subject: "sha256:edge", workflow: :edge}}
+      ctx = %{AshPPlan.Reactor.context_key() => %{subject: "ni:///sha-512;edge", workflow: :edge}}
       {:ok, _} = Engine.start(store, %{id: run_id, context: ctx})
 
       # Plant one standing undo that fails while `fail?` is true.
@@ -213,7 +213,7 @@ defmodule AshPPlan.FOND.TLADifferentialEdgeTest do
       assert {:error, {:horizon_exceeded, 1, ^witness}} =
                PolicySupervisor.observe(sup1, sup1.epoch, :b)
 
-      assert Regex.match?(~r/\A[0-9a-f]{64}\z/, witness)
+      assert Regex.match?(~r/\A[0-9a-f]{128}\z/, witness)
 
       # Differential: the refusal moved nothing; the underlying model and
       # Status.can? still agree on every pair (the refusal lives outside the
@@ -297,7 +297,12 @@ defmodule AshPPlan.FOND.TLADifferentialEdgeTest do
         end
 
       {:unavailable, reason} ->
-        @tag skip: "TLC court unavailable: " <> reason
+        IO.puts(
+          :stderr,
+          "LOUD_SKIP: TLC court unavailable: #{reason} (excluded via :external_oracle)"
+        )
+
+        @tag :external_oracle
         test "TLC: guard-dropping mutants are refused (court unavailable)" do
           :ok
         end

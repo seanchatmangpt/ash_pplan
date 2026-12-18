@@ -127,7 +127,9 @@ defmodule AshPPlan.ProcessEvidence.Ex4pm do
       end)
 
     unknown_activity? =
-      Enum.any?(Map.keys(seen_indices), fn act -> act == "" or not MapSet.member?(alphabet, act) end)
+      Enum.any?(Map.keys(seen_indices), fn act ->
+        act == "" or not MapSet.member?(alphabet, act)
+      end)
 
     order_violated? =
       Enum.any?(order_edges, fn {pred, succ} ->
@@ -167,7 +169,11 @@ defmodule AshPPlan.ProcessEvidence.Ex4pm do
     seq_edges ++ Enum.flat_map(children, &collect_powl_order_edges/1)
   end
 
-  defp collect_powl_order_edges(%AshPPlan.POWL.Node{operator: :partial_order, order_edges: edges, children: children}) do
+  defp collect_powl_order_edges(%AshPPlan.POWL.Node{
+         operator: :partial_order,
+         order_edges: edges,
+         children: children
+       }) do
     edges ++ Enum.flat_map(children, &collect_powl_order_edges/1)
   end
 

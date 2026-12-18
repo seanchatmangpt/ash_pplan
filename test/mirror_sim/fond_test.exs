@@ -328,7 +328,7 @@ defmodule AshPPlan.MirrorSim.FondTest do
       assert {422, hz} = post("/select", horizon)
       assert hz["broken_term"] == "horizon_exceeded"
       assert ["horizon_exceeded", 1, witness] = hz["detail"]
-      assert witness =~ ~r/^[0-9a-f]{64}$/
+      assert witness =~ ~r/^[0-9a-f]{128}$/
       parity("/select", horizon, PolicySwitch.select(dd, di, horizon: 1))
 
       only_strong = Map.put(body, "modes", ["strong"])
@@ -435,7 +435,7 @@ defmodule AshPPlan.MirrorSim.FondTest do
 
       assert {422, hz} = post("/supervisor/replace_domain", Map.put(broken, "horizon", 1))
       assert ["horizon_exceeded", 1, witness] = hz["detail"]
-      assert witness =~ ~r/^[0-9a-f]{64}$/
+      assert witness =~ ~r/^[0-9a-f]{128}$/
     end
   end
 
@@ -637,8 +637,8 @@ defmodule AshPPlan.MirrorSim.FondTest do
       a = parity("/replay/build", seeded_a, {:ok, Replay.bind_fingerprint(bundle)})
       assert {200, b} = post("/replay/build", seeded_b)
 
-      assert "sha256:" <> hex = a["ok"]["replay_fingerprint"]
-      assert hex =~ ~r/^[0-9a-f]{64}$/
+      assert "ni:///sha-512;" <> b64 = a["ok"]["replay_fingerprint"]
+      assert b64 =~ ~r/^[A-Za-z0-9_-]{86}$/
       refute a["ok"]["replay_fingerprint"] == b["ok"]["replay_fingerprint"]
     end
 

@@ -1,43 +1,86 @@
-@prefix gen:  <https://ash-pplan.dev/genesis#> .
-@prefix vsm:  <https://ash-pplan.dev/vsm#> .
-@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix gen: <https://ash-pplan.dev/genesis#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-@prefix sh:   <http://www.w3.org/ns/shacl#> .
-@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-<https://ash-pplan.dev/genesis> a owl:Ontology ; rdfs:label "AshPPlan genesis singletons" .
+<https://ash-pplan.dev/genesis> a owl:Ontology ;
+    rdfs:label "AshPPlan genesis singletons" .
 
-gen:Singleton a owl:Class ; rdfs:comment "Cardinality-exactly-1 individual class." .
-gen:ThermodynamicClock rdfs:subClassOf gen:Singleton ; a owl:Class .
-gen:Earth rdfs:subClassOf gen:Singleton ; a owl:Class .
-gen:SovereignJurisdictions rdfs:subClassOf gen:Singleton ; a owl:Class .
-gen:ArchitectTurnstile rdfs:subClassOf gen:Singleton ; a owl:Class .
+gen:Earth1 a gen:Earth ;
+    rdfs:label "Earth" .
 
-gen:Sun a gen:ThermodynamicClock ; rdfs:label "Sun (ThermodynamicClock)" .
-gen:Earth1 a gen:Earth ; rdfs:label "Earth" .
-gen:Jurisdictions a gen:SovereignJurisdictions ; rdfs:label "Sovereign jurisdictions" .
-gen:Turnstile a gen:ArchitectTurnstile ; rdfs:label "Architect turnstile" .
-
-gen:ThermodynamicClockShape a sh:NodeShape ;
-    sh:targetClass gen:ThermodynamicClock ;
-    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] .
 gen:EarthShape a sh:NodeShape ;
-    sh:targetClass gen:Earth ;
-    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] .
-gen:JurisdictionsShape a sh:NodeShape ;
-    sh:targetClass gen:SovereignJurisdictions ;
-    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] .
-gen:TurnstileShape a sh:NodeShape ;
-    sh:targetClass gen:ArchitectTurnstile ;
-    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] .
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.10.1> ;
+    sh:targetClass gen:Earth .
 
-# Class-level cardinality-1: exactly one instance per singleton class (enforced by
-# gates/singleton-cardinality.rq; SHACL per-node shapes cannot count instances).
-gen:ThermodynamicClock gen:instanceCount 1 .
-gen:Earth gen:instanceCount 1 .
-gen:SovereignJurisdictions gen:instanceCount 1 .
-gen:ArchitectTurnstile gen:instanceCount 1 .
+gen:Jurisdictions a gen:SovereignJurisdictions ;
+    rdfs:label "Sovereign jurisdictions" .
+
+gen:JurisdictionsShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.10.4> ;
+    sh:targetClass gen:SovereignJurisdictions .
 
 gen:SingletonClassShape a sh:NodeShape ;
-    sh:targetClass owl:Class ;
-    sh:property [ sh:path gen:instanceCount ; sh:maxCount 1 ; sh:minCount 0 ; sh:datatype xsd:integer ; sh:in (1) ] .
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.10.2> ;
+    sh:targetClass owl:Class .
+
+gen:Sun a gen:ThermodynamicClock ;
+    rdfs:label "Sun (ThermodynamicClock)" .
+
+gen:ThermodynamicClockShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.10.5> ;
+    sh:targetClass gen:ThermodynamicClock .
+
+gen:Turnstile a gen:ArchitectTurnstile ;
+    rdfs:label "Architect turnstile" .
+
+gen:TurnstileShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.10.3> ;
+    sh:targetClass gen:ArchitectTurnstile .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.10.1> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path rdfs:label .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.10.2> sh:datatype xsd:integer ;
+    sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.10.6> ;
+    sh:maxCount 1 ;
+    sh:minCount 0 ;
+    sh:path gen:instanceCount .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.10.3> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path rdfs:label .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.10.4> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path rdfs:label .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.10.5> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path rdfs:label .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.10.6> rdf:first 1 ;
+    rdf:rest () .
+
+gen:ArchitectTurnstile a owl:Class ;
+    rdfs:subClassOf gen:Singleton ;
+    gen:instanceCount 1 .
+
+gen:Earth a owl:Class ;
+    rdfs:subClassOf gen:Singleton ;
+    gen:instanceCount 1 .
+
+gen:SovereignJurisdictions a owl:Class ;
+    rdfs:subClassOf gen:Singleton ;
+    gen:instanceCount 1 .
+
+gen:ThermodynamicClock a owl:Class ;
+    rdfs:subClassOf gen:Singleton ;
+    gen:instanceCount 1 .
+
+gen:Singleton a owl:Class ;
+    rdfs:comment "Cardinality-exactly-1 individual class." .
+

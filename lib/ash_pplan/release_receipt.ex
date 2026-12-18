@@ -37,7 +37,7 @@ defmodule AshPPlan.ReleaseReceipt do
                       {name,
                        path
                        |> File.read!()
-                       |> then(&:crypto.hash(:sha256, &1))
+                       |> then(&:crypto.hash(:sha512, &1))
                        |> Base.encode16(case: :lower)}
                     end)
 
@@ -78,7 +78,7 @@ defmodule AshPPlan.ReleaseReceipt do
   end
 
   @doc """
-  Returns the SHA-256 digest of the Git head, release identity and observed sources.
+  Returns the SHA-512 digest of the Git head, release identity and observed sources.
 
   Exposed so a change to the head or any single input can be shown to change
   the receipt, rather than the content-addressing being asserted in prose.
@@ -92,7 +92,7 @@ defmodule AshPPlan.ReleaseReceipt do
     |> Enum.sort()
     |> Enum.map_join("\n", fn {name, source_digest} -> "#{name}=#{source_digest}" end)
     |> then(&"ash_pplan #{release}\nhead=#{head_sha}\n#{&1}\n")
-    |> then(&:crypto.hash(:sha256, &1))
+    |> then(&:crypto.hash(:sha512, &1))
     |> Base.encode16(case: :lower)
   end
 

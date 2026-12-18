@@ -84,14 +84,14 @@ defmodule AshPPlan.Workflow.Evidence do
 
   def bind(%Model{} = model, opts), do: bind(Subject.bind(model), opts)
 
-  def bind(%{id: "sha256:" <> _ = subject_id, workflow: workflow}, opts) do
+  def bind(%{id: "ni:///sha-512;" <> _ = subject_id, workflow: workflow}, opts) do
     run_id =
       Keyword.get_lazy(opts, :run_id, fn ->
         "run-" <> Integer.to_string(System.unique_integer([:positive]))
       end)
 
     outcome = Keyword.get(opts, :outcome, {:ok, %{}})
-    started_at = Keyword.get_lazy(opts, :started_at, &DateTime.utc_now/0)
+    started_at = Keyword.get_lazy(opts, :started_at, &AshPPlan.Reactor.Durable.Clock.now/0)
 
     started_mono =
       Keyword.get_lazy(opts, :started_mono, fn -> System.monotonic_time(:microsecond) end)
@@ -139,7 +139,7 @@ defmodule AshPPlan.Workflow.Evidence do
 
   @doc "Subject-bound plan IRI used as `prov:used` target."
   @spec plan_iri(String.t()) :: String.t()
-  def plan_iri("sha256:" <> digest), do: "urn:ash-pplan:workflow-subject:" <> digest
+  def plan_iri("ni:///sha-512;" <> digest), do: "urn:ash-pplan:workflow-subject:" <> digest
 
   @doc """
   Check that every required evidence kind is present and bound to `subject_id`.

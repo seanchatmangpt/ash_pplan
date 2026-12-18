@@ -23,9 +23,9 @@ defmodule AshPPlan.Chronon.Parity do
 
   @spec splitmix64_step(non_neg_integer()) :: {non_neg_integer(), non_neg_integer()}
   def splitmix64_step(state) do
-    s = (state + 0x9E37_79B9_7F4A_7C15) &&& @u64_mask
-    z = (bxor(s, s >>> 30) * 0xBF58_476D_1CE4_E5B9) &&& @u64_mask
-    z = (bxor(z, z >>> 27) * 0x94D0_49BB_1331_11EB) &&& @u64_mask
+    s = state + 0x9E37_79B9_7F4A_7C15 &&& @u64_mask
+    z = bxor(s, s >>> 30) * 0xBF58_476D_1CE4_E5B9 &&& @u64_mask
+    z = bxor(z, z >>> 27) * 0x94D0_49BB_1331_11EB &&& @u64_mask
     {s, bxor(z, z >>> 31) &&& @u64_mask}
   end
 
@@ -39,26 +39,174 @@ defmodule AshPPlan.Chronon.Parity do
     refuse_both = Mask.pack_dst_policy(Mask.dst_gap_refuse(), Mask.dst_fold_refuse())
 
     {
-      %Mask{seconds: 1, minutes: 1 <<< 30, hours: 1 <<< 2, dom: all_dom, months: all_mon, dow: all_dow, dom_dow_op: Mask.dom_dow_union(), dst_policy: shift_earlier},
-      %Mask{seconds: 1, minutes: 1 <<< 30, hours: 1 <<< 1, dom: all_dom, months: all_mon, dow: all_dow, dom_dow_op: Mask.dom_dow_union(), dst_policy: shift_earlier},
-      %Mask{seconds: 1, minutes: 1 <<< 30, hours: 1 <<< 1, dom: all_dom, months: all_mon, dow: all_dow, dom_dow_op: Mask.dom_dow_union(), dst_policy: skip_later},
-      %Mask{seconds: 1, minutes: 1 <<< 30, hours: 1 <<< 2, dom: all_dom, months: all_mon, dow: all_dow, dom_dow_op: Mask.dom_dow_union(), dst_policy: refuse_both},
-      %Mask{seconds: 1, minutes: 1 <<< 15, hours: 1 <<< 3, dom: all_dom, months: all_mon, dow: all_dow, dom_dow_op: Mask.dom_dow_union(), dst_policy: shift_earlier},
-      %Mask{seconds: 1, minutes: 1, hours: 1, dom: 1 <<< 29, months: 1 <<< 2, dow: all_dow, dom_dow_op: Mask.dom_dow_intersect(), dst_policy: shift_earlier},
-      %Mask{seconds: 1, minutes: 1, hours: 1 <<< 9, dom: 1 <<< 13, months: all_mon, dow: 1 <<< 5, dom_dow_op: Mask.dom_dow_intersect(), dst_policy: shift_earlier},
-      %Mask{seconds: 1, minutes: 1, hours: 1 <<< 8, dom: 1 <<< 15, months: all_mon, dow: 1 <<< 1, dom_dow_op: Mask.dom_dow_union(), dst_policy: shift_earlier},
-      %Mask{seconds: 1 <<< 59, minutes: 1 <<< 59, hours: 1 <<< 23, dom: 1 <<< 31, months: all_mon, dow: all_dow, dom_dow_op: Mask.dom_dow_intersect(), dst_policy: shift_earlier},
-      %Mask{seconds: 1 <<< 30, minutes: 1 <<< 5, hours: 1, dom: 1 <<< 1, months: (1 <<< 1) ||| (1 <<< 4) ||| (1 <<< 7) ||| (1 <<< 10), dow: all_dow, dom_dow_op: Mask.dom_dow_intersect(), dst_policy: shift_earlier},
-      %Mask{seconds: 1, minutes: (1 <<< 0) ||| (1 <<< 15) ||| (1 <<< 30) ||| (1 <<< 45), hours: 0x00FF_FFFF, dom: all_dom, months: all_mon, dow: 0x3E, dom_dow_op: Mask.dom_dow_union(), dst_policy: shift_earlier},
-      %Mask{seconds: (1 <<< 0) ||| (1 <<< 10) ||| (1 <<< 20) ||| (1 <<< 30) ||| (1 <<< 40) ||| (1 <<< 50), minutes: 1 <<< 59, hours: 1 <<< 1, dom: all_dom, months: all_mon, dow: all_dow, dom_dow_op: Mask.dom_dow_union(), dst_policy: skip_later},
-      %Mask{seconds: 1, minutes: 1 <<< 30, hours: 1, dom: 1 <<< 25, months: 1 <<< 10, dow: all_dow, dom_dow_op: Mask.dom_dow_intersect(), dst_policy: shift_earlier},
-      %Mask{seconds: 1, minutes: 1 <<< 59, hours: 1 <<< 23, dom: 1 <<< 15, months: 1 <<< 4, dow: all_dow, dom_dow_op: Mask.dom_dow_intersect(), dst_policy: shift_earlier},
-      %Mask{seconds: (1 <<< 60) ||| 1, minutes: 1, hours: 1, dom: all_dom, months: all_mon, dow: all_dow, dom_dow_op: Mask.dom_dow_union(), dst_policy: shift_earlier},
-      %Mask{seconds: 1, minutes: 1, hours: 0x00FF_FFFF, dom: all_dom, months: all_mon, dow: 1 <<< 0, dom_dow_op: Mask.dom_dow_union(), dst_policy: shift_earlier}
+      %Mask{
+        seconds: 1,
+        minutes: 1 <<< 30,
+        hours: 1 <<< 2,
+        dom: all_dom,
+        months: all_mon,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_union(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1 <<< 30,
+        hours: 1 <<< 1,
+        dom: all_dom,
+        months: all_mon,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_union(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1 <<< 30,
+        hours: 1 <<< 1,
+        dom: all_dom,
+        months: all_mon,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_union(),
+        dst_policy: skip_later
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1 <<< 30,
+        hours: 1 <<< 2,
+        dom: all_dom,
+        months: all_mon,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_union(),
+        dst_policy: refuse_both
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1 <<< 15,
+        hours: 1 <<< 3,
+        dom: all_dom,
+        months: all_mon,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_union(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1,
+        hours: 1,
+        dom: 1 <<< 29,
+        months: 1 <<< 2,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_intersect(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1,
+        hours: 1 <<< 9,
+        dom: 1 <<< 13,
+        months: all_mon,
+        dow: 1 <<< 5,
+        dom_dow_op: Mask.dom_dow_intersect(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1,
+        hours: 1 <<< 8,
+        dom: 1 <<< 15,
+        months: all_mon,
+        dow: 1 <<< 1,
+        dom_dow_op: Mask.dom_dow_union(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1 <<< 59,
+        minutes: 1 <<< 59,
+        hours: 1 <<< 23,
+        dom: 1 <<< 31,
+        months: all_mon,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_intersect(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1 <<< 30,
+        minutes: 1 <<< 5,
+        hours: 1,
+        dom: 1 <<< 1,
+        months: 1 <<< 1 ||| 1 <<< 4 ||| 1 <<< 7 ||| 1 <<< 10,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_intersect(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1 <<< 0 ||| 1 <<< 15 ||| 1 <<< 30 ||| 1 <<< 45,
+        hours: 0x00FF_FFFF,
+        dom: all_dom,
+        months: all_mon,
+        dow: 0x3E,
+        dom_dow_op: Mask.dom_dow_union(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1 <<< 0 ||| 1 <<< 10 ||| 1 <<< 20 ||| 1 <<< 30 ||| 1 <<< 40 ||| 1 <<< 50,
+        minutes: 1 <<< 59,
+        hours: 1 <<< 1,
+        dom: all_dom,
+        months: all_mon,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_union(),
+        dst_policy: skip_later
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1 <<< 30,
+        hours: 1,
+        dom: 1 <<< 25,
+        months: 1 <<< 10,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_intersect(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1 <<< 59,
+        hours: 1 <<< 23,
+        dom: 1 <<< 15,
+        months: 1 <<< 4,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_intersect(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1 <<< 60 ||| 1,
+        minutes: 1,
+        hours: 1,
+        dom: all_dom,
+        months: all_mon,
+        dow: all_dow,
+        dom_dow_op: Mask.dom_dow_union(),
+        dst_policy: shift_earlier
+      },
+      %Mask{
+        seconds: 1,
+        minutes: 1,
+        hours: 0x00FF_FFFF,
+        dom: all_dom,
+        months: all_mon,
+        dow: 1 <<< 0,
+        dom_dow_op: Mask.dom_dow_union(),
+        dst_policy: shift_earlier
+      }
     }
   end
 
-  @spec sweep_10m(keyword()) :: %{vectors: pos_integer(), root_ni: String.t(), elapsed_ms: non_neg_integer()}
+  @spec sweep_10m(keyword()) :: %{
+          vectors: pos_integer(),
+          root_ni: String.t(),
+          elapsed_ms: non_neg_integer()
+        }
   def sweep_10m(opts \\ []) do
     per_lane = Keyword.get(opts, :per_lane, 625_000)
     tz_dir = Keyword.get(opts, :tz_dir, "/Users/sac/ash_pplan/priv/tzif")
@@ -82,9 +230,13 @@ defmodule AshPPlan.Chronon.Parity do
       |> Enum.map(fn {:ok, d} -> d end)
 
     h =
-      Enum.reduce(lane_digests, :crypto.hash_update(:crypto.hash_init(:sha512), "chronon.parity.10m.v1"), fn d, acc ->
-        :crypto.hash_update(acc, d)
-      end)
+      Enum.reduce(
+        lane_digests,
+        :crypto.hash_update(:crypto.hash_init(:sha512), "chronon.parity.10m.v1"),
+        fn d, acc ->
+          :crypto.hash_update(acc, d)
+        end
+      )
 
     root_ni = "ni:///sha-512;" <> Base.url_encode64(:crypto.hash_final(h), padding: false)
     elapsed_ms = System.monotonic_time(:millisecond) - t0
@@ -92,7 +244,7 @@ defmodule AshPPlan.Chronon.Parity do
   end
 
   defp sweep_lane(lane, count, zones, table) do
-    st = (0x2612_1600_0000_0001 + lane * 0x9E37_79B9_7F4A_7C15) &&& @u64_mask
+    st = 0x2612_1600_0000_0001 + lane * 0x9E37_79B9_7F4A_7C15 &&& @u64_mask
     h0 = :crypto.hash_init(:sha512)
 
     anchors = {

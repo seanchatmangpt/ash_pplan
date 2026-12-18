@@ -128,7 +128,7 @@ defmodule AshPPlan.CgapBridgeTest do
 
     test "validate_p28_full/2 verifies origin header digest and parent upstream_receipt" do
       doc = "title: P28-SIL\n---\nbody"
-      hash_fun = &:crypto.hash(:sha256, &1)
+      hash_fun = &binary_part(:crypto.hash(:sha512, &1), 0, 32)
       {:ok, span} = CgapBridge.instrument_header_span(doc)
       origin_digest = hash_fun.(span)
 
@@ -154,7 +154,7 @@ defmodule AshPPlan.CgapBridgeTest do
     end
 
     test "project_ocel2/4 verifies live block digests when blocks and hash_fun are provided" do
-      hash_fun = &:crypto.hash(:sha256, &1)
+      hash_fun = &binary_part(:crypto.hash(:sha512, &1), 0, 32)
       block0 = "sealed-block-0"
       b0 = hash_fun.(block0)
       h0 = :binary.copy(<<0x11>>, 32)
@@ -296,7 +296,7 @@ defmodule AshPPlan.CgapBridgeTest do
       assert {:error, {:seq_regression, 2, 5}} = CgapBridge.parse_journal_frames(bad_seq_bin)
     end
 
-    test "read_sealed_segment/1 enforces .seal -> .meta.json -> manifest sha256 -> frames" do
+    test "read_sealed_segment/1 enforces .seal -> .meta.json -> manifest sha512 -> frames" do
       tmp_dir =
         Path.join(System.tmp_dir!(), "cgap_bridge_test_#{System.unique_integer([:positive])}")
 
@@ -316,16 +316,16 @@ defmodule AshPPlan.CgapBridgeTest do
       assert {:error, :missing_meta} = CgapBridge.read_sealed_segment(seg_path)
 
       # add mismatched .meta.json
-      wrong_hex = String.duplicate("00", 32)
-      File.write!(seg_path <> ".meta.json", Jason.encode!(%{"sha256" => wrong_hex}))
+      wrong_hex = String.duplicate("00", 64)
+      File.write!(seg_path <> ".meta.json", Jason.encode!(%{"sha512" => wrong_hex}))
       assert {:error, {:manifest_mismatch, _, _}} = CgapBridge.read_sealed_segment(seg_path)
 
       # add valid .meta.json
-      actual_sha = :crypto.hash(:sha256, bin)
+      actual_sha = :crypto.hash(:sha512, bin)
       valid_hex = Base.encode16(actual_sha, case: :lower)
-      File.write!(seg_path <> ".meta.json", Jason.encode!(%{"sha256" => valid_hex}))
+      File.write!(seg_path <> ".meta.json", Jason.encode!(%{"sha512" => valid_hex}))
 
-      assert {:ok, %{frames: [^f1], sha256: ^actual_sha}} =
+      assert {:ok, %{frames: [^f1], sha512: ^actual_sha}} =
                CgapBridge.read_sealed_segment(seg_path)
     end
 
@@ -346,7 +346,7 @@ defmodule AshPPlan.CgapBridgeTest do
       # sparse file one byte past the 256 MiB default cap
       File.write!(
         seg_path <> ".meta.json",
-        Jason.encode!(%{"sha256" => String.duplicate("00", 32)})
+        Jason.encode!(%{"sha512" => String.duplicate("00", 64)})
       )
 
       cap = 268_435_456

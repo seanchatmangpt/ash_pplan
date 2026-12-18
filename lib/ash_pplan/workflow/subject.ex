@@ -13,13 +13,12 @@ defmodule AshPPlan.Workflow.Subject do
   def bind(%Model{} = model) do
     canonical = Model.canonical(model)
 
-    digest =
-      :crypto.hash(:sha256, :erlang.term_to_binary(canonical, [:deterministic]))
-      |> Base.encode16(case: :lower)
+    raw = :crypto.hash(:sha512, :erlang.term_to_binary(canonical, [:deterministic]))
+    digest = Base.url_encode64(raw, padding: false)
 
     %{
       schema: @schema,
-      id: "sha256:" <> digest,
+      id: "ni:///sha-512;" <> digest,
       digest: digest,
       workflow: model.name,
       correspondence: Map.new(model.tasks, &{&1.id, correspondence(model.name, &1.id)})

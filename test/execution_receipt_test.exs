@@ -60,7 +60,7 @@ defmodule AshPPlan.ExecutionReceiptTest do
 
       assert receipt.duration_us >= 0
       assert DateTime.compare(receipt.finished_at, receipt.started_at) in [:gt, :eq]
-      assert receipt.outcome_digest =~ ~r/^[0-9a-f]{64}$/
+      assert receipt.outcome_digest =~ ~r/^[0-9a-f]{128}$/
     end
 
     test "a failed run is receipted as failed" do
@@ -71,7 +71,7 @@ defmodule AshPPlan.ExecutionReceiptTest do
 
       assert receipt.status == :failed
       assert receipt.run_id == "failed-run"
-      assert receipt.outcome_digest =~ ~r/^[0-9a-f]{64}$/
+      assert receipt.outcome_digest =~ ~r/^[0-9a-f]{128}$/
     end
 
     test "a halted run is receipted as halted without claiming persistence" do
@@ -82,7 +82,7 @@ defmodule AshPPlan.ExecutionReceiptTest do
 
       assert receipt.status == :halted
       assert halted_reactor.state == :halted
-      assert receipt.outcome_digest =~ ~r/^[0-9a-f]{64}$/
+      assert receipt.outcome_digest =~ ~r/^[0-9a-f]{128}$/
 
       # A receipt is evidence about a halt, never a durable continuation.
       refute Map.has_key?(receipt, :continuation)

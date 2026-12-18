@@ -162,7 +162,7 @@ defmodule AshPPlan.MirrorSim.TLATest do
 
     assert {200, m} = post(base, "/tla/manifest", retry_req(:strong_cyclic))
     assert m == Sim.jsonable(Manifest.from_rendered(rendered))
-    assert m["subject_sha256"] =~ ~r/\A[0-9a-f]{64}\z/
+    assert m["subject_sha512"] =~ ~r/\A[0-9a-f]{128}\z/
 
     assert {200, %{"matches" => true}} =
              post(base, "/tla/manifest/matches", retry_req(:strong_cyclic))
@@ -273,7 +273,11 @@ defmodule AshPPlan.MirrorSim.TLATest do
              post(base, "/tla/read", %{"module" => mutated, "cfg" => cfg})
   end
 
-  @tag skip: @native_skip
+  if @native_skip do
+    IO.puts(:stderr, "LOUD_SKIP: " <> @native_skip <> " (excluded via :external_oracle)")
+    @tag :external_oracle
+  end
+
   test "spec-text mutation flips the real tla-rs verdict over the wire", %{base: base} do
     assert {200, %{"module" => module, "cfg" => cfg}} =
              post(base, "/tla/render", retry_req(:strong_cyclic))
@@ -285,7 +289,11 @@ defmodule AshPPlan.MirrorSim.TLATest do
              post(base, "/tla/native", %{"module" => strip_fairness(module), "cfg" => cfg})
   end
 
-  @tag skip: @tlc_skip
+  if @tlc_skip do
+    IO.puts(:stderr, "LOUD_SKIP: " <> @tlc_skip <> " (excluded via :external_oracle)")
+    @tag :external_oracle
+  end
+
   test "spec-text mutation flips the real TLC verdict over the wire", %{base: base} do
     assert {200, %{"module" => module, "cfg" => cfg}} =
              post(base, "/tla/render", retry_req(:strong_cyclic))

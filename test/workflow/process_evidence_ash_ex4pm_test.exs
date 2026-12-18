@@ -20,7 +20,7 @@ defmodule AshPPlan.ProcessEvidenceAshEx4pmTest do
   defp ctx do
     [
       subject: %{
-        id: "sha256:abc",
+        id: "ni:///sha-512;abc",
         workflow: "wf",
         digest: "abc",
         correspondence: %{t: AshPPlan.Workflow.Subject.correspondence("wf", :t)}
@@ -39,15 +39,15 @@ defmodule AshPPlan.ProcessEvidenceAshEx4pmTest do
   test "envelope carries subject, task, realization, authority (pure)" do
     env = AshEx4pm.envelope(events(), ctx())
     assert env["schema"] == "ash_ex4pm/1"
-    assert %{"type" => "WorkflowSubject"} = env["objects"]["sha256:abc"]
-    assert env["objects"]["task:sha256:abc:t"]["type"] == "WorkflowTask"
+    assert %{"type" => "WorkflowSubject"} = env["objects"]["ni:///sha-512;abc"]
+    assert env["objects"]["task:ni:///sha-512;abc:t"]["type"] == "WorkflowTask"
 
     assert env["objects"]["realization:File.Write:file:file_write"]["attributes"]["adapter"] ==
              "reactor_file"
 
     [ev] = env["events"]
     assert ev["attributes"]["authority"] == "construct"
-    assert ev["attributes"]["subject_id"] == "sha256:abc"
+    assert ev["attributes"]["subject_id"] == "ni:///sha-512;abc"
     assert length(ev["relationships"]) == 4
   end
 

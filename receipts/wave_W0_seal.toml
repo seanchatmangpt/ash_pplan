@@ -1,0 +1,80 @@
+# Wave W0 Seal Receipt (Stage 2: ash_pplan v26.12.18 x planlaw v26.12.18)
+# Emitted by stage2-w0. Zero mocks, zero fabricated digests.
+
+[receipt]
+wave = "W0"
+owner = "stage2-w0"
+repo = "ash_pplan"
+branch = "main"
+git_head = "521faf3e8789bee174597bc1af4f1393667a019b"
+pt_weekday = 5
+blackout_checked = "0xE550_PASS"
+receipt_phase = "SHA-512-CHAIN-PHASE0"
+ga_eligible = false
+crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
+standing = "PARTIAL_ALIVE"
+rubric_command = "python3 scripts/validate_stage2_rubric.py"
+rubric_verdict = "7/7 PASS"
+hermetic_env_verdict = "7/7 PASS"
+
+[projection_seal]
+read_only = true
+source_graph_oid = "urn:oid:1.3.6.1.4.1.0.20.20261218.20"
+source_graph_sha512 = "ni:///sha-512;Zq1j6lRyyN2e_W1lj1GdpCQhl0546nqvK2gn-Os7xM7SDSxsh3pvw6gT40Y7YAH3PNVb88ZNbYd3Ue13PAMulw"
+manifest_sha512 = "ni:///sha-512;RC-AApDm95zdBGJ-Yzv3VTRibjmAWl9TYuCCNvhNG29tJFsAmYQ7b4MLlnaAifdGbSOxlOOOHqVkyyskPeMR_A"
+execution_order_sha512 = "ni:///sha-512;DPCuR3Bd3wzM8rGr3TnvPt78g0d3A6vjaNWzZUOWPPJ4eMiGUvwy6mnGEcIGn1OC1cknaCzy3G0CPBd1hcHQYA"
+wasm_artifact_sha512 = "ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA"
+receipt_phase = "SHA-512-CHAIN-PHASE0"
+ga_eligible = false
+dcat_enabled = false
+blank_nodes = 0
+crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
+drift_refusal = "0xE811"
+ifr_refusal = "0xE812"
+
+[artifacts.planlaw_wasm]
+path = "priv/wasm/planlaw_wasm.wasm"
+bytes = 179864
+sha512_ni = "ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA"
+section2_imports = 0
+float_simd_opcodes = 0
+exports_count = 11
+
+[artifacts.planlaw_bridge_ttl]
+path = "priv/ontology/planlaw_bridge.ttl"
+bytes = 13423
+sha512_ni = "ni:///sha-512;Zq1j6lRyyN2e_W1lj1GdpCQhl0546nqvK2gn-Os7xM7SDSxsh3pvw6gT40Y7YAH3PNVb88ZNbYd3Ue13PAMulw"
+triples = 228
+blank_nodes = 0
+private_http_iris = 0
+dcat_enabled = false
+opcodes_bound = "0x0301..=0x0320"
+
+[artifacts.planlaw_integration_toml]
+path = "priv/manifests/planlaw_integration.toml"
+mode = "0444"
+bytes = 5683
+sha512_ni = "ni:///sha-512;RC-AApDm95zdBGJ-Yzv3VTRibjmAWl9TYuCCNvhNG29tJFsAmYQ7b4MLlnaAifdGbSOxlOOOHqVkyyskPeMR_A"
+
+[artifacts.implementation_execution_order_toml]
+path = "IMPLEMENTATION_EXECUTION_ORDER.toml"
+mode = "0444"
+bytes = 10812
+sha512_ni = "ni:///sha-512;DPCuR3Bd3wzM8rGr3TnvPt78g0d3A6vjaNWzZUOWPPJ4eMiGUvwy6mnGEcIGn1OC1cknaCzy3G0CPBd1hcHQYA"
+gaps_mapped = 14
+
+[artifacts.validate_stage2_rubric_py]
+path = "scripts/validate_stage2_rubric.py"
+bytes = 19226
+sha512_ni = "ni:///sha-512;1K_KQXoUjFmhGiI9RvhUae29_Xl7JlStKJKsI08VGOl0PikzYr0iQ3o24GeI6-cUVY2-UWNro8lghoTkPlqIjA"
+rubric_score = "7/7 PASS"
+
+[artifacts.root_ontology_ttl]
+path = "ontology.ttl"
+bytes = 108728
+sha512_ni = "ni:///sha-512;6Mbvez-wvrMZEHz8DnNmCvIfadL9HKf1vzOdasoLhZCbntvN8eeYZ0Jue5GA4iNcjeswDwQJhllQQTEriQRK4A"
+
+[ifr_honest_limit]
+graphlaw_main_cli_present = false
+status = "MISSING_LOCAL"
+note = "graphlaw main CLI binary absent locally ([NOT FOUND ON MACHINE] per Stage 1 #10); rapper Turtle parse and Stage 2 rubric 7/7 pass verified on disk."

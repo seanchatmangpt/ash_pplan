@@ -25,12 +25,22 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
   defp witnessed_codes do
     [
       Pipeline.run(%{spec() | htn: %{domain: PQCDomains.methodless_htn(), root: :rollout}}),
-      Pipeline.run(%{spec() | fond: %{domain: PQCDomains.retry_without_escape(), policy: PQCDomains.hybrid_rollout_policy(), provenance: :verified}}),
+      Pipeline.run(%{
+        spec()
+        | fond: %{
+            domain: PQCDomains.retry_without_escape(),
+            policy: PQCDomains.hybrid_rollout_policy(),
+            provenance: :verified
+          }
+      }),
       Pipeline.run(%{spec() | choice_edges: [{"provision", "gate"}, {"gate", "provision"}]}),
       Pipeline.run(%{spec() | order_edges: [{"provision", "gate"}, {"gate", "provision"}]}),
       Pipeline.run(put_step(spec(), %{id: "x", effect: :write})),
       Pipeline.run(replace_step(spec(), "gate", &Map.put(&1, :effect, :write))),
-      Pipeline.run(%{spec() | fond: %{domain: PQCDomains.hybrid_rollout(), policy: PQCDomains.hybrid_rollout_policy()}}),
+      Pipeline.run(%{
+        spec()
+        | fond: %{domain: PQCDomains.hybrid_rollout(), policy: PQCDomains.hybrid_rollout_policy()}
+      }),
       Pipeline.run(%{spec() | steps: []}),
       with({:ok, ir} <- Pipeline.run(spec()), do: Pipeline.execute(ir, release_leases: false))
     ]
@@ -67,7 +77,9 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
   describe "0xE812 anti-vacuity" do
     @tag rw: 812
     test "empty steps is refused, never a vacuous pass" do
-      assert {:error, %{code: 0xE812, name: "0xE812_VACUOUS_PLAN"}} = Pipeline.run(%{spec() | steps: []})
+      assert {:error, %{code: 0xE812, name: "0xE812_VACUOUS_PLAN"}} =
+               Pipeline.run(%{spec() | steps: []})
+
       assert {:error, %{code: 0xE812}} = Pipeline.run(%{})
     end
   end
@@ -75,35 +87,61 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
   describe "0xE830 HTN" do
     @tag rw: 830
     test "methodless root is refused" do
-      assert 0xE830 == code(Pipeline.run(%{spec() | htn: %{domain: PQCDomains.methodless_htn(), root: :rollout}}))
+      assert 0xE830 ==
+               code(
+                 Pipeline.run(%{
+                   spec()
+                   | htn: %{domain: PQCDomains.methodless_htn(), root: :rollout}
+                 })
+               )
     end
 
     @tag rw: 830
     test "cyclic method table is refused" do
-      assert 0xE830 == code(Pipeline.run(%{spec() | htn: %{domain: PQCDomains.cyclic_htn(), root: :rollout}}))
+      assert 0xE830 ==
+               code(
+                 Pipeline.run(%{spec() | htn: %{domain: PQCDomains.cyclic_htn(), root: :rollout}})
+               )
     end
 
     @tag rw: 830
     test "unreachable goal is refused; control with the reachable goal passes" do
       bad = %{PQCDomains.rollout_htn() | goal: [:never_reached]}
       assert 0xE830 == code(Pipeline.run(%{spec() | htn: %{domain: bad, root: :rollout}}))
-      assert {:ok, _} = Pipeline.run(%{spec() | htn: %{domain: PQCDomains.rollout_htn(), root: :rollout}})
+
+      assert {:ok, _} =
+               Pipeline.run(%{spec() | htn: %{domain: PQCDomains.rollout_htn(), root: :rollout}})
     end
   end
 
   describe "0xE52D FOND" do
     @tag rw: 831
     test "retry cycle without escape is refused; control with escape passes" do
-      bad = %{domain: PQCDomains.retry_without_escape(), policy: PQCDomains.hybrid_rollout_policy(), provenance: :verified}
+      bad = %{
+        domain: PQCDomains.retry_without_escape(),
+        policy: PQCDomains.hybrid_rollout_policy(),
+        provenance: :verified
+      }
+
       assert 0xE52D == code(Pipeline.run(%{spec() | fond: bad}))
 
-      good = %{domain: PQCDomains.hybrid_rollout(), policy: PQCDomains.hybrid_rollout_policy(), provenance: :verified}
+      good = %{
+        domain: PQCDomains.hybrid_rollout(),
+        policy: PQCDomains.hybrid_rollout_policy(),
+        provenance: :verified
+      }
+
       assert {:ok, _} = Pipeline.run(%{spec() | fond: good})
     end
 
     @tag rw: 831
     test "non-goal dead end is refused even for a :verified-labelled policy" do
-      fond = %{domain: PQCDomains.dead_end_rollback(), policy: %{classical: :rotate_key}, provenance: :verified}
+      fond = %{
+        domain: PQCDomains.dead_end_rollback(),
+        policy: %{classical: :rotate_key},
+        provenance: :verified
+      }
+
       assert 0xE52D == code(Pipeline.run(%{spec() | fond: fond}))
     end
 
@@ -113,15 +151,24 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
     end
 
     test "synthesis over an unwinnable domain is refused 0xE52D" do
-      assert 0xE52D == code(Pipeline.run(%{spec() | fond: %{domain: PQCDomains.retry_without_escape()}}))
+      assert 0xE52D ==
+               code(Pipeline.run(%{spec() | fond: %{domain: PQCDomains.retry_without_escape()}}))
     end
   end
 
   describe "0xE52E cyclic choice" do
     @tag rw: 832
     test "choice edge cycle is refused; acyclic control passes" do
-      assert 0xE52E == code(Pipeline.run(%{spec() | choice_edges: [{"provision", "gate"}, {"gate", "provision"}]}))
-      assert {:ok, _} = Pipeline.run(%{spec() | choice_edges: [{"provision", "gate"}, {"gate", "rotate"}]})
+      assert 0xE52E ==
+               code(
+                 Pipeline.run(%{
+                   spec()
+                   | choice_edges: [{"provision", "gate"}, {"gate", "provision"}]
+                 })
+               )
+
+      assert {:ok, _} =
+               Pipeline.run(%{spec() | choice_edges: [{"provision", "gate"}, {"gate", "rotate"}]})
     end
   end
 
@@ -136,10 +183,16 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
     @tag rw: 833
     test "loop without a positive integer max_iterations is refused; bounded loop passes" do
       for bad <- [nil, 0, -1, "3"] do
-        assert 0xE833 == code(Pipeline.run(replace_step(spec(), "rotate", &Map.put(&1, :max_iterations, bad))))
+        assert 0xE833 ==
+                 code(
+                   Pipeline.run(
+                     replace_step(spec(), "rotate", &Map.put(&1, :max_iterations, bad))
+                   )
+                 )
       end
 
-      assert {:ok, _} = Pipeline.run(replace_step(spec(), "rotate", &Map.put(&1, :max_iterations, 1)))
+      assert {:ok, _} =
+               Pipeline.run(replace_step(spec(), "rotate", &Map.put(&1, :max_iterations, 1)))
     end
 
     @tag rw: 833
@@ -157,12 +210,16 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
 
     @tag rw: 834
     test "compensator neither declared nor in known_compensators is refused" do
-      assert 0xE834 == code(Pipeline.run(put_step(spec(), %{id: "x", effect: :write, compensator: "ghost"})))
+      assert 0xE834 ==
+               code(
+                 Pipeline.run(put_step(spec(), %{id: "x", effect: :write, compensator: "ghost"}))
+               )
     end
 
     @tag rw: 834
     test "self compensator is refused" do
-      assert 0xE834 == code(Pipeline.run(put_step(spec(), %{id: "x", effect: :write, compensator: "x"})))
+      assert 0xE834 ==
+               code(Pipeline.run(put_step(spec(), %{id: "x", effect: :write, compensator: "x"})))
     end
 
     @tag rw: 834
@@ -179,13 +236,16 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
   describe "0xE835 tau state leak" do
     @tag rw: 835
     test "tau step with an effect is refused; pure tau control passes" do
-      assert 0xE835 == code(Pipeline.run(replace_step(spec(), "gate", &Map.put(&1, :effect, :write))))
+      assert 0xE835 ==
+               code(Pipeline.run(replace_step(spec(), "gate", &Map.put(&1, :effect, :write))))
+
       assert {:ok, _} = Pipeline.run(spec())
     end
 
     @tag rw: 835
     test "tau step holding a lease is refused" do
-      assert 0xE835 == code(Pipeline.run(replace_step(spec(), "gate", &Map.put(&1, :lease, "lease-1"))))
+      assert 0xE835 ==
+               code(Pipeline.run(replace_step(spec(), "gate", &Map.put(&1, :lease, "lease-1"))))
     end
   end
 
@@ -194,7 +254,9 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
     test "heuristic policy without a stamp is refused" do
       fond = %{domain: PQCDomains.hybrid_rollout(), policy: PQCDomains.hybrid_rollout_policy()}
       assert 0xE836 == code(Pipeline.run(%{spec() | fond: fond}))
-      assert 0xE836 == code(Pipeline.run(%{spec() | fond: Map.put(fond, :provenance, :heuristic)}))
+
+      assert 0xE836 ==
+               code(Pipeline.run(%{spec() | fond: Map.put(fond, :provenance, :heuristic)}))
     end
 
     @tag rw: 836
@@ -209,7 +271,9 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
 
       flipped = flip_last_hex(stamp.digest)
       refute flipped == stamp.digest
-      assert 0xE836 == code(Pipeline.run(%{spec() | fond: %{fond | stamp: %{stamp | digest: flipped}}}))
+
+      assert 0xE836 ==
+               code(Pipeline.run(%{spec() | fond: %{fond | stamp: %{stamp | digest: flipped}}}))
     end
 
     @tag rw: 836
@@ -220,7 +284,12 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
       stamp = %{digest: StrongCyclic.digest(other)}
 
       assert 0xE836 ==
-               code(Pipeline.run(%{spec() | fond: %{domain: domain, policy: policy, provenance: :heuristic, stamp: stamp}}))
+               code(
+                 Pipeline.run(%{
+                   spec()
+                   | fond: %{domain: domain, policy: policy, provenance: :heuristic, stamp: stamp}
+                 })
+               )
     end
 
     defp flip_last_hex(hex) do
@@ -233,7 +302,10 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
     @tag rw: 813
     test "success path leaves zero active leases" do
       {:ok, ir} = Pipeline.run(spec())
-      assert {:ok, %{outcome: :completed, active_leases: 0, ledger: ledger}} = Pipeline.execute(ir)
+
+      assert {:ok, %{outcome: :completed, active_leases: 0, ledger: ledger}} =
+               Pipeline.execute(ir)
+
       assert LeaseLedger.active_leases(ledger) == 0
     end
 
@@ -262,7 +334,8 @@ defmodule AshPPlan.HPF.PipelineCourtTest do
       assert {:error, %{code: 0xE813, details: %{active_leases: 1}}} =
                Pipeline.execute(ir, release_leases: false)
 
-      assert {:error, %{code: 0xE813}} = Pipeline.execute(ir, fail_at: "rotate", release_leases: false)
+      assert {:error, %{code: 0xE813}} =
+               Pipeline.execute(ir, fail_at: "rotate", release_leases: false)
     end
 
     test "a plan with no leases executes with zero active leases" do

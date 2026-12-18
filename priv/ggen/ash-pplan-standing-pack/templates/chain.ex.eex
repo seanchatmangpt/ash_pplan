@@ -60,7 +60,6 @@ defmodule AshPPlan.Standing.Chain do
   @doc "Lowercase hex digest of `text` under the policy algorithm."
   def digest(text) do
     case @algorithm do
-      "sha256" -> :crypto.hash(:sha256, text) |> Base.encode16(case: :lower)
       "sha512" -> :crypto.hash(:sha512, text) |> Base.encode16(case: :lower)
       other -> raise ArgumentError, "unsupported algorithm #{other}"
     end

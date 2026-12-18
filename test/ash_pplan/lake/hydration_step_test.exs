@@ -103,7 +103,7 @@ defmodule AshPPlan.Lake.HydrationStepTest do
   end
 
   describe "bounded Stage 2 hydration" do
-    test "hydrates a bounded slice from Stage 2 as a zero-authority candidate envelope with verified SHA-256 digest",
+    test "hydrates a bounded slice from Stage 2 as a zero-authority candidate envelope with verified SHA-512 digest",
          %{table: table, counter: counter, records: records} do
       assert {:ok, envelope} =
                HydrationStep.hydrate(
@@ -117,7 +117,7 @@ defmodule AshPPlan.Lake.HydrationStepTest do
 
       expected_items = Enum.take(records, 3)
       expected_encoded = :erlang.term_to_binary(expected_items)
-      expected_digest = :crypto.hash(:sha256, expected_encoded) |> Base.encode16(case: :lower)
+      expected_digest = :crypto.hash(:sha512, expected_encoded) |> Base.encode16(case: :lower)
 
       assert Stage2Store.invocations(counter) == 1
       assert envelope.standing == :candidate
@@ -129,7 +129,7 @@ defmodule AshPPlan.Lake.HydrationStepTest do
       assert envelope.items == expected_items
       assert envelope.count == 3
       assert envelope.byte_size == byte_size(expected_encoded)
-      assert envelope.sha256 == expected_digest
+      assert envelope.sha512 == expected_digest
       assert envelope.slice == %{max_ids: 100, max_bytes: 4096}
       assert is_integer(envelope.elapsed_us) and envelope.elapsed_us >= 0
     end
@@ -299,7 +299,7 @@ defmodule AshPPlan.Lake.HydrationStepTest do
       assert envelope.degraded == true
       assert envelope.items == []
       assert envelope.count == 0
-      assert envelope.sha256 == nil
+      assert envelope.sha512 == nil
 
       assert_receive {:stage2_worker_pid, worker_pid}, 100
       worker_ref = Process.monitor(worker_pid)
@@ -337,7 +337,7 @@ defmodule AshPPlan.Lake.HydrationStepTest do
       hot_path_latencies_us =
         for i <- 1..100 do
           t0 = System.monotonic_time(:microsecond)
-          _ = :crypto.hash(:sha256, "stage1-hot-path-#{i}")
+          _ = :crypto.hash(:sha512, "stage1-hot-path-#{i}")
           System.monotonic_time(:microsecond) - t0
         end
 

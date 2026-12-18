@@ -249,9 +249,12 @@ defmodule AshPPlan.Breaker do
 
       if breaker.state == :closed and count >= breaker.r_max do
         {tripped, receipt} = trip(breaker, :refusal_spike, now, %{})
-        {:reply, {:ok, %{consecutive_refusals: count, state: :open_tripped, trip: receipt}}, tripped}
+
+        {:reply, {:ok, %{consecutive_refusals: count, state: :open_tripped, trip: receipt}},
+         tripped}
       else
-        {:reply, {:ok, %{consecutive_refusals: count, state: breaker.state, trip: nil}}, %{breaker | consecutive_refusals: count}}
+        {:reply, {:ok, %{consecutive_refusals: count, state: breaker.state, trip: nil}},
+         %{breaker | consecutive_refusals: count}}
       end
     else
       {:error, _} = err -> {:reply, err, breaker}
@@ -522,7 +525,12 @@ defmodule AshPPlan.Breaker do
         is_float(ceiling) ->
           {:halt,
            {:error,
-            %{reason: :float_precision_refused, refusal_code: "HWC-E011", dimension: dim, value: ceiling}}}
+            %{
+              reason: :float_precision_refused,
+              refusal_code: "HWC-E011",
+              dimension: dim,
+              value: ceiling
+            }}}
 
         not is_integer(ceiling) or ceiling < 0 ->
           {:halt, {:error, %{reason: :invalid_ceiling, dimension: dim, value: ceiling}}}
@@ -543,7 +551,9 @@ defmodule AshPPlan.Breaker do
   defp validate_r_max(r_max), do: {:error, %{reason: :invalid_r_max, r_max: r_max}}
 
   defp validate_cool_down(cool_down) when is_integer(cool_down) and cool_down >= 0, do: :ok
-  defp validate_cool_down(cool_down), do: {:error, %{reason: :invalid_cool_down, cool_down: cool_down}}
+
+  defp validate_cool_down(cool_down),
+    do: {:error, %{reason: :invalid_cool_down, cool_down: cool_down}}
 
   defp validate_cost_map(cost_map, policy) when is_map(cost_map) do
     cost_map
@@ -553,13 +563,19 @@ defmodule AshPPlan.Breaker do
         is_float(cost) ->
           {:halt,
            {:error,
-            %{reason: :float_precision_refused, refusal_code: "HWC-E011", dimension: dim, value: cost}}}
+            %{
+              reason: :float_precision_refused,
+              refusal_code: "HWC-E011",
+              dimension: dim,
+              value: cost
+            }}}
 
         not is_integer(cost) or cost < 0 ->
           {:halt, {:error, %{reason: :invalid_cost, dimension: dim, value: cost}}}
 
         not Map.has_key?(policy, dim) ->
-          {:halt, {:error, %{reason: :undeclared_dimension, dimension: dim, declared: Map.keys(policy)}}}
+          {:halt,
+           {:error, %{reason: :undeclared_dimension, dimension: dim, declared: Map.keys(policy)}}}
 
         true ->
           {:cont, :ok}
@@ -577,7 +593,11 @@ defmodule AshPPlan.Breaker do
 
       not is_binary(digest) or digest == "" ->
         {:error,
-         %{reason: :invalid_remediation_proof, refusal_code: "HWC-E009", remediation_digest: digest}}
+         %{
+           reason: :invalid_remediation_proof,
+           refusal_code: "HWC-E009",
+           remediation_digest: digest
+         }}
 
       true ->
         :ok

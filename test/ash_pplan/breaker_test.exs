@@ -131,7 +131,9 @@ defmodule AshPPlan.BreakerTest do
       breaker = breaker()
 
       {:ok, report} =
-        Breaker.report_clearance_breach(breaker, %{leaked_triple: "compartment-internal"}, now: @t0)
+        Breaker.report_clearance_breach(breaker, %{leaked_triple: "compartment-internal"},
+          now: @t0
+        )
 
       assert report.state == :open_tripped
       assert report.trip.reason == :clearance_breach
@@ -213,7 +215,9 @@ defmodule AshPPlan.BreakerTest do
       {:error, _} = Breaker.admit(breaker, %{minor_units: 101}, now: @t0)
 
       {:error, err} =
-        Breaker.request_probe(breaker, {__MODULE__, :probe_anomaly, []}, "digest-1", now: @t0 + 10)
+        Breaker.request_probe(breaker, {__MODULE__, :probe_anomaly, []}, "digest-1",
+          now: @t0 + 10
+        )
 
       assert err.reason == :probe_failed
       assert err.refusal_code == "HWC-E008"
@@ -337,8 +341,11 @@ defmodule AshPPlan.BreakerTest do
     test "red witness: a missing injected now refuses every state-transitioning call" do
       breaker = breaker()
 
-      assert {:error, %{reason: :missing_injected_now}} = Breaker.admit(breaker, %{minor_units: 1})
+      assert {:error, %{reason: :missing_injected_now}} =
+               Breaker.admit(breaker, %{minor_units: 1})
+
       assert {:error, %{reason: :missing_injected_now}} = Breaker.report_refusal(breaker)
+
       assert {:error, %{reason: :missing_injected_now}} =
                Breaker.report_clearance_breach(breaker, :x)
 

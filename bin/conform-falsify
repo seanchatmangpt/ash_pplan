@@ -149,6 +149,20 @@ UUID_PATTERN = (
     '        sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" ;\n'
 )
 
+def weaken_block(ttl: str, marker: str, old: str, new: str) -> str:
+    blocks = ttl.split("\n\n")
+    out = []
+    changed = False
+    for blk in blocks:
+        if marker in blk and old in blk:
+            blk = blk.replace(old, new, 1)
+            changed = True
+        out.append(blk)
+    if not changed:
+        return ttl
+    return "\n\n".join(out)
+
+
 # P17 shape-level court. Each entry pairs a counterexample with a weakening of
 # the shape clause that refuses it. Leg 1: canonical shapes REFUSE. Leg 2:
 # weakened shape ADMITS the same counterexample (non-vacuity proof).
@@ -160,9 +174,8 @@ SHAPE_MUTATIONS = [
             'ap:cex-wf a ap:Workflow ; ap:goal "g" ; ap:hasTask ap:cex-t .\n'
             + VALID_TASK
         ),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:workflowName ; sh:minCount 1",
-            "sh:path ap:workflowName ; sh:minCount 0",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:workflowName", "sh:minCount 1 ;", "sh:minCount 0 ;"
         ),
     },
     {
@@ -172,9 +185,8 @@ SHAPE_MUTATIONS = [
             'ap:cex-wf a ap:Workflow ; ap:workflowName "a", "b" ; ap:goal "g" ; ap:hasTask ap:cex-t .\n'
             + VALID_TASK
         ),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:workflowName ; sh:minCount 1 ; sh:maxCount 1",
-            "sh:path ap:workflowName ; sh:minCount 1 ; sh:maxCount 2",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:workflowName", "sh:maxCount 1 ;", "sh:maxCount 2 ;"
         ),
     },
     {
@@ -184,9 +196,8 @@ SHAPE_MUTATIONS = [
             'ap:cex-wf a ap:Workflow ; ap:workflowName "w" ; ap:hasTask ap:cex-t .\n'
             + VALID_TASK
         ),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:goal ; sh:minCount 1",
-            "sh:path ap:goal ; sh:minCount 0",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:goal", "sh:minCount 1 ;", "sh:minCount 0 ;"
         ),
     },
     {
@@ -196,9 +207,8 @@ SHAPE_MUTATIONS = [
             'ap:cex-wf a ap:Workflow ; ap:workflowName "w" ; ap:goal "a", "b" ; ap:hasTask ap:cex-t .\n'
             + VALID_TASK
         ),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:goal ; sh:minCount 1 ; sh:maxCount 1",
-            "sh:path ap:goal ; sh:minCount 1 ; sh:maxCount 2",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:goal", "sh:maxCount 1 ;", "sh:maxCount 2 ;"
         ),
     },
     {
@@ -207,9 +217,8 @@ SHAPE_MUTATIONS = [
         "cex": (
             'ap:cex-wf a ap:Workflow ; ap:workflowName "w" ; ap:goal "g" .'
         ),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:hasTask ; sh:minCount 1 ; sh:class ap:Task",
-            "sh:path ap:hasTask ; sh:minCount 0 ; sh:class ap:Task",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:hasTask", "sh:minCount 1 ;", "sh:minCount 0 ;"
         ),
     },
     {
@@ -220,45 +229,46 @@ SHAPE_MUTATIONS = [
             'ap:hasTask ap:cex-notatask .\n'
             'ap:cex-notatask rdfs:label "not a task" .'
         ),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:hasTask ; sh:minCount 1 ; sh:class ap:Task",
-            "sh:path ap:hasTask ; sh:minCount 1",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:hasTask", "sh:class ap:Task ;", ""
         ),
     },
     {
         "name": "task without a taskId",
         "refusal_name": "TaskShape ap:taskId minCount 1",
         "cex": ('ap:cex-t a ap:Task ; ap:authorityCeiling "observe" .'),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:taskId ; sh:minCount 1",
-            "sh:path ap:taskId ; sh:minCount 0",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:taskId", "sh:minCount 1 ;", "sh:minCount 0 ;"
         ),
     },
     {
         "name": "task with two taskIds",
         "refusal_name": "TaskShape ap:taskId maxCount 1",
         "cex": ('ap:cex-t a ap:Task ; ap:taskId "a", "b" ; ap:authorityCeiling "observe" .'),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:taskId ; sh:minCount 1 ; sh:maxCount 1",
-            "sh:path ap:taskId ; sh:minCount 1 ; sh:maxCount 2",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:taskId", "sh:maxCount 1 ;", "sh:maxCount 2 ;"
         ),
     },
     {
         "name": 'task authority ceiling "do"',
         "refusal_name": "TaskShape authorityCeiling sh:in excludes do",
         "cex": ('ap:cex-t a ap:Task ; ap:taskId "t" ; ap:authorityCeiling "do" .'),
-        "weaken": lambda s, p: s.replace(
-            TIGHTEN_IN,
-            'sh:in ( "observe" "select" "construct" "do" )',
+        "weaken": lambda s, p: weaken_block(
+            s,
+            "sh:path ap:authorityCeiling",
+            "sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.31.144> ;",
+            "",
         ),
     },
     {
         "name": 'task authority ceiling "plan"',
         "refusal_name": "TaskShape authorityCeiling sh:in excludes plan (P17 vocabulary tightening)",
         "cex": ('ap:cex-t a ap:Task ; ap:taskId "t" ; ap:authorityCeiling "plan" .'),
-        "weaken": lambda s, p: s.replace(
-            TIGHTEN_IN,
-            'sh:in ( "observe" "select" "construct" "plan" )',
+        "weaken": lambda s, p: weaken_block(
+            s,
+            "sh:path ap:authorityCeiling",
+            "sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.31.144> ;",
+            "",
         ),
     },
     {
@@ -268,9 +278,11 @@ SHAPE_MUTATIONS = [
             'ap:cex-pack a ap:CapabilityPack ; ap:packId "p" ; '
             'ap:declaresCapability ap:CexCap ; ap:authorityCeiling "plan" .'
         ),
-        "weaken": lambda s, p: p.replace(
-            TIGHTEN_IN,
-            'sh:in ( "observe" "select" "construct" "plan" )',
+        "weaken": lambda s, p: weaken_block(
+            p,
+            "sh:path ap:authorityCeiling",
+            "sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.30.5> ;",
+            "",
         ),
     },
     {
@@ -280,9 +292,8 @@ SHAPE_MUTATIONS = [
             'ap:cex-pack a ap:CapabilityPack ; ap:packId "p" ; '
             'ap:declaresCapability ap:CexCap ; ap:authorityCeiling "observe", "construct" .'
         ),
-        "weaken": lambda s, p: p.replace(
-            "sh:path ap:authorityCeiling ;\n        sh:maxCount 1 ;",
-            "sh:path ap:authorityCeiling ;\n        sh:maxCount 2 ;",
+        "weaken": lambda s, p: weaken_block(
+            p, "sh:path ap:authorityCeiling", "sh:maxCount 1 ;", "sh:maxCount 2 ;"
         ),
     },
     {
@@ -295,9 +306,8 @@ SHAPE_MUTATIONS = [
             '    ap:requiredInput true ; ap:domainScope "work_order" .\n'
             "ap:IngestMultimodal p-plan:hasInputVar ap:VarMissingPPlan ."
         ),
-        "weaken": lambda s, p: s.replace(
-            "sh:path rdf:type ;\n        sh:hasValue p-plan:Variable ;",
-            "sh:path rdf:type ;\n        sh:minCount 0 ;",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path rdf:type", "sh:hasValue p-plan:Variable ;", "sh:minCount 0 ;"
         ),
     },
     {
@@ -309,9 +319,8 @@ SHAPE_MUTATIONS = [
             '    ap:valueDatatype "string" ; ap:requiredInput true ; ap:domainScope "work_order" .\n'
             "ap:IngestMultimodal p-plan:hasInputVar ap:VarNoName ."
         ),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:variableName ;\n        sh:minCount 1 ;",
-            "sh:path ap:variableName ;\n        sh:minCount 0 ;",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:variableName", "sh:minCount 1 ;", "sh:minCount 0 ;"
         ),
     },
     {
@@ -324,9 +333,11 @@ SHAPE_MUTATIONS = [
             '    ap:requiredInput true ; ap:domainScope "work_order" .\n'
             "ap:IngestMultimodal p-plan:hasInputVar ap:VarFloatType ."
         ),
-        "weaken": lambda s, p: s.replace(
-            'sh:in ( "integer" "string" "uuid" "enum" )',
-            'sh:in ( "integer" "string" "uuid" "enum" "float" )',
+        "weaken": lambda s, p: weaken_block(
+            s,
+            "sh:path ap:valueDatatype",
+            "sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.31.33> ;",
+            "",
         ),
     },
     {
@@ -339,9 +350,8 @@ SHAPE_MUTATIONS = [
             '    ap:requiredInput "yes" ; ap:domainScope "work_order" .\n'
             "ap:IngestMultimodal p-plan:hasInputVar ap:VarBadReq ."
         ),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:requiredInput ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:boolean ;",
-            "sh:path ap:requiredInput ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:requiredInput", "sh:datatype xsd:boolean ;", ""
         ),
     },
     {
@@ -353,9 +363,11 @@ SHAPE_MUTATIONS = [
             '    ap:variableName "unbound_var" ; ap:valueDatatype "string" ;\n'
             '    ap:requiredInput false ; ap:domainScope "work_order" .'
         ),
-        "weaken": lambda s, p: s.replace(
-            "sh:path [ sh:inversePath p-plan:hasInputVar ] ;\n        sh:minCount 1 ;",
-            "sh:path [ sh:inversePath p-plan:hasInputVar ] ;\n        sh:minCount 0 ;",
+        "weaken": lambda s, p: weaken_block(
+            s,
+            "sh:path <urn:oid:1.3.6.1.4.1.0.20.20261218.31.73>",
+            "sh:minCount 1 ;",
+            "sh:minCount 0 ;",
         ),
     },
     {
@@ -369,90 +381,95 @@ SHAPE_MUTATIONS = [
             "        ap:VarNteCents, ap:VarQuoteMinutes, ap:VarTrade, ap:VarClientId,\n"
             "        ap:VarProviderId, ap:VarSiteId, ap:VarTenantId ;",
         ),
-        "weaken": lambda s, p: s.replace(
-            '    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarProvenance ; sh:message "ap:IngestMultimodal must bind ap:VarProvenance." ] .\n',
-            '    sh:property [ sh:path p-plan:hasInputVar ; sh:minCount 0 ; sh:message "weakened" ] .\n',
+        "weaken": lambda s, p: weaken_block(
+            s,
+            "sh:hasValue ap:VarProvenance ;",
+            "sh:hasValue ap:VarProvenance ;",
+            "sh:minCount 0 ;",
         ),
     },
     {
         "name": "payload nte_cents non-positive (0)",
         "refusal_name": "WorkOrderInputPayloadShape ap:nte_cents minInclusive 1",
         "cex": VALID_INPUT_PAYLOAD.replace("ap:nte_cents 15000", "ap:nte_cents 0"),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:nte_cents ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:integer ;\n        sh:minInclusive 1 ;",
-            "sh:path ap:nte_cents ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:integer ;\n        sh:minInclusive 0 ;",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:nte_cents", "sh:minInclusive 1 ;", "sh:minInclusive 0 ;"
         ),
     },
     {
         "name": "payload nte_cents missing",
         "refusal_name": "WorkOrderInputPayloadShape ap:nte_cents minCount 1",
         "cex": VALID_INPUT_PAYLOAD.replace("    ap:nte_cents 15000 ;\n", ""),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:nte_cents ;\n        sh:minCount 1 ;",
-            "sh:path ap:nte_cents ;\n        sh:minCount 0 ;",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:nte_cents", "sh:minCount 1 ;", "sh:minCount 0 ;"
         ),
     },
     {
         "name": "payload quote_minutes non-positive (0)",
         "refusal_name": "WorkOrderInputPayloadShape ap:quote_minutes minInclusive 1",
         "cex": VALID_INPUT_PAYLOAD.replace("ap:quote_minutes 45", "ap:quote_minutes 0"),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:quote_minutes ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:integer ;\n        sh:minInclusive 1 ;",
-            "sh:path ap:quote_minutes ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:integer ;\n        sh:minInclusive 0 ;",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:quote_minutes", "sh:minInclusive 1 ;", "sh:minInclusive 0 ;"
         ),
     },
     {
         "name": "payload trade empty string",
         "refusal_name": "WorkOrderInputPayloadShape ap:trade minLength 1",
         "cex": VALID_INPUT_PAYLOAD.replace('ap:trade "plumbing"', 'ap:trade ""'),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:trade ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n        sh:minLength 1 ;",
-            "sh:path ap:trade ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n        sh:minLength 0 ;",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:trade", "sh:minLength 1 ;", "sh:minLength 0 ;"
         ),
     },
     {
         "name": "payload client_id invalid UUID",
         "refusal_name": "WorkOrderInputPayloadShape ap:client_id UUID pattern",
         "cex": VALID_INPUT_PAYLOAD.replace("11111111-1111-1111-1111-111111111111", "not-a-uuid"),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:client_id ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n" + UUID_PATTERN,
-            "sh:path ap:client_id ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n",
+        "weaken": lambda s, p: weaken_block(
+            s,
+            "sh:path ap:client_id",
+            'sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" .',
+            ".",
         ),
     },
     {
         "name": "payload provider_id invalid UUID",
         "refusal_name": "WorkOrderInputPayloadShape ap:provider_id UUID pattern",
         "cex": VALID_INPUT_PAYLOAD.replace("22222222-2222-2222-2222-222222222222", "bad-provider-id"),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:provider_id ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n" + UUID_PATTERN,
-            "sh:path ap:provider_id ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n",
+        "weaken": lambda s, p: weaken_block(
+            s,
+            "sh:path ap:provider_id",
+            'sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" .',
+            ".",
         ),
     },
     {
         "name": "payload site_id invalid UUID",
         "refusal_name": "WorkOrderInputPayloadShape ap:site_id UUID pattern",
         "cex": VALID_INPUT_PAYLOAD.replace("33333333-3333-3333-3333-333333333333", "bad-site-id"),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:site_id ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n" + UUID_PATTERN,
-            "sh:path ap:site_id ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n",
+        "weaken": lambda s, p: weaken_block(
+            s,
+            "sh:path ap:site_id",
+            'sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" .',
+            ".",
         ),
     },
     {
         "name": "payload tenant_id empty string",
         "refusal_name": "WorkOrderInputPayloadShape ap:tenant_id minLength 1",
         "cex": VALID_INPUT_PAYLOAD.replace('ap:tenant_id "tenant-alpha"', 'ap:tenant_id ""'),
-        "weaken": lambda s, p: s.replace(
-            "sh:path ap:tenant_id ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n        sh:minLength 1 ;",
-            "sh:path ap:tenant_id ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:string ;\n        sh:minLength 0 ;",
+        "weaken": lambda s, p: weaken_block(
+            s, "sh:path ap:tenant_id", "sh:minLength 1 ;", "sh:minLength 0 ;"
         ),
     },
     {
         "name": 'payload provenance unadmitted value "hallucinated"',
         "refusal_name": "WorkOrderInputPayloadShape ap:provenance sh:in",
         "cex": VALID_INPUT_PAYLOAD.replace('ap:provenance "real"', 'ap:provenance "hallucinated"'),
-        "weaken": lambda s, p: s.replace(
-            'sh:in ( "real" "simulated" "stub" "pdf_ingest" )',
-            'sh:in ( "real" "simulated" "stub" "pdf_ingest" "hallucinated" )',
+        "weaken": lambda s, p: weaken_block(
+            s,
+            "sh:path ap:provenance",
+            "sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.31.146> ;",
+            "",
         ),
     },
 ]

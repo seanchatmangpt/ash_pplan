@@ -39,10 +39,18 @@ tier = if tier_env == "full", do: :full, else: :fast
 # `:demonstration_court` runs bin/demonstrate, which re-runs this ENTIRE suite plus every court
 # as a nested process (~700s), so it cannot sit inside any tier budget. It stays runnable on
 # demand (`mix test --only demonstration_court`) and is named loudly on every run.
-tier_exclude = if tier == :full, do: [:demonstration_court], else: [:slow]
+# `:hsm_hardware` and `:external_oracle` isolate external-hardware / external-daemon-only
+# tests (e.g., unavailable TLC `tla2tools.jar` / `tla-rs` / HSM) when absent locally.
+tier_exclude =
+  if tier == :full,
+    do: [:demonstration_court, :hsm_hardware, :external_oracle],
+    else: [:slow, :hsm_hardware, :external_oracle]
 
 if tier == :full do
-  IO.puts(:stderr, "EXCLUDED: demonstration_court (recursive whole-suite run; use bin/demonstrate)")
+  IO.puts(
+    :stderr,
+    "EXCLUDED: demonstration_court (recursive whole-suite run; use bin/demonstrate)"
+  )
 end
 
 ExUnit.after_suite(fn counts ->

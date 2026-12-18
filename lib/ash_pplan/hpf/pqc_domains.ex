@@ -94,7 +94,13 @@ defmodule AshPPlan.HPF.PQCDomains do
         %{id: "provision", effect: :write, compensator: "deprovision"},
         %{id: "deprovision", effect: :write, compensator: "provision"},
         %{id: "gate", kind: :tau},
-        %{id: "rotate", kind: :loop, effect: :write, compensator: "rollback_key", max_iterations: 3}
+        %{
+          id: "rotate",
+          kind: :loop,
+          effect: :write,
+          compensator: "rollback_key",
+          max_iterations: 3
+        }
       ],
       order_edges: [{"provision", "gate"}, {"gate", "rotate"}],
       choice_edges: [],

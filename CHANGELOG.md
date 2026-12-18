@@ -1,5 +1,25 @@
 # Changelog
 
+## 26.12.18 (2026-12-18)
+
+### Highlights & Release Qualifications
+
+- **Planlaw Ring-0/1 WASM admission bridge (`AshPPlan.Planlaw.*`)**:
+  - Pinned pure `wasm32-unknown-unknown` wafer at `priv/wasm/planlaw_wasm.wasm` (`179864` B, 0 imports, 11 exports, SHA-512 `ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA`).
+  - Dual-profile runtime adapters: `AshPPlan.Planlaw.Adapter.Wasmex` (excluded under `FMAM_POPCORN=1`) and pure-Elixir `AshPPlan.Planlaw.Adapter.Popcorn`, with `planlaw-slice-v1` codec and fail-closed `0xE605` AoD seal enforcement.
+  - Bridge ontology `priv/ontology/planlaw_bridge.ttl` (0 blank nodes, 228 triples) and sealed manifest `priv/manifests/planlaw_integration.toml` (`chmod 0444`, `0xE811` drift refusal).
+- **POWL `:tau` AST segmentation & Saga/Action binding**:
+  - Added compile-time `AshPPlan.POWL.Transformers.SegmentTauReactor`, `AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding` (`0xE898`), `AshPPlan.Reactor.Replan`, and `AshPPlan.POWL.Planner.*`.
+  - Wired `:tau` clauses through `Verifier`, `Project`, `Reachability`, and `VerifySagaCompleteness`, plus `known_compensators` and `Reactor.Durable.Unwind`.
+- **Guillotine closures (`0xE880`, `0xE895`, `0xE820`)**:
+  - `scripts/audit_blank_nodes.sh`: 0 blank nodes across 147 `.ttl` files.
+  - `scripts/audit_ambient_clock.sh`: 0 unguarded ambient clock calls in `lib/` outside `clock.ex`.
+  - `scripts/audit_crypto_hygiene.sh`: 0 active banned-crypto hits repo-wide.
+- **Courts & Diataxis documentation**:
+  - Added zero-mock court `test/courts/planlaw_integration_court_test.exs` (`RW-APPL-01..14`) and `test/powl/segment_tau_reactor_test.exs`.
+  - Added 4-quadrant Diataxis documentation for Planlaw integration verified by `scripts/verify_diataxis_coverage.py` (`4/4` docs, `32/32` opcodes, `14/14` red witnesses, `0` broken links).
+- **Deferred (`HORIZON_2_QUARANTINED`)**: sibling path dependencies (`../ex4pm`, `../ash_ex4pm`, `../pm4exunit`), `~/planlaw` / `~/fmam` cross-repo alignment, and missing local `graphlaw` main CLI.
+
 ## 26.12.1 (2026-12-02)
 
 ### Highlights & Release Qualifications

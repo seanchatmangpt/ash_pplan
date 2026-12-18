@@ -245,8 +245,16 @@ defmodule AshPPlan.FOND.WorkOrderLifecycleFONDTest do
 
   describe "TLC differential court (tla2tools 1.7.4, real java subprocess)" do
     case TLCCourt.availability() do
-      :ok -> @describetag :tlc
-      {:unavailable, reason} -> @describetag skip: "TLC court unavailable: " <> reason
+      :ok ->
+        @describetag :tlc
+
+      {:unavailable, reason} ->
+        IO.puts(
+          :stderr,
+          "LOUD_SKIP: TLC court unavailable: #{reason} (excluded via :external_oracle)"
+        )
+
+        @describetag :external_oracle
     end
 
     test "TLC agrees: strong_cyclic admitted, strong refused, bidding-stall and deadlock refused" do

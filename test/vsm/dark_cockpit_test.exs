@@ -124,7 +124,10 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
 
     # A MAC is bound to the payload: a MAC of another payload size/value is refused.
     assert {:error, %Ash.Error.Forbidden{}} =
-             create(%{sealed | settled_amount_usd: Decimal.new("6.0")}, :crypto.hash(:sha256, "other"))
+             create(
+               %{sealed | settled_amount_usd: Decimal.new("6.0")},
+               :crypto.hash(:sha512, "other")
+             )
   end
 
   test "admit refuses non-open gate verdicts before sealing" do

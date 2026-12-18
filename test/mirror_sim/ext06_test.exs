@@ -131,11 +131,11 @@ defmodule AshPPlan.MirrorSim.Ext06Test do
   end
 
   test "Evidence.plan_iri/1 parity and typed refusal", %{base: base} do
-    id = "sha256:abc123"
+    id = "ni:///sha-512;abc123"
     assert {200, wire} = post(base, "/evidence/plan_iri", %{subject_id: id})
     assert wire["plan_iri"] == Evidence.plan_iri(id)
 
-    refused(base, "/evidence/plan_iri", %{subject_id: "md5:zz"}, "unbound_subject")
+    refused(base, "/evidence/plan_iri", %{subject_id: "bogus:zz"}, "unbound_subject")
   end
 
   test "Evidence.profile/1 parity and typed refusal", %{base: base} do
@@ -154,7 +154,7 @@ defmodule AshPPlan.MirrorSim.Ext06Test do
     assert Map.drop(wire, volatile) == Map.drop(expected, volatile)
     assert wire["bound"] == true
     assert wire["subject_id"] == direct.subject_id
-    assert "sha256:" <> _ = wire["subject_id"]
+    assert "ni:///sha-512;" <> _ = wire["subject_id"]
   end
 
   test "Evidence.bind/2 parity with fixed run id and typed refusal", %{base: base} do

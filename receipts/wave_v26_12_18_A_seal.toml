@@ -1,0 +1,132 @@
+# Wave v26.12.18-A Seal Receipt (ash_pplan v26.12.18 x planlaw v26.12.18)
+# Emitted by wave-a-zero-recycle. Zero mocks, zero fabricated digests, zero SHA-256 in Planlaw.
+
+[receipt]
+wave = "v26.12.18-A"
+owner = "wave-a-zero-recycle"
+repo = "ash_pplan"
+branch = "main"
+git_head = "521faf3e8789bee174597bc1af4f1393667a019b"
+pt_weekday = 5
+blackout_checked = "0xE550_PASS"
+receipt_phase = "SHA-512-CHAIN-PHASE0"
+ga_eligible = false
+crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
+standing = "ALIVE_PHASE0"
+
+[verification_gates]
+rubric_command = "python3 scripts/validate_stage2_rubric.py"
+rubric_verdict = "7/7 PASS"
+rapper_command = "rapper -i turtle -o ntriples priv/ontology/planlaw_bridge.ttl"
+rapper_triples = 228
+rapper_blank_nodes = 0
+normal_compile_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/Users/sac/.asdf/installs/elixir/1.20.4-otp-29/bin:/Users/sac/.asdf/installs/erlang/29.1.1/bin:/Users/sac/.cargo/bin:/usr/bin:/bin\" MIX_HOME=/Users/sac/.mix HEX_HOME=/Users/sac/.hex HEX_OFFLINE=true CARGO_HOME=/Users/sac/.cargo RUSTUP_HOME=/Users/sac/.rustup CARGO_NET_OFFLINE=true MIX_DEPS_PATH=/private/tmp/ash_pplan_deps_wA MIX_BUILD_ROOT=/private/tmp/ash_pplan_build_wA MIX_ENV=test mix compile --warnings-as-errors"
+normal_compile_exit = 0
+popcorn_compile_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/Users/sac/.asdf/installs/elixir/1.20.4-otp-29/bin:/Users/sac/.asdf/installs/erlang/29.1.1/bin:/usr/bin:/bin\" MIX_HOME=/Users/sac/.mix HEX_HOME=/Users/sac/.hex HEX_OFFLINE=true MIX_DEPS_PATH=/private/tmp/ash_pplan_deps_wA FMAM_POPCORN=1 MIX_BUILD_ROOT=/private/tmp/ash_pplan_popcorn_wA mix compile --warnings-as-errors"
+popcorn_compile_exit = 0
+planlaw_test_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/Users/sac/.asdf/installs/elixir/1.20.4-otp-29/bin:/Users/sac/.asdf/installs/erlang/29.1.1/bin:/usr/bin:/bin\" MIX_HOME=/Users/sac/.mix HEX_HOME=/Users/sac/.hex HEX_OFFLINE=true CARGO_HOME=/Users/sac/.cargo RUSTUP_HOME=/Users/sac/.rustup CARGO_NET_OFFLINE=true MIX_DEPS_PATH=/private/tmp/ash_pplan_deps_wA MIX_BUILD_ROOT=/private/tmp/ash_pplan_build_wA MIX_ENV=test mix test test/ash_pplan/planlaw_test.exs"
+planlaw_test_result = "8 passed, 0 failed, 0 skipped, 0 invalid"
+format_check_cmd = "mix format --check-formatted lib/ash_pplan/planlaw.ex lib/ash_pplan/planlaw/manifest.ex lib/ash_pplan/planlaw/supervisor.ex lib/ash_pplan/planlaw/adapter/wasmex.ex test/ash_pplan/planlaw_test.exs"
+format_check_exit = 0
+sha256_hits_in_owned_files = 0
+ggen_bin = "~/.local/bin/ggen"
+ggen_version = "ggen 26.11.5"
+
+[wasm_wafer]
+path = "priv/wasm/planlaw_wasm.wasm"
+bytes = 179864
+max_bytes = 524288
+measured_initial_pages = 169
+max_initial_pages = 192
+measured_unreachable_traps = 36
+max_unreachable_traps = 64
+section2_imports = 0
+float_simd_opcodes = 0
+exports_count = 11
+sha512_ni = "ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA"
+sha512_hex = "b7c398e54656c93b1a5ff6b01fb708da63880f804133b6ce7ee4b58617bb67b1b80184a9dc459f0d8f1de3cd390750868c9f901ec61ffcdac7396a4fa8b35004"
+hot_path_worker_recycle = false
+precompile_shared_wasm_module = true
+wasm_soak_max_page_growth = 0
+
+[runtime_latency_and_soak]
+opcode = "0x0316"
+pool_size = 4
+n_per_pass = 2000
+pass1_p50_us = 124.75
+pass1_p99_us = 373.63
+pass1_p99_9_us = 639.67
+pass1_max_us = 990.04
+pass2_p50_us = 124.17
+pass2_p99_us = 498.71
+pass2_p99_9_us = 776.67
+pass2_max_us = 819.75
+p1_p2_p99_9_ratio = 1.214
+soak_calls = 100000
+soak_total_pool_calls = 104200
+soak_pages_before = 676
+soak_pages_after = 676
+soak_delta_pages = 0
+soak_total_recycles = 0
+zero_alloc_slice_opcodes = ["0x0305", "0x0315", "0x0316", "0x0318", "0x031C", "0x031E", "0x031F", "0x0320"]
+
+[projection_seal]
+read_only = true
+source_graph_oid = "urn:oid:1.3.6.1.4.1.0.20.20261218.20"
+source_graph_sha512 = "ni:///sha-512;Zq1j6lRyyN2e_W1lj1GdpCQhl0546nqvK2gn-Os7xM7SDSxsh3pvw6gT40Y7YAH3PNVb88ZNbYd3Ue13PAMulw"
+manifest_sha512 = "ni:///sha-512;RC-AApDm95zdBGJ-Yzv3VTRibjmAWl9TYuCCNvhNG29tJFsAmYQ7b4MLlnaAifdGbSOxlOOOHqVkyyskPeMR_A"
+execution_order_sha512 = "ni:///sha-512;DPCuR3Bd3wzM8rGr3TnvPt78g0d3A6vjaNWzZUOWPPJ4eMiGUvwy6mnGEcIGn1OC1cknaCzy3G0CPBd1hcHQYA"
+root_ontology_sha512 = "ni:///sha-512;6Mbvez-wvrMZEHz8DnNmCvIfadL9HKf1vzOdasoLhZCbntvN8eeYZ0Jue5GA4iNcjeswDwQJhllQQTEriQRK4A"
+wasm_artifact_sha512 = "ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA"
+
+[artifacts.planlaw_wasm]
+path = "priv/wasm/planlaw_wasm.wasm"
+bytes = 179864
+sha512_ni = "ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA"
+
+[artifacts.planlaw_bridge_ttl]
+path = "priv/ontology/planlaw_bridge.ttl"
+bytes = 13423
+sha512_ni = "ni:///sha-512;Zq1j6lRyyN2e_W1lj1GdpCQhl0546nqvK2gn-Os7xM7SDSxsh3pvw6gT40Y7YAH3PNVb88ZNbYd3Ue13PAMulw"
+
+[artifacts.planlaw_integration_toml]
+path = "priv/manifests/planlaw_integration.toml"
+mode = "0444"
+bytes = 5683
+sha512_ni = "ni:///sha-512;RC-AApDm95zdBGJ-Yzv3VTRibjmAWl9TYuCCNvhNG29tJFsAmYQ7b4MLlnaAifdGbSOxlOOOHqVkyyskPeMR_A"
+
+[artifacts.implementation_execution_order_toml]
+path = "IMPLEMENTATION_EXECUTION_ORDER.toml"
+mode = "0444"
+bytes = 10812
+sha512_ni = "ni:///sha-512;DPCuR3Bd3wzM8rGr3TnvPt78g0d3A6vjaNWzZUOWPPJ4eMiGUvwy6mnGEcIGn1OC1cknaCzy3G0CPBd1hcHQYA"
+
+[artifacts.validate_stage2_rubric_py]
+path = "scripts/validate_stage2_rubric.py"
+bytes = 19226
+sha512_ni = "ni:///sha-512;1K_KQXoUjFmhGiI9RvhUae29_Xl7JlStKJKsI08VGOl0PikzYr0iQ3o24GeI6-cUVY2-UWNro8lghoTkPlqIjA"
+
+[artifacts.planlaw_ex]
+path = "lib/ash_pplan/planlaw.ex"
+bytes = 13643
+sha512_ni = "ni:///sha-512;7drk13l_GwLttnk4wc6gFFpOuJdnXea9oIbv8UzSw9dKYKhAu9Aj_ZmDIWmammQhbwcUhMru-L2f3_Arrww2BQ"
+
+[artifacts.planlaw_manifest_ex]
+path = "lib/ash_pplan/planlaw/manifest.ex"
+bytes = 19317
+sha512_ni = "ni:///sha-512;zJ36Pe_BmRLCFR1TKPrAgo1BrEpB56h_OPlHxI87j7uyoVsgDekxvugxJYILIn4CwEjIETk7-Zc5fQa_xDzblA"
+
+[artifacts.planlaw_supervisor_ex]
+path = "lib/ash_pplan/planlaw/supervisor.ex"
+bytes = 3669
+sha512_ni = "ni:///sha-512;KZ_e9uO4vXVGksPmG1S-0n5optCRObfXjLLSBiEkXzI9JnfuhlO4Ruoav_WBArg4F9wOpfOQgtsS_MECHdFHFQ"
+
+[artifacts.planlaw_adapter_wasmex_ex]
+path = "lib/ash_pplan/planlaw/adapter/wasmex.ex"
+bytes = 34962
+sha512_ni = "ni:///sha-512;k2jfzgFbbE0SkFzwzX-uu8LLKdolkXh5ZtWoT9jiSw9ClilXGIegTmB7ejjQEY__snBolb8FKEdmO-pMHvYASw"
+
+[artifacts.planlaw_test_exs]
+path = "test/ash_pplan/planlaw_test.exs"
+bytes = 7321
+sha512_ni = "ni:///sha-512;r-SqMd3lXoCAJ9AaqvZecri8HSmq-RLO3A9hCudbezkqD2xUtiarWc6UAYbs5xErrleB_ereayxq51EblFVi4Q"

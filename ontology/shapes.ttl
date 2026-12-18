@@ -1,828 +1,1023 @@
 @prefix ap: <https://w3id.org/ash-pplan#> .
+@prefix odrl: <http://www.w3.org/ns/odrl/2/> .
 @prefix p-plan: <http://purl.org/net/p-plan#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
-@prefix odrl: <http://www.w3.org/ns/odrl/2/> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-# The admitted conformance profile for ontology.ttl.
-#
-# This profile is executable: ./bin/conform validates the canonical ontology
-# against it and ./bin/conform-falsify proves it can still refuse. Both run in
-# CI's conformance job, which the Elixir job depends on, so a projection
-# standing, a plan topology, or a variable binding this profile refuses never
-# reaches ggen_igniter or the generated catalogs.
-#
-# It is not part of mix check: the gate needs rdflib and pyshacl, which a
-# consumer of an Elixir library should not have to install to run the tests.
+ap:ActuationStepShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.105>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.12>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.157> ;
+    sh:targetClass ap:ActuationStep .
+
+ap:Art25NoticeIssuedShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.67>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.99> ;
+    sh:targetNode ap:Art25_NoticeIssued .
+
+ap:Art25RetrievalAndErasureShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.130>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.81>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.89> ;
+    sh:targetNode ap:Art25_RetrievalAndErasure .
+
+ap:Art25TransitionWindowShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.150>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.4> ;
+    sh:targetNode ap:Art25_TransitionWindow .
+
+ap:Art30OpenExportIngestShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.117>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.5> ;
+    sh:targetNode ap:Art30_OpenExportIngest .
+
+ap:BreakGlassAssertionShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.37>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.9>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.94> ;
+    sh:targetNode ap:BreakGlassAssertion .
+
+ap:BurnLeaseNullifierShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.109> ;
+    sh:targetNode ap:BurnLeaseNullifier .
+
+ap:CapabilityShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.1>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.16> ;
+    sh:targetClass ap:Capability .
+
+ap:ClockNoticeCapShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.36> ;
+    sh:targetNode ap:Clock_NoticeCap2Months .
+
+ap:ClockRetrievalShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.59> ;
+    sh:targetNode ap:Clock_RetrievalWindow30Days .
+
+ap:ClockReview24hShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.90> ;
+    sh:targetNode ap:Clock_PostIncidentReview24h .
+
+ap:ClockTransitionShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.52> ;
+    sh:targetNode ap:Clock_Transition30Days .
+
+ap:ClockUnfeasibilityShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.11>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.127> ;
+    sh:targetNode ap:Clock_UnfeasibilityNotice14Workdays .
+
+ap:ClockZeroChargesShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.103>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.24> ;
+    sh:targetNode ap:Clock_ZeroChargesFrom2027 .
+
+ap:ErasureDutyShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.120>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.55> ;
+    sh:targetNode ap:ErasureCertificateDuty .
+
+ap:EuDataActOutcomesShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.28>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.38>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.66> ;
+    sh:targetNode ap:EuDataActSwitching .
+
+ap:EuDataActPolicyShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.114>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.72> ;
+    sh:targetNode ap:EuDataActChargesPolicy .
+
+ap:InputVariableShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.139>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.14>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.32>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.40>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.69>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.82> ;
+    sh:targetClass ap:InputVariable .
+
+ap:OcelAlertShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.111>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.137>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.18> ;
+    sh:targetNode ap:EmitCriticalOcelAlert .
+
+ap:OdrlDutyShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.128> ;
+    sh:targetClass odrl:Duty .
+
+ap:OutcomeAliveShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.25> ;
+    sh:targetNode ap:OutcomeAlive .
+
+ap:OutcomeBlockedShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.132> ;
+    sh:targetNode ap:OutcomeBlocked .
+
+ap:OutcomeRefutedShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.65> ;
+    sh:targetNode ap:OutcomeRefuted .
+
+ap:PlanShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.126>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.133> ;
+    sh:targetClass p-plan:Plan .
 
 ap:ProjectionShape a sh:NodeShape ;
-    sh:targetClass ap:Projection ;
-    sh:property [
-        sh:path ap:sourceTerm ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:nodeKind sh:IRI ;
-        sh:message "ap:sourceTerm is the catalog's lookup key and must be an IRI, not a literal."
-    ] ;
-    sh:property [ sh:path ap:targetRuntime ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path ap:targetPrimitive ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path ap:owner ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path ap:role ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [
-        sh:path ap:status ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:in ( "reuse" "gap" "extension" ) ;
-        sh:message "ap:status must be one of the admitted standings: reuse, gap, extension."
-    ] ;
-    sh:property [ sh:path ap:order ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ] .
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.123>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.140>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.42>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.51>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.58>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.87>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.97> ;
+    sh:targetClass ap:Projection .
 
-# The generated projection catalog is ordered by ap:order and looked up by
-# source IRI. Two projections sharing either identity would make the
-# manufactured catalog non-deterministic or unreachable, so both are refused
-# at the semantic boundary rather than discovered in generated Elixir.
 ap:ProjectionUniquenessShape a sh:NodeShape ;
-    sh:targetClass ap:Projection ;
-    sh:sparql [
-        sh:message "ap:order must be unique across projections; {$this} collides with another projection." ;
-        sh:prefixes ap: ;
-        sh:select """
-            PREFIX ap: <https://w3id.org/ash-pplan#>
-            SELECT $this ?value WHERE {
-              $this ap:order ?value .
-              ?other a ap:Projection ; ap:order ?value .
-              FILTER (?other != $this)
-            }
-        """
-    ] ;
-    sh:sparql [
-        sh:message "ap:sourceTerm must be unique across projections; {$this} collides with another projection." ;
-        sh:prefixes ap: ;
-        sh:select """
+    sh:sparql <urn:oid:1.3.6.1.4.1.0.20.20261218.31.122>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.46> ;
+    sh:targetClass ap:Projection .
+
+ap:ProviderShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.19>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.53>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.60>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.77>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.92> ;
+    sh:targetClass ap:Provider .
+
+ap:QuorumRequirementShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.113>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.3>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.96> ;
+    sh:targetClass ap:QuorumRequirement .
+
+ap:QuorumResolutionShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.143>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.23> ;
+    sh:targetNode ap:RonrQuorumResolution .
+
+ap:ReviewDutyShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.134>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.148> ;
+    sh:targetNode ap:PostIncidentReviewDuty .
+
+ap:SeatAs01EnrollmentShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.10>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.20>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.7> ;
+    sh:targetNode ap:SeatAs01DualKeyEnrollment .
+
+ap:ShadowReconciliationShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.79>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.80>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.91> ;
+    sh:targetNode ap:ShadowReconciliationCpk2 .
+
+ap:StatutoryClockShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.100>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.121>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.21>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.43>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.64>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.74>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.78> ;
+    sh:targetClass ap:StatutoryClock .
+
+ap:StepBindingShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.30>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.41> ;
+    sh:targetClass p-plan:Step .
+
+ap:StepPrecedenceShape a sh:NodeShape ;
+    sh:sparql <urn:oid:1.3.6.1.4.1.0.20.20261218.31.15>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.8> ;
+    sh:targetClass p-plan:Step .
+
+ap:StepShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.106>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.17>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.31>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.48>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.68> ;
+    sh:targetClass p-plan:Step .
+
+ap:StepVariableShape a sh:NodeShape ;
+    sh:sparql <urn:oid:1.3.6.1.4.1.0.20.20261218.31.45> ;
+    sh:targetClass p-plan:Step .
+
+ap:SwitchDateConstraintShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.124>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.141>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.50> ;
+    sh:targetNode ap:SwitchOnOrAfter2027 .
+
+ap:SwitchPermissionShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.156>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.63>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.70> ;
+    sh:targetNode ap:EuDataActSwitchPermission .
+
+ap:TaskShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.35>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.86> ;
+    sh:targetClass ap:Task .
+
+ap:VariableShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.95> ;
+    sh:targetClass p-plan:Variable .
+
+ap:WorkOrderInputPayloadShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.102>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.115>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.119>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.129>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.27>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.44>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.6>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.61> ;
+    sh:targetClass ap:WorkOrderInputPayload .
+
+ap:WorkOrderInputsBindingShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.104>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.110>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.13>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.136>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.138>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.26>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.57>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.88> ;
+    sh:targetNode ap:IngestMultimodal .
+
+ap:WorkflowShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.142>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.29>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.54> ;
+    sh:targetClass ap:Workflow .
+
+ap:WriteForwardRotationShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.2> ;
+    sh:targetNode ap:WriteForwardRotation .
+
+ap:ZeroChargeConstraintShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.112>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.83>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.98> ;
+    sh:targetNode ap:ZeroEgressCharge .
+
+ap:RealizationShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.31.135>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.34>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.39>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.31.47> ;
+    sh:targetClass ap:Realization .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.1> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:capabilityId ;
+    sh:pattern "^[A-Za-z][A-Za-z0-9_]*([.][A-Za-z][A-Za-z0-9_]*)+$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.10> sh:hasValue "none" ;
+    sh:maxCount 1 ;
+    sh:message "Seat AS-01 recovery admits no cloud KMS or IdP path; cloudRecoveryPath must be exactly one none." ;
+    sh:minCount 1 ;
+    sh:path ap:cloudRecoveryPath .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.100> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "A statutory clock must cite exactly one legal basis." ;
+    sh:minCount 1 ;
+    sh:path ap:legalBasis .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.101> rdf:first "durable" ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.102> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "provider_id, when present, must be a valid UUID string." ;
+    sh:path ap:provider_id ;
+    sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.103> sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:maxInclusive 0.0 ;
+    sh:message "Art. 29(1) switching and egress charges are exactly 0.00 (numeric bounds, canonical-form safe)." ;
+    sh:minInclusive 0.0 ;
+    sh:path ap:chargeAmount .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.104> sh:hasValue ap:VarNteCents ;
+    sh:message "ap:IngestMultimodal must bind ap:VarNteCents." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.105> sh:class p-plan:Step ;
+    sh:maxCount 1 ;
+    sh:message "Every actuation step must carry exactly one ap:compensatedBy naming a p-plan:Step of the saga; an un-compensated DO actuation is refused." ;
+    sh:minCount 1 ;
+    sh:path ap:compensatedBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.106> sh:class p-plan:Step ;
+    sh:message "p-plan:isPrecededBy must reference a p-plan:Step; AshPPlan.Compiler projects it into a Reactor result dependency." ;
+    sh:path p-plan:isPrecededBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.107> rdf:first "simulated" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.108> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.108> rdf:first "stub" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.22> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.109> sh:hasValue "0x0505" ;
+    sh:message "The nullifier burn seals through exactly the 0x0505 surface." ;
+    sh:path ap:fmamOpcode .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.11> sh:hasValue "P7M"^^xsd:duration ;
+    sh:maxCount 1 ;
+    sh:message "The unfeasibility extension is capped at exactly P7M." ;
+    sh:path ap:extensionMax .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.110> sh:hasValue ap:VarProvenance ;
+    sh:message "ap:IngestMultimodal must bind ap:VarProvenance." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.111> sh:hasValue "ocel2" ;
+    sh:message "The alert log format is exactly ocel2." ;
+    sh:path ap:logFormat .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.112> sh:hasValue odrl:payAmount ;
+    sh:message "The zero-charge constraint compares odrl:payAmount." ;
+    sh:path odrl:leftOperand .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.113> sh:hasValue "k_of_n" ;
+    sh:maxCount 1 ;
+    sh:message "A quorum requirement must be exactly one k_of_n (RONR) resolution; any other quorum arithmetic is refused." ;
+    sh:minCount 1 ;
+    sh:path ap:quorumKind .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.114> sh:class odrl:Permission ;
+    sh:message "The charges policy must carry at least one odrl:Permission." ;
+    sh:minCount 1 ;
+    sh:path odrl:permission .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.115> sh:datatype xsd:string ;
+    sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.31.146> ;
+    sh:maxCount 1 ;
+    sh:message "provenance must be one of real, simulated, stub, pdf_ingest." ;
+    sh:minCount 1 ;
+    sh:path ap:provenance .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.116> rdf:first "extension" ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.117> sh:hasValue "Art30_OpenExportIngest" ;
+    sh:maxCount 1 ;
+    sh:message "ap:Art30_OpenExportIngest must carry exactly the plan state Art30_OpenExportIngest." ;
+    sh:path ap:planState .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.118> rdf:first "reactor_file" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.49> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.119> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "client_id must be a valid UUID string." ;
+    sh:minCount 1 ;
+    sh:path ap:client_id ;
+    sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.12> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "An actuation step must name exactly one fmam DO-surface opcode; an unnamed DO surface is refused." ;
+    sh:minCount 1 ;
+    sh:path ap:fmamOpcode .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.120> sh:hasValue ap:ErasureCertificateAodFossil ;
+    sh:message "The erasure duty must require the complete-erasure .aod fossil." ;
+    sh:path ap:requiresArtifact .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.121> sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:message "ap:chargeAmount, when present, must be a single xsd:decimal." ;
+    sh:path ap:chargeAmount .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.122> sh:message "ap:sourceTerm must be unique across projections; {$this} collides with another projection." ;
+    sh:prefixes ap: ;
+    sh:select """
             PREFIX ap: <https://w3id.org/ash-pplan#>
             SELECT $this ?value WHERE {
               $this ap:sourceTerm ?value .
               ?other ap:sourceTerm ?value .
               FILTER (?other != $this)
             }
-        """
-    ] .
+        """ .
 
-# P-PLAN topology admitted into AshPPlan.Generated.PlanCatalog.
-ap:PlanShape a sh:NodeShape ;
-    sh:targetClass p-plan:Plan ;
-    sh:property [
-        sh:path rdfs:label ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:message "A plan must carry exactly one rdfs:label; the plan catalog projects it as the plan label."
-    ] ;
-    sh:property [
-        sh:path [ sh:inversePath p-plan:isStepOfPlan ] ;
-        sh:minCount 1 ;
-        sh:message "A plan must have at least one step. The plan-steps gate joins steps non-optionally, so a stepless plan would be dropped from the catalog silently instead of refused."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.123> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:order .
 
-ap:StepShape a sh:NodeShape ;
-    sh:targetClass p-plan:Step ;
-    sh:property [
-        sh:path p-plan:isStepOfPlan ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:class p-plan:Plan ;
-        sh:message "A step belongs to exactly one p-plan:Plan; the plan catalog groups steps by that plan."
-    ] ;
-    sh:property [
-        sh:path p-plan:isPrecededBy ;
-        sh:class p-plan:Step ;
-        sh:message "p-plan:isPrecededBy must reference a p-plan:Step; AshPPlan.Compiler projects it into a Reactor result dependency."
-    ] ;
-    sh:property [
-        sh:path rdfs:label ;
-        sh:maxCount 1 ;
-        sh:message "A step may carry at most one rdfs:label; two labels would make the manufactured step label depend on row order."
-    ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:class p-plan:Variable ] ;
-    sh:property [ sh:path p-plan:hasOutputVar ; sh:class p-plan:Variable ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.124> sh:hasValue odrl:dateTime ;
+    sh:message "The switch-date constraint compares odrl:dateTime." ;
+    sh:path odrl:leftOperand .
 
-# The plan-variables gate derives a variable's plan from the step that uses it
-# rather than from p-plan:isVariableOfPlan, so a variable belonging to another
-# plan would be projected into this one. Refused here instead.
-ap:StepVariableShape a sh:NodeShape ;
-    sh:targetClass p-plan:Step ;
-    sh:sparql [
-        sh:message "{$this} uses a variable that belongs to a different plan." ;
-        sh:prefixes ap: ;
-        sh:select """
-            PREFIX p-plan: <http://purl.org/net/p-plan#>
-            SELECT $this ?value WHERE {
-              $this p-plan:isStepOfPlan ?plan .
-              { $this p-plan:hasInputVar ?value } UNION { $this p-plan:hasOutputVar ?value }
-              FILTER NOT EXISTS { ?value p-plan:isVariableOfPlan ?plan }
-            }
-        """
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.125> rdf:first "ash_oban" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.101> .
 
-# AshPPlan.Compiler refuses a predecessor outside the plan at compile time.
-# Refusing it here keeps the manufactured catalog from ever carrying one.
-ap:StepPrecedenceShape a sh:NodeShape ;
-    sh:targetClass p-plan:Step ;
-    sh:sparql [
-        sh:message "{$this} is preceded by a step outside its own plan; AshPPlan.Compiler would refuse this as a dangling predecessor." ;
-        sh:prefixes ap: ;
-        sh:select """
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.126> sh:message "A plan must have at least one step. The plan-steps gate joins steps non-optionally, so a stepless plan would be dropped from the catalog silently instead of refused." ;
+    sh:minCount 1 ;
+    sh:path <urn:oid:1.3.6.1.4.1.0.20.20261218.31.56> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.127> sh:hasValue 14 ;
+    sh:maxCount 1 ;
+    sh:message "The technical-unfeasibility notice window is exactly 14 working days; a vendor skipping it is refused." ;
+    sh:path ap:durationWorkingDays .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.128> sh:message "Every odrl:Duty must name an odrl:action." ;
+    sh:minCount 1 ;
+    sh:path odrl:action .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.129> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:message "nte_cents must be a positive integer >= 1." ;
+    sh:minCount 1 ;
+    sh:minInclusive 1 ;
+    sh:path ap:nte_cents .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.13> sh:hasValue ap:VarProviderId ;
+    sh:message "ap:IngestMultimodal must bind ap:VarProviderId." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.130> sh:hasValue ap:ErasureCertificateAodFossil ;
+    sh:message "The retrieval-and-erasure step must require the Art. 25(2)(h) complete-erasure .aod fossil." ;
+    sh:path ap:requiresArtifact .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.131> rdf:first "local" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.149> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.132> sh:hasValue "BLOCKED" ;
+    sh:maxCount 1 ;
+    sh:message "The BLOCKED outcome individual must be labelled exactly BLOCKED." ;
+    sh:path rdfs:label .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.133> sh:maxCount 1 ;
+    sh:message "A plan must carry exactly one rdfs:label; the plan catalog projects it as the plan label." ;
+    sh:minCount 1 ;
+    sh:path rdfs:label .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.134> sh:hasValue odrl:compensate ;
+    sh:message "The post-incident review duty's action must be odrl:compensate." ;
+    sh:path odrl:action .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.135> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:stepOptions .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.136> sh:hasValue ap:VarQuoteMinutes ;
+    sh:message "ap:IngestMultimodal must bind ap:VarQuoteMinutes." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.137> sh:hasValue "critical" ;
+    sh:message "A break-glass alert is exactly critical." ;
+    sh:path ap:severity .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.138> sh:hasValue ap:VarSiteId ;
+    sh:message "ap:IngestMultimodal must bind ap:VarSiteId." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.139> sh:hasValue p-plan:Variable ;
+    sh:message "Every ap:InputVariable must also explicitly declare rdf:type p-plan:Variable (sparql.ex does no RDFS inference)." ;
+    sh:path rdf:type .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.14> sh:datatype xsd:string ;
+    sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.31.155> ;
+    sh:maxCount 1 ;
+    sh:message "ap:domainScope must be one of work_order, intake, exception." ;
+    sh:minCount 1 ;
+    sh:path ap:domainScope .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.140> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:role .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.141> sh:hasValue odrl:gteq ;
+    sh:message "The switch-date constraint must be inclusive (odrl:gteq)." ;
+    sh:path odrl:operator .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.142> sh:class ap:Task ;
+    sh:minCount 1 ;
+    sh:path ap:hasTask .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.143> sh:hasValue "pccf736" ;
+    sh:message "The quorum resolution must produce a pccf736 witness." ;
+    sh:path ap:witnessFormat .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.144> rdf:first "observe" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.145> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.145> rdf:first "select" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.62> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.146> rdf:first "real" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.107> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.147> rdf:first "gap" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.116> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.148> sh:hasValue ap:Clock_PostIncidentReview24h ;
+    sh:message "The post-incident review duty is bounded by the PT24H clock." ;
+    sh:path ap:statutoryClock .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.149> rdf:first "ultracode" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.84> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.15> sh:message "{$this} is preceded by a step outside its own plan; AshPPlan.Compiler would refuse this as a dangling predecessor." ;
+    sh:prefixes ap: ;
+    sh:select """
             PREFIX p-plan: <http://purl.org/net/p-plan#>
             SELECT $this ?value WHERE {
               $this p-plan:isStepOfPlan ?plan ;
                     p-plan:isPrecededBy ?value .
               FILTER NOT EXISTS { ?value p-plan:isStepOfPlan ?plan }
             }
-        """
-    ] ;
-    sh:sparql [
-        sh:message "{$this} declares itself as its own predecessor, which is a cycle AshPPlan.Compiler would refuse." ;
-        sh:prefixes ap: ;
-        sh:select """
+        """ .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.150> sh:hasValue "Art25_TransitionWindow" ;
+    sh:maxCount 1 ;
+    sh:message "ap:Art25_TransitionWindow must carry exactly the plan state Art25_TransitionWindow." ;
+    sh:path ap:planState .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.151> rdf:first "reuse" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.147> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.152> rdf:first "ash_reactor" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.131> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.153> rdf:first "reactor_process" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.152> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.154> rdf:first "string" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.75> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.155> rdf:first "work_order" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.71> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.156> sh:hasValue odrl:use ;
+    sh:message "The switching permission's action must be odrl:use." ;
+    sh:path odrl:action .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.157> sh:class ap:QuorumRequirement ;
+    sh:message "Every actuation step must be backed by a witnessed ap:QuorumRequirement; an actuation without a k-of-n quorum is refused." ;
+    sh:minCount 1 ;
+    sh:path ap:authorizedBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.16> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:family .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.17> sh:class p-plan:Variable ;
+    sh:path p-plan:hasOutputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.18> sh:hasValue "0x0404" ;
+    sh:message "The alert emission runs on exactly the 0x0404 OCEL v2 surface." ;
+    sh:path ap:fmamOpcode .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.19> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:cost .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.2> sh:hasValue "0x0803" ;
+    sh:message "The rotation runs on exactly the 0x0803 pplan surface." ;
+    sh:path ap:fmamOpcode .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.20> sh:hasValue "primary_hw" ;
+    sh:message "Seat AS-01 dual-key enrollment must include a primary_hw hardware authenticator." ;
+    sh:path ap:requiresCredentialRole .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.21> sh:datatype xsd:duration ;
+    sh:maxCount 1 ;
+    sh:message "ap:extensionMax, when present, must be a single xsd:duration." ;
+    sh:path ap:extensionMax .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.22> rdf:first "pdf_ingest" ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.23> sh:hasValue "0x0101" ;
+    sh:message "The quorum resolution runs on exactly the 0x0101 surface." ;
+    sh:path ap:fmamOpcode .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.24> sh:hasValue "2027-01-12"^^xsd:date ;
+    sh:maxCount 1 ;
+    sh:message "Art. 29(1) zero charges run from exactly 2027-01-12." ;
+    sh:path ap:chargeFreeFrom .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.25> sh:hasValue "ALIVE" ;
+    sh:maxCount 1 ;
+    sh:message "The ALIVE outcome individual must be labelled exactly ALIVE." ;
+    sh:path rdfs:label .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.26> sh:hasValue ap:VarTenantId ;
+    sh:message "ap:IngestMultimodal must bind ap:VarTenantId." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.27> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "tenant_id must be a non-empty string." ;
+    sh:minCount 1 ;
+    sh:minLength 1 ;
+    sh:path ap:tenant_id .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.28> sh:hasValue ap:OutcomeAlive ;
+    sh:message "The switching plan must admit the ALIVE outcome." ;
+    sh:path ap:planOutcome .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.29> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:workflowName .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.3> sh:hasValue "0x0101" ;
+    sh:maxCount 1 ;
+    sh:message "A quorum requirement must witness through the 0x0101 graphlaw admission surface." ;
+    sh:minCount 1 ;
+    sh:path ap:witnessOpcode .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.30> sh:class ap:Capability ;
+    sh:message "ap:requiresCapability on a step must reference a declared ap:Capability." ;
+    sh:path ap:requiresCapability .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.31> sh:class p-plan:Variable ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.32> sh:datatype xsd:string ;
+    sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.31.33> ;
+    sh:maxCount 1 ;
+    sh:message "ap:valueDatatype must be one of integer, string, uuid, enum." ;
+    sh:minCount 1 ;
+    sh:path ap:valueDatatype .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.33> rdf:first "integer" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.154> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.34> sh:class ap:Capability ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:realizes .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.35> sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.31.144> ;
+    sh:maxCount 1 ;
+    sh:message "A task authority ceiling must be exactly one of observe, select or construct; none/plan/do are never admissible (courts: bin/conform-falsify)." ;
+    sh:minCount 1 ;
+    sh:path ap:authorityCeiling .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.36> sh:hasValue "P2M"^^xsd:duration ;
+    sh:maxCount 1 ;
+    sh:message "The Art. 25(2)(d) notice cap is exactly P2M; a longer or differently typed notice clock is refused." ;
+    sh:path ap:maxDuration .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.37> sh:hasValue "FLAG_BREAK_GLASS" ;
+    sh:message "The assertion flag must be named FLAG_BREAK_GLASS." ;
+    sh:path ap:flagName .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.38> sh:hasValue ap:OutcomeBlocked ;
+    sh:message "The switching plan must admit the BLOCKED outcome." ;
+    sh:path ap:planOutcome .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.39> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:operation .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.4> sh:class ap:StatutoryClock ;
+    sh:message "The transition step must carry at least one statutory clock." ;
+    sh:minCount 1 ;
+    sh:path ap:statutoryClock .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.40> sh:message "Every ap:InputVariable must be bound as a p-plan:hasInputVar on at least one step." ;
+    sh:minCount 1 ;
+    sh:path <urn:oid:1.3.6.1.4.1.0.20.20261218.31.73> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.41> sh:class ap:Provider ;
+    sh:maxCount 1 ;
+    sh:message "ap:actuatedBy must name exactly one declared ap:Provider; an actuator binding to anything else is refused at the semantic boundary." ;
+    sh:path ap:actuatedBy .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.42> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:targetPrimitive .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.43> sh:datatype xsd:date ;
+    sh:maxCount 1 ;
+    sh:message "ap:chargeFreeFrom, when present, must be a single xsd:date." ;
+    sh:path ap:chargeFreeFrom .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.44> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "trade must be a non-empty string." ;
+    sh:minCount 1 ;
+    sh:minLength 1 ;
+    sh:path ap:trade .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.45> sh:message "{$this} uses a variable that belongs to a different plan." ;
+    sh:prefixes ap: ;
+    sh:select """
+            PREFIX p-plan: <http://purl.org/net/p-plan#>
+            SELECT $this ?value WHERE {
+              $this p-plan:isStepOfPlan ?plan .
+              { $this p-plan:hasInputVar ?value } UNION { $this p-plan:hasOutputVar ?value }
+              FILTER NOT EXISTS { ?value p-plan:isVariableOfPlan ?plan }
+            }
+        """ .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.46> sh:message "ap:order must be unique across projections; {$this} collides with another projection." ;
+    sh:prefixes ap: ;
+    sh:select """
+            PREFIX ap: <https://w3id.org/ash-pplan#>
+            SELECT $this ?value WHERE {
+              $this ap:order ?value .
+              ?other a ap:Projection ; ap:order ?value .
+              FILTER (?other != $this)
+            }
+        """ .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.47> sh:datatype xsd:string ;
+    sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.31.118> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:adapter .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.48> sh:maxCount 1 ;
+    sh:message "A step may carry at most one rdfs:label; two labels would make the manufactured step label depend on row order." ;
+    sh:path rdfs:label .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.49> rdf:first "reactor_req" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.153> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.5> sh:hasValue ap:ShadowReconciliationCpk2 ;
+    sh:maxCount 1 ;
+    sh:message "The Art. 30 ingest step must require exactly the 0x041F Cpk >= 2.0 shadow reconciliation." ;
+    sh:path ap:stepRequirement .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.50> sh:hasValue "2027-01-12"^^xsd:date ;
+    sh:maxCount 1 ;
+    sh:message "The switch-date boundary is exactly 2027-01-12." ;
+    sh:path odrl:rightOperand .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.51> sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.31.151> ;
+    sh:maxCount 1 ;
+    sh:message "ap:status must be one of the admitted standings: reuse, gap, extension." ;
+    sh:minCount 1 ;
+    sh:path ap:status .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.52> sh:hasValue "P30D"^^xsd:duration ;
+    sh:maxCount 1 ;
+    sh:message "The Art. 25(2)(a) switch-completion cap is exactly P30D; a slower transition clock is refused." ;
+    sh:path ap:maxDuration .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.53> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:providerModule .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.54> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:goal .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.55> sh:hasValue odrl:delete ;
+    sh:message "The erasure duty's action must be odrl:delete." ;
+    sh:path odrl:action .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.56> sh:inversePath p-plan:isStepOfPlan .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.57> sh:hasValue ap:VarTrade ;
+    sh:message "ap:IngestMultimodal must bind ap:VarTrade." ;
+    sh:path p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.58> sh:maxCount 1 ;
+    sh:message "ap:sourceTerm is the catalog's lookup key and must be an IRI, not a literal." ;
+    sh:minCount 1 ;
+    sh:nodeKind sh:IRI ;
+    sh:path ap:sourceTerm .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.59> sh:hasValue "P30D"^^xsd:duration ;
+    sh:maxCount 1 ;
+    sh:message "The Art. 25(2)(g) retrieval window is at least exactly P30D; a shorter window clock is refused." ;
+    sh:path ap:minDuration .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.6> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:message "quote_minutes, when present, must be a positive integer >= 1." ;
+    sh:minInclusive 1 ;
+    sh:path ap:quote_minutes .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.60> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:providerId .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.61> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "site_id, when present, must be a valid UUID string." ;
+    sh:path ap:site_id ;
+    sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.62> rdf:first "construct" ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.63> sh:hasValue ap:ZeroChargeDuty ;
+    sh:message "The switching permission must carry the zero-charge duty." ;
+    sh:path odrl:duty .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.64> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:message "ap:durationWorkingDays, when present, must be a single xsd:integer." ;
+    sh:path ap:durationWorkingDays .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.65> sh:hasValue "REFUTED" ;
+    sh:maxCount 1 ;
+    sh:message "The REFUTED outcome individual must be labelled exactly REFUTED." ;
+    sh:path rdfs:label .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.66> sh:hasValue ap:OutcomeRefuted ;
+    sh:message "The switching plan must admit the REFUTED outcome." ;
+    sh:path ap:planOutcome .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.67> sh:class ap:StatutoryClock ;
+    sh:message "The notice step must carry at least one statutory clock." ;
+    sh:minCount 1 ;
+    sh:path ap:statutoryClock .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.68> sh:class p-plan:Plan ;
+    sh:maxCount 1 ;
+    sh:message "A step belongs to exactly one p-plan:Plan; the plan catalog groups steps by that plan." ;
+    sh:minCount 1 ;
+    sh:path p-plan:isStepOfPlan .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.69> sh:datatype xsd:boolean ;
+    sh:maxCount 1 ;
+    sh:message "ap:requiredInput must be a single xsd:boolean." ;
+    sh:minCount 1 ;
+    sh:path ap:requiredInput .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.7> sh:hasValue "backup_hw" ;
+    sh:message "Seat AS-01 dual-key enrollment must include a distinct backup_hw hardware authenticator." ;
+    sh:path ap:requiresCredentialRole .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.70> sh:hasValue ap:SwitchOnOrAfter2027 ;
+    sh:message "The switching permission must be constrained to dates on or after 2027-01-12." ;
+    sh:path odrl:constraint .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.71> rdf:first "intake" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.93> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.72> sh:class odrl:Duty ;
+    sh:message "The charges policy must carry the erasure obligation." ;
+    sh:minCount 1 ;
+    sh:path odrl:obligation .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.73> sh:inversePath p-plan:hasInputVar .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.74> sh:datatype xsd:duration ;
+    sh:maxCount 1 ;
+    sh:message "ap:maxDuration, when present, must be a single xsd:duration." ;
+    sh:path ap:maxDuration .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.75> rdf:first "uuid" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.76> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.76> rdf:first "enum" ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.77> sh:class ap:Capability ;
+    sh:minCount 1 ;
+    sh:path ap:supportsCapability .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.78> sh:datatype xsd:duration ;
+    sh:maxCount 1 ;
+    sh:message "ap:minDuration, when present, must be a single xsd:duration." ;
+    sh:path ap:minDuration .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.79> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "The shadow reconciliation must bound its B = 1 airlock scope explicitly." ;
+    sh:minCount 1 ;
+    sh:path ap:airlockScope .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.8> sh:message "{$this} declares itself as its own predecessor, which is a cycle AshPPlan.Compiler would refuse." ;
+    sh:prefixes ap: ;
+    sh:select """
             PREFIX p-plan: <http://purl.org/net/p-plan#>
             SELECT $this ?value WHERE {
               $this p-plan:isPrecededBy ?value .
               FILTER (?value = $this)
             }
-        """
-    ] .
+        """ .
 
-ap:VariableShape a sh:NodeShape ;
-    sh:targetClass p-plan:Variable ;
-    sh:property [
-        sh:path p-plan:isVariableOfPlan ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:class p-plan:Plan ;
-        sh:message "A variable belongs to exactly one p-plan:Plan."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.80> sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:message "The shadow reconciliation Cpk floor is at least 2.0; a weaker floor is refused." ;
+    sh:minInclusive 2.0 ;
+    sh:path ap:cpkFloor .
 
-ap:InputVariableShape a sh:NodeShape ;
-    sh:targetClass ap:InputVariable ;
-    sh:property [
-        sh:path rdf:type ;
-        sh:hasValue p-plan:Variable ;
-        sh:message "Every ap:InputVariable must also explicitly declare rdf:type p-plan:Variable (sparql.ex does no RDFS inference)."
-    ] ;
-    sh:property [
-        sh:path ap:variableName ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:pattern "^[a-z][a-z0-9_]*$" ;
-        sh:message "An ap:InputVariable must carry a single snake_case ap:variableName."
-    ] ;
-    sh:property [
-        sh:path ap:valueDatatype ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:in ( "integer" "string" "uuid" "enum" ) ;
-        sh:message "ap:valueDatatype must be one of integer, string, uuid, enum."
-    ] ;
-    sh:property [
-        sh:path ap:requiredInput ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:boolean ;
-        sh:message "ap:requiredInput must be a single xsd:boolean."
-    ] ;
-    sh:property [
-        sh:path ap:domainScope ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:in ( "work_order" "intake" "exception" ) ;
-        sh:message "ap:domainScope must be one of work_order, intake, exception."
-    ] ;
-    sh:property [
-        sh:path [ sh:inversePath p-plan:hasInputVar ] ;
-        sh:minCount 1 ;
-        sh:message "Every ap:InputVariable must be bound as a p-plan:hasInputVar on at least one step."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.81> sh:hasValue "Art25_RetrievalAndErasure" ;
+    sh:maxCount 1 ;
+    sh:message "ap:Art25_RetrievalAndErasure must carry exactly the plan state Art25_RetrievalAndErasure." ;
+    sh:path ap:planState .
 
-ap:WorkOrderInputsBindingShape a sh:NodeShape ;
-    sh:targetNode ap:IngestMultimodal ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarNteCents ; sh:message "ap:IngestMultimodal must bind ap:VarNteCents." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarQuoteMinutes ; sh:message "ap:IngestMultimodal must bind ap:VarQuoteMinutes." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarTrade ; sh:message "ap:IngestMultimodal must bind ap:VarTrade." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarClientId ; sh:message "ap:IngestMultimodal must bind ap:VarClientId." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarProviderId ; sh:message "ap:IngestMultimodal must bind ap:VarProviderId." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarSiteId ; sh:message "ap:IngestMultimodal must bind ap:VarSiteId." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarTenantId ; sh:message "ap:IngestMultimodal must bind ap:VarTenantId." ] ;
-    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarProvenance ; sh:message "ap:IngestMultimodal must bind ap:VarProvenance." ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.82> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:message "An ap:InputVariable must carry a single snake_case ap:variableName." ;
+    sh:minCount 1 ;
+    sh:path ap:variableName ;
+    sh:pattern "^[a-z][a-z0-9_]*$" .
 
-ap:WorkOrderInputPayloadShape a sh:NodeShape ;
-    sh:targetClass ap:WorkOrderInputPayload ;
-    sh:property [
-        sh:path ap:nte_cents ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:integer ;
-        sh:minInclusive 1 ;
-        sh:message "nte_cents must be a positive integer >= 1."
-    ] ;
-    sh:property [
-        sh:path ap:quote_minutes ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:integer ;
-        sh:minInclusive 1 ;
-        sh:message "quote_minutes, when present, must be a positive integer >= 1."
-    ] ;
-    sh:property [
-        sh:path ap:trade ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:minLength 1 ;
-        sh:message "trade must be a non-empty string."
-    ] ;
-    sh:property [
-        sh:path ap:client_id ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" ;
-        sh:message "client_id must be a valid UUID string."
-    ] ;
-    sh:property [
-        sh:path ap:provider_id ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" ;
-        sh:message "provider_id, when present, must be a valid UUID string."
-    ] ;
-    sh:property [
-        sh:path ap:site_id ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" ;
-        sh:message "site_id, when present, must be a valid UUID string."
-    ] ;
-    sh:property [
-        sh:path ap:tenant_id ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:minLength 1 ;
-        sh:message "tenant_id must be a non-empty string."
-    ] ;
-    sh:property [
-        sh:path ap:provenance ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:in ( "real" "simulated" "stub" "pdf_ingest" ) ;
-        sh:message "provenance must be one of real, simulated, stub, pdf_ingest."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.83> sh:hasValue odrl:eq ;
+    sh:message "The charge constraint must be equality (odrl:eq); any positive charge is refused." ;
+    sh:path odrl:operator .
 
-# Workflow semantic layer shapes (courts: anti-vacuity via bin/conform mutation).
-ap:CapabilityShape a sh:NodeShape ;
-    sh:targetClass ap:Capability ;
-    sh:property [ sh:path ap:capabilityId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Za-z][A-Za-z0-9_]*([.][A-Za-z][A-Za-z0-9_]*)+$" ] ;
-    sh:property [ sh:path ap:family ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.84> rdf:first "bb_reactor" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.85> .
 
-ap:ProviderShape a sh:NodeShape ;
-    sh:targetClass ap:Provider ;
-    sh:property [ sh:path ap:providerId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path ap:providerModule ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path ap:cost ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ] ;
-    sh:property [ sh:path ap:supportsCapability ; sh:minCount 1 ; sh:class ap:Capability ] ;
-    sh:property [ sh:path ap:realization ; sh:minCount 1 ; sh:node ap:RealizationShape ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.85> rdf:first "ash_durable_reactor" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.31.125> .
 
-ap:RealizationShape a sh:NodeShape ;
-    sh:targetClass ap:Realization ;
-    sh:property [ sh:path ap:realizes ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ap:Capability ] ;
-    sh:property [ sh:path ap:adapter ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:in ("reactor_file" "reactor_req" "reactor_process" "ash_reactor" "local" "ultracode" "bb_reactor" "ash_durable_reactor" "ash_oban" "durable") ] ;
-    sh:property [ sh:path ap:operation ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path ap:stepOptions ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.86> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:taskId .
 
-ap:WorkflowShape a sh:NodeShape ;
-    sh:targetClass ap:Workflow ;
-    sh:property [ sh:path ap:workflowName ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path ap:goal ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path ap:hasTask ; sh:minCount 1 ; sh:class ap:Task ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.87> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:targetRuntime .
 
-# v26.11.16 ARD Tier 2 §4.1 (additive): a step's actuator binding must point
-# at a declared ap:Provider and its capability requirement at a declared
-# ap:Capability. SHACL-core only (ggen's CORE_ONLY boundary skips sh:sparql);
-# the "provider must support the required capability" join stays in
-# AshPPlan.Compiler. Falsifier: `ap:FanoutProviders ap:actuatedBy ap:WorkOrder .`
-# (a p-plan:Variable, not an ap:Provider) must be REFUSED by this shape.
-ap:StepBindingShape a sh:NodeShape ;
-    sh:targetClass p-plan:Step ;
-    sh:property [
-        sh:path ap:actuatedBy ;
-        sh:maxCount 1 ;
-        sh:class ap:Provider ;
-        sh:message "ap:actuatedBy must name exactly one declared ap:Provider; an actuator binding to anything else is refused at the semantic boundary."
-    ] ;
-    sh:property [
-        sh:path ap:requiresCapability ;
-        sh:class ap:Capability ;
-        sh:message "ap:requiresCapability on a step must reference a declared ap:Capability."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.88> sh:hasValue ap:VarClientId ;
+    sh:message "ap:IngestMultimodal must bind ap:VarClientId." ;
+    sh:path p-plan:hasInputVar .
 
-ap:TaskShape a sh:NodeShape ;
-    sh:targetClass ap:Task ;
-    sh:property [ sh:path ap:taskId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path ap:authorityCeiling ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "observe" "select" "construct" ) ;
-        sh:message "A task authority ceiling must be exactly one of observe, select or construct; none/plan/do are never admissible (courts: bin/conform-falsify)." ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.89> sh:hasValue ap:Clock_RetrievalWindow30Days ;
+    sh:message "The retrieval-and-erasure step must carry the Art. 25(2)(g) retrieval window." ;
+    sh:path ap:statutoryClock .
 
-# v26.11.29 gap closure (aleph wave 1, lane L09): GAP-05 statutory clocks and
-# GAP-04 actuation-step compensation/quorum shapes. SHACL-core only: ggen's
-# GraphLaw engine runs the CORE_ONLY boundary and silently skips sh:sparql, so
-# every invariant here is expressed with targetClass/targetNode, minCount,
-# maxCount, sh:class, sh:datatype and sh:hasValue. No sh:pattern is added
-# (the parity court pins exactly one [.]-form pattern in this file), and no
-# sh:node/sh:sparql (unproven or skipped on this engine).
-#
-# Falsifier contract (courts: test/gap04_gap05_closure_court_test.exs): each
-# exact-value pin below is proven non-vacuous there by mutating the ontology
-# value and watching this profile refuse, then weakening exactly the pin under
-# test and watching the same mutant admit.
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.9> sh:datatype xsd:integer ;
+    sh:hasValue 6 ;
+    sh:maxCount 1 ;
+    sh:message "The break-glass assertion sets exactly bit 6 (FLAG_BREAK_GLASS); bits 0..5 are occupied." ;
+    sh:path ap:setsFlagBit .
 
-# GAP-04: an fmam DO-surface step must name its opcode, its compensation step
-# and its witnessed quorum; anything less is refused at the semantic boundary.
-ap:ActuationStepShape a sh:NodeShape ;
-    sh:targetClass ap:ActuationStep ;
-    sh:property [
-        sh:path ap:fmamOpcode ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:message "An actuation step must name exactly one fmam DO-surface opcode; an unnamed DO surface is refused."
-    ] ;
-    sh:property [
-        sh:path ap:compensatedBy ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:class p-plan:Step ;
-        sh:message "Every actuation step must carry exactly one ap:compensatedBy naming a p-plan:Step of the saga; an un-compensated DO actuation is refused."
-    ] ;
-    sh:property [
-        sh:path ap:authorizedBy ;
-        sh:minCount 1 ;
-        sh:class ap:QuorumRequirement ;
-        sh:message "Every actuation step must be backed by a witnessed ap:QuorumRequirement; an actuation without a k-of-n quorum is refused."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.90> sh:hasValue "P1D"^^xsd:duration ;
+    sh:maxCount 1 ;
+    sh:message "The post-incident RONR review duty is capped at exactly 24 hours (P1D; the engine compares canonical durations, so PT24H and P1D are the same admitted bound)." ;
+    sh:path ap:maxDuration .
 
-ap:QuorumRequirementShape a sh:NodeShape ;
-    sh:targetClass ap:QuorumRequirement ;
-    sh:property [
-        sh:path ap:quorumKind ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:hasValue "k_of_n" ;
-        sh:message "A quorum requirement must be exactly one k_of_n (RONR) resolution; any other quorum arithmetic is refused."
-    ] ;
-    sh:property [
-        sh:path ap:witnessOpcode ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:hasValue "0x0101" ;
-        sh:message "A quorum requirement must witness through the 0x0101 graphlaw admission surface."
-    ] ;
-    sh:property [
-        sh:path ap:witnessFormat ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:hasValue "pccf736" ;
-        sh:message "A quorum requirement must carry a 736-byte PCCf witness."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.91> sh:hasValue "0x041F" ;
+    sh:maxCount 1 ;
+    sh:message "The shadow reconciliation requirement runs on exactly the 0x041F surface." ;
+    sh:path ap:fmamOpcode .
 
-# GAP-04: Seat AS-01 production activation needs BOTH hardware roles enrolled
-# and admits no cloud recovery path whatsoever.
-ap:SeatAs01EnrollmentShape a sh:NodeShape ;
-    sh:targetNode ap:SeatAs01DualKeyEnrollment ;
-    sh:property [
-        sh:path ap:requiresCredentialRole ;
-        sh:hasValue "primary_hw" ;
-        sh:message "Seat AS-01 dual-key enrollment must include a primary_hw hardware authenticator."
-    ] ;
-    sh:property [
-        sh:path ap:requiresCredentialRole ;
-        sh:hasValue "backup_hw" ;
-        sh:message "Seat AS-01 dual-key enrollment must include a distinct backup_hw hardware authenticator."
-    ] ;
-    sh:property [
-        sh:path ap:cloudRecoveryPath ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:hasValue "none" ;
-        sh:message "Seat AS-01 recovery admits no cloud KMS or IdP path; cloudRecoveryPath must be exactly one none."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.92> sh:minCount 1 ;
+    sh:node ap:RealizationShape ;
+    sh:path ap:realization .
 
-# GAP-05: a statutory clock cites its article exactly once and carries each
-# bound as at most one typed duration/date/decimal.
-ap:StatutoryClockShape a sh:NodeShape ;
-    sh:targetClass ap:StatutoryClock ;
-    sh:property [
-        sh:path ap:legalBasis ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:message "A statutory clock must cite exactly one legal basis."
-    ] ;
-    sh:property [
-        sh:path ap:maxDuration ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:duration ;
-        sh:message "ap:maxDuration, when present, must be a single xsd:duration."
-    ] ;
-    sh:property [
-        sh:path ap:minDuration ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:duration ;
-        sh:message "ap:minDuration, when present, must be a single xsd:duration."
-    ] ;
-    sh:property [
-        sh:path ap:durationWorkingDays ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:integer ;
-        sh:message "ap:durationWorkingDays, when present, must be a single xsd:integer."
-    ] ;
-    sh:property [
-        sh:path ap:extensionMax ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:duration ;
-        sh:message "ap:extensionMax, when present, must be a single xsd:duration."
-    ] ;
-    sh:property [
-        sh:path ap:chargeAmount ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:decimal ;
-        sh:message "ap:chargeAmount, when present, must be a single xsd:decimal."
-    ] ;
-    sh:property [
-        sh:path ap:chargeFreeFrom ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:date ;
-        sh:message "ap:chargeFreeFrom, when present, must be a single xsd:date."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.93> rdf:first "exception" ;
+    rdf:rest () .
 
-# GAP-05: the four statutory clocks, pinned to their exact Regulation values.
-ap:ClockNoticeCapShape a sh:NodeShape ;
-    sh:targetNode ap:Clock_NoticeCap2Months ;
-    sh:property [
-        sh:path ap:maxDuration ;
-        sh:hasValue "P2M"^^xsd:duration ;
-        sh:maxCount 1 ;
-        sh:message "The Art. 25(2)(d) notice cap is exactly P2M; a longer or differently typed notice clock is refused."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.94> sh:hasValue "0x0701" ;
+    sh:message "The break-glass assertion writes through exactly the 0x0701 surface." ;
+    sh:path ap:fmamOpcode .
 
-ap:ClockTransitionShape a sh:NodeShape ;
-    sh:targetNode ap:Clock_Transition30Days ;
-    sh:property [
-        sh:path ap:maxDuration ;
-        sh:hasValue "P30D"^^xsd:duration ;
-        sh:maxCount 1 ;
-        sh:message "The Art. 25(2)(a) switch-completion cap is exactly P30D; a slower transition clock is refused."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.95> sh:class p-plan:Plan ;
+    sh:maxCount 1 ;
+    sh:message "A variable belongs to exactly one p-plan:Plan." ;
+    sh:minCount 1 ;
+    sh:path p-plan:isVariableOfPlan .
 
-ap:ClockUnfeasibilityShape a sh:NodeShape ;
-    sh:targetNode ap:Clock_UnfeasibilityNotice14Workdays ;
-    sh:property [
-        sh:path ap:durationWorkingDays ;
-        sh:hasValue 14 ;
-        sh:maxCount 1 ;
-        sh:message "The technical-unfeasibility notice window is exactly 14 working days; a vendor skipping it is refused."
-    ] ;
-    sh:property [
-        sh:path ap:extensionMax ;
-        sh:hasValue "P7M"^^xsd:duration ;
-        sh:maxCount 1 ;
-        sh:message "The unfeasibility extension is capped at exactly P7M."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.96> sh:hasValue "pccf736" ;
+    sh:maxCount 1 ;
+    sh:message "A quorum requirement must carry a 736-byte PCCf witness." ;
+    sh:minCount 1 ;
+    sh:path ap:witnessFormat .
 
-ap:ClockRetrievalShape a sh:NodeShape ;
-    sh:targetNode ap:Clock_RetrievalWindow30Days ;
-    sh:property [
-        sh:path ap:minDuration ;
-        sh:hasValue "P30D"^^xsd:duration ;
-        sh:maxCount 1 ;
-        sh:message "The Art. 25(2)(g) retrieval window is at least exactly P30D; a shorter window clock is refused."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.97> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:owner .
 
-ap:ClockZeroChargesShape a sh:NodeShape ;
-    sh:targetNode ap:Clock_ZeroChargesFrom2027 ;
-    sh:property [
-        sh:path ap:chargeFreeFrom ;
-        sh:hasValue "2027-01-12"^^xsd:date ;
-        sh:maxCount 1 ;
-        sh:message "Art. 29(1) zero charges run from exactly 2027-01-12."
-    ] ;
-    sh:property [
-        sh:path ap:chargeAmount ;
-        sh:minInclusive 0.0 ;
-        sh:maxInclusive 0.0 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:decimal ;
-        sh:message "Art. 29(1) switching and egress charges are exactly 0.00 (numeric bounds, canonical-form safe)."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.98> sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:maxInclusive 0.0 ;
+    sh:message "The admitted charge is exactly 0.00 (numeric bounds, canonical-form safe)." ;
+    sh:minInclusive 0.0 ;
+    sh:path odrl:rightOperand .
 
-ap:ClockReview24hShape a sh:NodeShape ;
-    sh:targetNode ap:Clock_PostIncidentReview24h ;
-    sh:property [
-        sh:path ap:maxDuration ;
-        sh:hasValue "P1D"^^xsd:duration ;
-        sh:maxCount 1 ;
-        sh:message "The post-incident RONR review duty is capped at exactly 24 hours (P1D; the engine compares canonical durations, so PT24H and P1D are the same admitted bound)."
-    ] .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.31.99> sh:hasValue "Art25_NoticeIssued" ;
+    sh:maxCount 1 ;
+    sh:message "ap:Art25_NoticeIssued must carry exactly the plan state Art25_NoticeIssued." ;
+    sh:path ap:planState .
 
-# GAP-05: each switching step carries its exact statutory state string and at
-# least one clock; the strings are the cross-repo contract.
-ap:Art25NoticeIssuedShape a sh:NodeShape ;
-    sh:targetNode ap:Art25_NoticeIssued ;
-    sh:property [
-        sh:path ap:planState ;
-        sh:hasValue "Art25_NoticeIssued" ;
-        sh:maxCount 1 ;
-        sh:message "ap:Art25_NoticeIssued must carry exactly the plan state Art25_NoticeIssued."
-    ] ;
-    sh:property [
-        sh:path ap:statutoryClock ;
-        sh:minCount 1 ;
-        sh:class ap:StatutoryClock ;
-        sh:message "The notice step must carry at least one statutory clock."
-    ] .
-
-ap:Art25TransitionWindowShape a sh:NodeShape ;
-    sh:targetNode ap:Art25_TransitionWindow ;
-    sh:property [
-        sh:path ap:planState ;
-        sh:hasValue "Art25_TransitionWindow" ;
-        sh:maxCount 1 ;
-        sh:message "ap:Art25_TransitionWindow must carry exactly the plan state Art25_TransitionWindow."
-    ] ;
-    sh:property [
-        sh:path ap:statutoryClock ;
-        sh:minCount 1 ;
-        sh:class ap:StatutoryClock ;
-        sh:message "The transition step must carry at least one statutory clock."
-    ] .
-
-ap:Art30OpenExportIngestShape a sh:NodeShape ;
-    sh:targetNode ap:Art30_OpenExportIngest ;
-    sh:property [
-        sh:path ap:planState ;
-        sh:hasValue "Art30_OpenExportIngest" ;
-        sh:maxCount 1 ;
-        sh:message "ap:Art30_OpenExportIngest must carry exactly the plan state Art30_OpenExportIngest."
-    ] ;
-    sh:property [
-        sh:path ap:stepRequirement ;
-        sh:hasValue ap:ShadowReconciliationCpk2 ;
-        sh:maxCount 1 ;
-        sh:message "The Art. 30 ingest step must require exactly the 0x041F Cpk >= 2.0 shadow reconciliation."
-    ] .
-
-ap:Art25RetrievalAndErasureShape a sh:NodeShape ;
-    sh:targetNode ap:Art25_RetrievalAndErasure ;
-    sh:property [
-        sh:path ap:planState ;
-        sh:hasValue "Art25_RetrievalAndErasure" ;
-        sh:maxCount 1 ;
-        sh:message "ap:Art25_RetrievalAndErasure must carry exactly the plan state Art25_RetrievalAndErasure."
-    ] ;
-    sh:property [
-        sh:path ap:statutoryClock ;
-        sh:hasValue ap:Clock_RetrievalWindow30Days ;
-        sh:message "The retrieval-and-erasure step must carry the Art. 25(2)(g) retrieval window."
-    ] ;
-    sh:property [
-        sh:path ap:requiresArtifact ;
-        sh:hasValue ap:ErasureCertificateAodFossil ;
-        sh:message "The retrieval-and-erasure step must require the Art. 25(2)(h) complete-erasure .aod fossil."
-    ] .
-
-ap:ShadowReconciliationShape a sh:NodeShape ;
-    sh:targetNode ap:ShadowReconciliationCpk2 ;
-    sh:property [
-        sh:path ap:fmamOpcode ;
-        sh:hasValue "0x041F" ;
-        sh:maxCount 1 ;
-        sh:message "The shadow reconciliation requirement runs on exactly the 0x041F surface."
-    ] ;
-    sh:property [
-        sh:path ap:cpkFloor ;
-        sh:minInclusive 2.0 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:decimal ;
-        sh:message "The shadow reconciliation Cpk floor is at least 2.0; a weaker floor is refused."
-    ] ;
-    sh:property [
-        sh:path ap:airlockScope ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:message "The shadow reconciliation must bound its B = 1 airlock scope explicitly."
-    ] .
-
-# GAP-05: the odrl:Policy cartridge structure.
-ap:EuDataActPolicyShape a sh:NodeShape ;
-    sh:targetNode ap:EuDataActChargesPolicy ;
-    sh:property [
-        sh:path odrl:permission ;
-        sh:minCount 1 ;
-        sh:class odrl:Permission ;
-        sh:message "The charges policy must carry at least one odrl:Permission."
-    ] ;
-    sh:property [
-        sh:path odrl:obligation ;
-        sh:minCount 1 ;
-        sh:class odrl:Duty ;
-        sh:message "The charges policy must carry the erasure obligation."
-    ] .
-
-ap:SwitchPermissionShape a sh:NodeShape ;
-    sh:targetNode ap:EuDataActSwitchPermission ;
-    sh:property [
-        sh:path odrl:action ;
-        sh:hasValue odrl:use ;
-        sh:message "The switching permission's action must be odrl:use."
-    ] ;
-    sh:property [
-        sh:path odrl:constraint ;
-        sh:hasValue ap:SwitchOnOrAfter2027 ;
-        sh:message "The switching permission must be constrained to dates on or after 2027-01-12."
-    ] ;
-    sh:property [
-        sh:path odrl:duty ;
-        sh:hasValue ap:ZeroChargeDuty ;
-        sh:message "The switching permission must carry the zero-charge duty."
-    ] .
-
-ap:SwitchDateConstraintShape a sh:NodeShape ;
-    sh:targetNode ap:SwitchOnOrAfter2027 ;
-    sh:property [
-        sh:path odrl:leftOperand ;
-        sh:hasValue odrl:dateTime ;
-        sh:message "The switch-date constraint compares odrl:dateTime."
-    ] ;
-    sh:property [
-        sh:path odrl:operator ;
-        sh:hasValue odrl:gteq ;
-        sh:message "The switch-date constraint must be inclusive (odrl:gteq)."
-    ] ;
-    sh:property [
-        sh:path odrl:rightOperand ;
-        sh:hasValue "2027-01-12"^^xsd:date ;
-        sh:maxCount 1 ;
-        sh:message "The switch-date boundary is exactly 2027-01-12."
-    ] .
-
-ap:ZeroChargeConstraintShape a sh:NodeShape ;
-    sh:targetNode ap:ZeroEgressCharge ;
-    sh:property [
-        sh:path odrl:leftOperand ;
-        sh:hasValue odrl:payAmount ;
-        sh:message "The zero-charge constraint compares odrl:payAmount."
-    ] ;
-    sh:property [
-        sh:path odrl:operator ;
-        sh:hasValue odrl:eq ;
-        sh:message "The charge constraint must be equality (odrl:eq); any positive charge is refused."
-    ] ;
-    sh:property [
-        sh:path odrl:rightOperand ;
-        sh:minInclusive 0.0 ;
-        sh:maxInclusive 0.0 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:decimal ;
-        sh:message "The admitted charge is exactly 0.00 (numeric bounds, canonical-form safe)."
-    ] .
-
-ap:OdrlDutyShape a sh:NodeShape ;
-    sh:targetClass odrl:Duty ;
-    sh:property [
-        sh:path odrl:action ;
-        sh:minCount 1 ;
-        sh:message "Every odrl:Duty must name an odrl:action."
-    ] .
-
-ap:ErasureDutyShape a sh:NodeShape ;
-    sh:targetNode ap:ErasureCertificateDuty ;
-    sh:property [
-        sh:path odrl:action ;
-        sh:hasValue odrl:delete ;
-        sh:message "The erasure duty's action must be odrl:delete."
-    ] ;
-    sh:property [
-        sh:path ap:requiresArtifact ;
-        sh:hasValue ap:ErasureCertificateAodFossil ;
-        sh:message "The erasure duty must require the complete-erasure .aod fossil."
-    ] .
-
-ap:ReviewDutyShape a sh:NodeShape ;
-    sh:targetNode ap:PostIncidentReviewDuty ;
-    sh:property [
-        sh:path odrl:action ;
-        sh:hasValue odrl:compensate ;
-        sh:message "The post-incident review duty's action must be odrl:compensate."
-    ] ;
-    sh:property [
-        sh:path ap:statutoryClock ;
-        sh:hasValue ap:Clock_PostIncidentReview24h ;
-        sh:message "The post-incident review duty is bounded by the PT24H clock."
-    ] .
-
-# GAP-04: exact surface pins on the saga steps.
-ap:QuorumResolutionShape a sh:NodeShape ;
-    sh:targetNode ap:RonrQuorumResolution ;
-    sh:property [
-        sh:path ap:fmamOpcode ;
-        sh:hasValue "0x0101" ;
-        sh:message "The quorum resolution runs on exactly the 0x0101 surface."
-    ] ;
-    sh:property [
-        sh:path ap:witnessFormat ;
-        sh:hasValue "pccf736" ;
-        sh:message "The quorum resolution must produce a pccf736 witness."
-    ] .
-
-ap:BreakGlassAssertionShape a sh:NodeShape ;
-    sh:targetNode ap:BreakGlassAssertion ;
-    sh:property [
-        sh:path ap:fmamOpcode ;
-        sh:hasValue "0x0701" ;
-        sh:message "The break-glass assertion writes through exactly the 0x0701 surface."
-    ] ;
-    sh:property [
-        sh:path ap:setsFlagBit ;
-        sh:hasValue 6 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:integer ;
-        sh:message "The break-glass assertion sets exactly bit 6 (FLAG_BREAK_GLASS); bits 0..5 are occupied."
-    ] ;
-    sh:property [
-        sh:path ap:flagName ;
-        sh:hasValue "FLAG_BREAK_GLASS" ;
-        sh:message "The assertion flag must be named FLAG_BREAK_GLASS."
-    ] .
-
-ap:OcelAlertShape a sh:NodeShape ;
-    sh:targetNode ap:EmitCriticalOcelAlert ;
-    sh:property [
-        sh:path ap:fmamOpcode ;
-        sh:hasValue "0x0404" ;
-        sh:message "The alert emission runs on exactly the 0x0404 OCEL v2 surface."
-    ] ;
-    sh:property [
-        sh:path ap:severity ;
-        sh:hasValue "critical" ;
-        sh:message "A break-glass alert is exactly critical."
-    ] ;
-    sh:property [
-        sh:path ap:logFormat ;
-        sh:hasValue "ocel2" ;
-        sh:message "The alert log format is exactly ocel2."
-    ] .
-
-ap:WriteForwardRotationShape a sh:NodeShape ;
-    sh:targetNode ap:WriteForwardRotation ;
-    sh:property [
-        sh:path ap:fmamOpcode ;
-        sh:hasValue "0x0803" ;
-        sh:message "The rotation runs on exactly the 0x0803 pplan surface."
-    ] .
-
-ap:BurnLeaseNullifierShape a sh:NodeShape ;
-    sh:targetNode ap:BurnLeaseNullifier ;
-    sh:property [
-        sh:path ap:fmamOpcode ;
-        sh:hasValue "0x0505" ;
-        sh:message "The nullifier burn seals through exactly the 0x0505 surface."
-    ] .
-
-# FOND outcome individuals pin the exact standing strings; the switching plan
-# must admit all three nondeterministic outcomes.
-ap:OutcomeAliveShape a sh:NodeShape ;
-    sh:targetNode ap:OutcomeAlive ;
-    sh:property [ sh:path rdfs:label ; sh:hasValue "ALIVE" ; sh:maxCount 1 ;
-        sh:message "The ALIVE outcome individual must be labelled exactly ALIVE." ] .
-
-ap:OutcomeRefutedShape a sh:NodeShape ;
-    sh:targetNode ap:OutcomeRefuted ;
-    sh:property [ sh:path rdfs:label ; sh:hasValue "REFUTED" ; sh:maxCount 1 ;
-        sh:message "The REFUTED outcome individual must be labelled exactly REFUTED." ] .
-
-ap:OutcomeBlockedShape a sh:NodeShape ;
-    sh:targetNode ap:OutcomeBlocked ;
-    sh:property [ sh:path rdfs:label ; sh:hasValue "BLOCKED" ; sh:maxCount 1 ;
-        sh:message "The BLOCKED outcome individual must be labelled exactly BLOCKED." ] .
-
-ap:EuDataActOutcomesShape a sh:NodeShape ;
-    sh:targetNode ap:EuDataActSwitching ;
-    sh:property [ sh:path ap:planOutcome ; sh:hasValue ap:OutcomeAlive ;
-        sh:message "The switching plan must admit the ALIVE outcome." ] ;
-    sh:property [ sh:path ap:planOutcome ; sh:hasValue ap:OutcomeRefuted ;
-        sh:message "The switching plan must admit the REFUTED outcome." ] ;
-    sh:property [ sh:path ap:planOutcome ; sh:hasValue ap:OutcomeBlocked ;
-        sh:message "The switching plan must admit the BLOCKED outcome." ] .

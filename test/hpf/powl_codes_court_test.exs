@@ -96,7 +96,9 @@ defmodule AshPPlan.HPF.PowlCodesCourtTest do
   defp do_attempt(body) do
     {:ok, compile_reactor(body)}
   rescue
-    e in Spark.Error.DslError -> {:raised, Exception.message(e)}
+    e in Spark.Error.DslError ->
+      {:raised, Exception.message(e)}
+
     e in CompileError ->
       if Exception.message(e) =~ "POWL 2.0 separability verification failed" do
         {:raised, Exception.message(e)}
@@ -354,14 +356,20 @@ defmodule AshPPlan.HPF.PowlCodesCourtTest do
     @tag rw: 834
     test "control: the same compensator listed in known_compensators is clean" do
       body = "powl do\n  reversible? true\n  known_compensators [:vault_release]\nend\n"
-      assert [] == workflow_violations(body, [wf(:pay, kind: :actuate, compensated_by: :vault_release)])
+
+      assert [] ==
+               workflow_violations(body, [
+                 wf(:pay, kind: :actuate, compensated_by: :vault_release)
+               ])
     end
 
     @tag rw: 834
     test "with known_compensators declared, a compensator in neither set is refused" do
       body = "powl do\n  reversible? true\n  known_compensators [:vault_release]\nend\n"
 
-      msgs = workflow_violations(body, [wf(:pay, kind: :actuate, compensated_by: "urn:ap:comp:ghost")])
+      msgs =
+        workflow_violations(body, [wf(:pay, kind: :actuate, compensated_by: "urn:ap:comp:ghost")])
+
       assert has_violation?(msgs, "0xE834_MISSING_SAGA_COMPENSATOR: ")
       assert has_violation?(msgs, "neither a declared step nor a member of `known_compensators`")
 
@@ -370,7 +378,10 @@ defmodule AshPPlan.HPF.PowlCodesCourtTest do
     end
 
     test "empty known_compensators keeps the legacy behavior: IRI compensators stay clean" do
-      assert [] == workflow_violations(@rev, [wf(:pay, kind: :actuate, compensated_by: "urn:ap:comp:pay")])
+      assert [] ==
+               workflow_violations(@rev, [
+                 wf(:pay, kind: :actuate, compensated_by: "urn:ap:comp:pay")
+               ])
     end
   end
 

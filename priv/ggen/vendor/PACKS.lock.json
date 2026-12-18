@@ -699,20 +699,20 @@
         {
           "path": "workflow-corpus-pack/fixtures/05-hddl-decomposition/fixture.ttl",
           "source_path": "packs/workflow-corpus-pack/fixtures/05-hddl-decomposition/fixture.ttl",
-          "patched": false,
-          "sha256": "3b34316cc418ba7dfc8f0437bc22db14058348fbd573200ebe7572b401995bcd"
+          "patched": true,
+          "sha256": "e5fbd6565c3e2f99496ca7fcb3603acc41525591d04d0ee3c13ada69c8aafb75"
         },
         {
           "path": "workflow-corpus-pack/fixtures/05-hddl-decomposition/negative-dropped-subtask.ttl",
           "source_path": "packs/workflow-corpus-pack/fixtures/05-hddl-decomposition/negative-dropped-subtask.ttl",
-          "patched": false,
-          "sha256": "43c6d88d793894198c1842da2e98e691ebbe392eabaea8143a5399cb71ce7f9f"
+          "patched": true,
+          "sha256": "525a49a777ad66b22339075e2595810b45fe1d55d3c6df3df955078578a5dd68"
         },
         {
           "path": "workflow-corpus-pack/fixtures/05-hddl-decomposition/negative-wrong-method.ttl",
           "source_path": "packs/workflow-corpus-pack/fixtures/05-hddl-decomposition/negative-wrong-method.ttl",
-          "patched": false,
-          "sha256": "1c82c91eac0578a4cd87070c89366b871e98ae3c0f9f0a361770da9508187934"
+          "patched": true,
+          "sha256": "58b6bb49eaf8e03c9f703daf6125d54542b732b819e447d9ed0573fe226aea9a"
         },
         {
           "path": "workflow-corpus-pack/fixtures/06-fond-replanning/expected.md",
@@ -723,8 +723,8 @@
         {
           "path": "workflow-corpus-pack/fixtures/06-fond-replanning/fixture.ttl",
           "source_path": "packs/workflow-corpus-pack/fixtures/06-fond-replanning/fixture.ttl",
-          "patched": false,
-          "sha256": "a66b32cf42849bbae78b31b2d6fdf6bd30b39397088490dfd10a9a838e96f294"
+          "patched": true,
+          "sha256": "1d4b1d9ff57c8374b850e6116cbaed42e0bda0b28d383f51dff2858884b014d5"
         },
         {
           "path": "workflow-corpus-pack/fixtures/06-fond-replanning/negative-happy-path.ttl",
@@ -747,20 +747,20 @@
         {
           "path": "workflow-corpus-pack/fixtures/07-durability-evidence/fixture.ttl",
           "source_path": "packs/workflow-corpus-pack/fixtures/07-durability-evidence/fixture.ttl",
-          "patched": false,
-          "sha256": "4a01977ad79f8ca0056af1cf1651b4c37aa1a254a2dd6dfe88c7a4e1098bdaea"
+          "patched": true,
+          "sha256": "d7a8eb392ee2ceb858124106ec91df7bf6ec433e3d31f452d908447e288b731b"
         },
         {
           "path": "workflow-corpus-pack/fixtures/07-durability-evidence/negative-lost-outcome.ttl",
           "source_path": "packs/workflow-corpus-pack/fixtures/07-durability-evidence/negative-lost-outcome.ttl",
-          "patched": false,
-          "sha256": "13475bba0b4106db6537a4c03b27b4d08619624eef7dcc1d863f705697608296"
+          "patched": true,
+          "sha256": "f5190154aec8e6923c7bfdaaf58b80cd5e427bc336a13862cb1c7e0302ce4572"
         },
         {
           "path": "workflow-corpus-pack/fixtures/07-durability-evidence/negative-reexecuted-evidenced.ttl",
           "source_path": "packs/workflow-corpus-pack/fixtures/07-durability-evidence/negative-reexecuted-evidenced.ttl",
-          "patched": false,
-          "sha256": "5f92ffcb2de71a998406ad9940b40616d06299d8164b1c277966fdd31197dd42"
+          "patched": true,
+          "sha256": "14f1c9519631cf9a3715f1aa6b7adfdded8a499734540bcde244eb5f1c54378f"
         },
         {
           "path": "workflow-corpus-pack/fixtures/08-sa2a-remote-refusal/expected.md",
@@ -771,8 +771,8 @@
         {
           "path": "workflow-corpus-pack/fixtures/08-sa2a-remote-refusal/fixture.ttl",
           "source_path": "packs/workflow-corpus-pack/fixtures/08-sa2a-remote-refusal/fixture.ttl",
-          "patched": false,
-          "sha256": "590c3349b8848ceb3b0076c41847b0ee43c150b41f8eca216ab69777310a8c45"
+          "patched": true,
+          "sha256": "839278e3404db174afd31e6fed2b30344dd4ecfaa7adafe109415d69532677d2"
         },
         {
           "path": "workflow-corpus-pack/fixtures/08-sa2a-remote-refusal/negative-ambient-authority.ttl",

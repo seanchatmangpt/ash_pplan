@@ -193,7 +193,7 @@ defmodule AshPPlan.MirrorSim.Ext08Test do
 
     {200, r} = post(base, "/ext08/cached/identity", %{"scenario" => s, "opts" => opts})
     assert r["identity"] == Base.encode16(Cached.identity(run!(s), direct_opts), case: :lower)
-    assert r["bytes"] == 32
+    assert r["bytes"] == 64
 
     {200, other} =
       post(base, "/ext08/cached/identity", %{

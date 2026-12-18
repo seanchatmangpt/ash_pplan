@@ -1,0 +1,144 @@
+# ash_pplan v26.12.18 x planlaw v26.12.18 Integration Manifest (Stage 2 / Wave A)
+# Read-only sealed manifest (chmod 0444). Any 1-byte drift triggers 0xE811.
+
+[projection_seal]
+read_only = true
+source_graph_oid = "urn:oid:1.3.6.1.4.1.0.20.20261218.20"
+source_graph_path = "priv/ontology/planlaw_bridge.ttl"
+source_graph_sha512 = "ni:///sha-512;Zq1j6lRyyN2e_W1lj1GdpCQhl0546nqvK2gn-Os7xM7SDSxsh3pvw6gT40Y7YAH3PNVb88ZNbYd3Ue13PAMulw"
+root_ontology_path = "ontology.ttl"
+root_ontology_sha512 = "ni:///sha-512;6Mbvez-wvrMZEHz8DnNmCvIfadL9HKf1vzOdasoLhZCbntvN8eeYZ0Jue5GA4iNcjeswDwQJhllQQTEriQRK4A"
+wasm_artifact_path = "priv/wasm/planlaw_wasm.wasm"
+wasm_artifact_sha512 = "ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA"
+wasm_artifact_bytes = 179864
+upstream_planlaw_source_graph_oid = "urn:oid:1.3.6.1.4.1.0.20.20261217.2"
+upstream_planlaw_source_graph_sha512 = "ni:///sha-512;ZxiDU3Cowz9QPkR4RFELlTwEod2yORrnfNzWtgfluyORsdNRC-vfCD4d2rrTENlcJkEQRdh6WNFOefO5Qr_V8A"
+canonicalization = "SHA-512-FILE"
+receipt_phase = "SHA-512-CHAIN-PHASE0"
+standing_target = "ALIVE_PHASE0"
+ga_eligible = false
+dcat_enabled = false
+blank_nodes = 0
+crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
+drift_refusal = "0xE811"
+ifr_refusal = "0xE812"
+ifr_converged = true
+ifr_engine_verdict = "earl:passed"
+ifr_engines = ["rapper", "eye-v11.23.1"]
+graphlaw_main_cli_present = false
+graphlaw_main_cli_status = "MISSING_LOCAL"
+git_head_at_seal = "521faf3e8789bee174597bc1af4f1393667a019b"
+note = "graphlaw main CLI binary is absent locally ([NOT FOUND ON MACHINE] per Stage 1 #10 / GAP-APPL-12); local Turtle/ground-IRI validation uses rapper and EYE v11.23.1 while upstream Stratified-Datalog/SQL-RDF IFR remains partial until graphlaw main CLI is built."
+
+[wasm_wafer]
+path = "priv/wasm/planlaw_wasm.wasm"
+source_origin = "~/planlaw/target/wasm32-unknown-unknown/release/planlaw_wasm.wasm"
+target_triple = "wasm32-unknown-unknown"
+bytes = 179864
+max_bytes = 524288
+measured_initial_pages = 169
+max_initial_pages = 192
+measured_unreachable_traps = 36
+max_unreachable_traps = 64
+hot_path_worker_recycle = false
+precompile_shared_wasm_module = true
+wasm_soak_max_page_growth = 0
+memory_layout_note = "11,075,584 B static no-alloc arena + 1 MiB stack (169 initial pages); 0 dynamic page growth across 100,000-call soak."
+sha512_ni = "ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA"
+sha512_hex = "b7c398e54656c93b1a5ff6b01fb708da63880f804133b6ce7ee4b58617bb67b1b80184a9dc459f0d8f1de3cd390750868c9f901ec61ffcdac7396a4fa8b35004"
+section2_imports = 0
+float_simd_opcodes = 0
+exports = [
+  "memory",
+  "planlaw_abi_version",
+  "planlaw_alloc",
+  "planlaw_alloc_aod",
+  "planlaw_exec",
+  "planlaw_execute_aod",
+  "planlaw_free",
+  "planlaw_free_aod",
+  "planlaw_seal",
+  "planlaw_set_seed",
+  "planlaw_set_tick",
+]
+wire_protocol = "planlaw-slice-v1"
+aod_magic = "PLAWAOD1"
+aod_trailer_magic = "CTRT0001"
+aod_seal_required = true
+aod_unsealed_refusal = "0xE605"
+
+[opcodes]
+range = "0x0301..=0x0320"
+count = 32
+codes = [
+  "0x0301", "0x0302", "0x0303", "0x0304", "0x0305", "0x0306", "0x0307", "0x0308",
+  "0x0309", "0x030A", "0x030B", "0x030C", "0x030D", "0x030E", "0x030F", "0x0310",
+  "0x0311", "0x0312", "0x0313", "0x0314", "0x0315", "0x0316", "0x0317", "0x0318",
+  "0x0319", "0x031A", "0x031B", "0x031C", "0x031D", "0x031E", "0x031F", "0x0320",
+]
+
+[opcodes.authorities]
+"0x0301" = "planlaw_classical::ehc_gbfs"
+"0x0302" = "planlaw_classical::astar_lmcut"
+"0x0303" = "planlaw_width::iw_bfws"
+"0x0304" = "planlaw_htn::csr_progression"
+"0x0305" = "planlaw_fond::and_star_cyclic"
+"0x0306" = "planlaw_chronicle::stn_farkas"
+"0x0307" = "planlaw_datalog::purrdf_seminaive"
+"0x0308" = "planlaw_epistemic::lrtdp_mcts"
+"0x0309" = "planlaw_lp::simplex_saddle_i64"
+"0x030A" = "planlaw_clearing::gale_shapley_roth"
+"0x030B" = "planlaw_clearing::vcg_clarke_pivot"
+"0x030C" = "planlaw_ocel::powl_token_replay"
+"0x030D" = "planlaw_clearing::core_auction"
+"0x030E" = "planlaw_clearing::dispatch_mcf"
+"0x030F" = "planlaw_abi::structural_router"
+"0x0310" = "planlaw_lp::ce_simplex"
+"0x0311" = "planlaw_lp::myerson_ironed"
+"0x0312" = "planlaw_ocel::align_dijkstra"
+"0x0313" = "planlaw_ocel::drift_spc"
+"0x0314" = "planlaw_ocel::objcentric_flatten"
+"0x0315" = "planlaw_powl::admit_legacy"
+"0x0316" = "planlaw_powl::check_sese"
+"0x0317" = "planlaw_admit::admit"
+"0x0318" = "planlaw_cert::verify_witness"
+"0x0319" = "planlaw_escalation::escalate_witness"
+"0x031A" = "planlaw_clearing::moulin_median"
+"0x031B" = "planlaw_admm::federated_clear"
+"0x031C" = "planlaw_hdrtp::replan_ortact"
+"0x031D" = "planlaw_escrow::net_syndicate"
+"0x031E" = "planlaw_fond::method_fond_acyclic"
+"0x031F" = "planlaw_fond::method_fond_cyclic"
+"0x0320" = "planlaw_classical::lmcut_incremental"
+
+[ifr_status]
+graphlaw_main_cli_present = false
+graphlaw_main_cli_status = "MISSING_LOCAL"
+graphlaw_sub_binaries_present = [
+  "graphlaw-verify",
+  "graphlaw-attest",
+  "graphlaw-genesis",
+  "graphlaw_ocel_export",
+]
+eye_version = "EYE v11.23.1 (2025-11-07)"
+ggen_bin = "~/.local/bin/ggen"
+ggen_version = "ggen 26.11.5"
+rapper_verified = true
+bridge_ttl_triples = 228
+stratified_datalog_status = "PARTIAL_NON_STRATIFIED"
+sql_rdf_duckdb_feature = "OFF_BY_DEFAULT"
+
+[edge_and_runtime_bounds]
+wip_ceiling = 1
+max_loop_years = 400
+forbid_popcorn_js_run = true
+hot_path_worker_recycle = false
+precompile_shared_wasm_module = true
+wasm_soak_max_page_growth = 0
+popcorn_refusal = "0xE864"
+ambient_clock_refusal = "0xE895"
+blank_node_refusal = "0xE880"
+private_http_iri_refusal = "0xE881"
+digest_mismatch_refusal = "0xE882"
+drift_refusal = "0xE811"
+ifr_refusal = "0xE812"

@@ -56,10 +56,9 @@ defmodule AshPPlan.Chronon.Tzif do
     if v2_off + 44 > byte_size(data) do
       {:error, :"0xE88A"}
     else
-      <<_skip::binary-size(^v2_off), "TZif", _ver, _res::binary-size(15),
-        _isut::big-unsigned-32, _isstd::big-unsigned-32, _leap::big-unsigned-32,
-        timecnt::big-unsigned-32, typecnt::big-unsigned-32, _char::big-unsigned-32,
-        body::binary>> = data
+      <<_skip::binary-size(^v2_off), "TZif", _ver, _res::binary-size(15), _isut::big-unsigned-32,
+        _isstd::big-unsigned-32, _leap::big-unsigned-32, timecnt::big-unsigned-32,
+        typecnt::big-unsigned-32, _char::big-unsigned-32, body::binary>> = data
 
       trans_len = timecnt * 8
       ttinfo_len = typecnt * 6
@@ -92,7 +91,10 @@ defmodule AshPPlan.Chronon.Tzif do
     {:ok, elem(utoffs, 0)}
   end
 
-  def utc_offset_at(%__MODULE__{transitions: trans, type_indices: idxs, utoffs: utoffs, timecnt: n}, unix_sec) do
+  def utc_offset_at(
+        %__MODULE__{transitions: trans, type_indices: idxs, utoffs: utoffs, timecnt: n},
+        unix_sec
+      ) do
     if unix_sec < elem(trans, 0) do
       {:ok, elem(utoffs, 0)}
     else

@@ -1,17 +1,34 @@
 @prefix ap: <https://w3id.org/ash-pplan#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-# SHACL shape mirroring AshPPlan.CapabilityPack.validate/1.
-# A pack declares capabilities; it never grants authority above :construct.
-
 ap:CapabilityPackShape a sh:NodeShape ;
-    sh:targetClass ap:CapabilityPack ;
-    sh:property [ sh:path ap:packId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path ap:declaresCapability ; sh:minCount 1 ; sh:nodeKind sh:IRI ] ;
-    sh:property [
-        sh:path ap:authorityCeiling ;
-        sh:maxCount 1 ;
-        sh:in ( "observe" "select" "construct" ) ;
-        sh:message "A capability pack may not declare an authority ceiling above construct."
-    ] .
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.30.1>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.30.3>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.30.4> ;
+    sh:targetClass ap:CapabilityPack .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.30.1> sh:minCount 1 ;
+    sh:nodeKind sh:IRI ;
+    sh:path ap:declaresCapability .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.30.2> rdf:first "construct" ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.30.3> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path ap:packId .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.30.4> sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.30.5> ;
+    sh:maxCount 1 ;
+    sh:message "A capability pack may not declare an authority ceiling above construct." ;
+    sh:path ap:authorityCeiling .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.30.5> rdf:first "observe" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.30.6> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.30.6> rdf:first "select" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.30.2> .
+

@@ -18,7 +18,7 @@
     },
     "subject_id": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "pattern": "^ni:///sha-512;[A-Za-z0-9_-]{86}$"
     },
     "source": {
       "enum": [

@@ -9,11 +9,15 @@ defmodule AshPPlan.Session.BridgeTest do
   @moduletag :tmp_dir
 
   defp open(dir, id \\ :store_a),
-    do: start_supervised!(Supervisor.child_spec({Dets, path: Path.join(dir, "session.dets")}, id: id))
+    do:
+      start_supervised!(
+        Supervisor.child_spec({Dets, path: Path.join(dir, "session.dets")}, id: id)
+      )
 
   test "a parked session survives a store restart and resumes on signal", %{tmp_dir: dir} do
     store = open(dir)
     {:ok, rec} = Engine.start(store, %{id: "sess-1"}, @opts)
+
     assert {:ok, %{status: :waiting, parked?: true, waiting_on: ["step_up"]}} =
              Bridge.park(store, rec.id, "step_up", @opts)
 
@@ -23,7 +27,9 @@ defmodule AshPPlan.Session.BridgeTest do
     assert {:ok, %{status: :waiting, parked?: true, waiting_on: ["step_up"]}} =
              Bridge.hydrate(store2, "sess-1", @opts)
 
-    assert {:ok, %{status: :pending}} = Bridge.signal(store2, "sess-1", "step_up", %{ok: true}, @opts)
+    assert {:ok, %{status: :pending}} =
+             Bridge.signal(store2, "sess-1", "step_up", %{ok: true}, @opts)
+
     assert Dets.get_run(store2, "sess-1").status == :pending
   end
 

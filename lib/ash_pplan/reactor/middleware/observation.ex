@@ -44,7 +44,8 @@ defmodule AshPPlan.Reactor.Middleware.Observation do
   end
 
   @impl true
-  def init(context), do: {:ok, Map.put(context, @started, {DateTime.utc_now(), mono()})}
+  def init(context),
+    do: {:ok, Map.put(context, @started, {AshPPlan.Reactor.Durable.Clock.now(), mono()})}
 
   @impl true
   def complete(result, context), do: run_done(:succeeded, :stop, result, context)
@@ -115,7 +116,7 @@ defmodule AshPPlan.Reactor.Middleware.Observation do
 
     :telemetry.execute(
       [:ash_pplan, :observation, :step, phase],
-      %{system_time: System.system_time()},
+      %{system_time: AshPPlan.Reactor.Durable.Clock.system_time()},
       meta
     )
   end
@@ -133,7 +134,7 @@ defmodule AshPPlan.Reactor.Middleware.Observation do
     %Event{
       id: "#{run}/#{identity.task}/#{phase}",
       activity: act[phase],
-      timestamp: DateTime.utc_now(),
+      timestamp: AshPPlan.Reactor.Durable.Clock.now(),
       objects: [
         {"WorkflowRun", run, "run"},
         {"Capability", "cap:" <> to_string(identity.capability), "capability"}
@@ -146,7 +147,9 @@ defmodule AshPPlan.Reactor.Middleware.Observation do
   defp run_done(status, phase, payload, context) do
     case context do
       %{@key => %{subject: subject, workflow: workflow}} ->
-        {started_at, mono0} = Map.get(context, @started, {DateTime.utc_now(), mono()})
+        {started_at, mono0} =
+          Map.get(context, @started, {AshPPlan.Reactor.Durable.Clock.now(), mono()})
+
         run_id = run_id(context)
 
         receipt = %ExecutionReceipt{
@@ -154,7 +157,7 @@ defmodule AshPPlan.Reactor.Middleware.Observation do
           run_id: run_id,
           status: status,
           started_at: started_at,
-          finished_at: DateTime.utc_now(),
+          finished_at: AshPPlan.Reactor.Durable.Clock.now(),
           duration_us: max(mono() - mono0, 0),
           # Same canonical digest as the direct execution path: the middleware
           # outcome is normalized to a Reactor outcome shape and delegated to

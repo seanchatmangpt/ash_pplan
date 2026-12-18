@@ -277,7 +277,7 @@ defmodule AshPPlan.ExecutionReceipt do
 
   @doc false
   def observe(plan_iri, run_id, outcome, started_at, started_mono, opts \\ []) do
-    finished_at = DateTime.utc_now()
+    finished_at = AshPPlan.Reactor.Durable.Clock.now()
     duration_us = System.monotonic_time(:microsecond) - started_mono
 
     %__MODULE__{

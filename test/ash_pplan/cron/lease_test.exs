@@ -269,6 +269,7 @@ defmodule AshPPlan.Cron.LeaseTest do
 
       assert Enum.map(plan.attested, & &1.state) ==
                Enum.map(1..(length(@ticks) - 1), fn _ -> :missed_coalesced_attested end)
+
       refute plan.halted
     end
 
@@ -439,6 +440,135 @@ defmodule AshPPlan.Cron.LeaseTest do
       assert snap_anon.ticks[@t0].state == :fired_completed
       assert snap_named.last_digest == sealed_named.digest
       assert snap_anon.last_digest == sealed_anon.digest
+    end
+  end
+
+  describe "same-name start collision regression (WA-L2, FM_BURNIN_8H driver)" do
+    # The burn-in collision class: two arbiters started with THE SAME explicit
+    # name atom (not anonymous, and not merely the old fixed ETS label). Pinned
+    # law: the GenServer registration collision is the lawful typed outcome —
+    # `{:error, {:already_started, pid}}` naming the SURVIVOR — the refused
+    # arbiter's init (including its per-name ETS table derivation) never runs,
+    # and the survivor's schedule state is untouched by the refused start.
+
+    test "red: second start on the same explicit name is typed {:error, {:already_started, _}}" do
+      named = :"lease_wal2_#{System.unique_integer([:positive])}"
+
+      first =
+        start_supervised!(%{
+          id: {:lease_wal2_first, named},
+          start: {Lease, :start_link, [[name: named]]}
+        })
+
+      # the survivor seals tick 1 before the collision attempt
+      assert {:ok, granted1} = Lease.acquire(first, "sched", @t0, tick_seq: 1, now: @t0, ttl: 10)
+      assert granted1.state == :lease_active
+
+      assert {:ok, sealed1} = Lease.complete(first, "sched", @t0, now: @t0 + 1)
+      assert sealed1.state == :fired_completed
+
+      # same explicit name atom: the registration collision is lawful and
+      # typed, and it names the surviving arbiter's pid
+      assert {:error, {:already_started, ^first}} = Lease.start_link(name: named)
+      assert Process.alive?(first)
+
+      # the refused start's init — the per-name ETS derivation — never ran, so
+      # the survivor's digest chain is intact: the next acquire is admitted on
+      # the sealed prev_digest and the sequence continues 1 -> 2 cleanly (a
+      # corrupted or wiped table would surface as a prev_digest-mismatch or
+      # tick-seq-gap refusal here). The tick-2 acquire goes through the
+      # registered NAME to prove the name still resolves to the survivor.
+      assert {:ok, granted2} =
+               Lease.acquire(named, "sched", @t0 + 60,
+                 tick_seq: 2,
+                 now: @t0 + 60,
+                 ttl: 10,
+                 prev_digest: sealed1.digest
+               )
+
+      assert granted2.tick_seq == 2
+
+      assert {:ok, sealed2} = Lease.complete(first, "sched", @t0 + 60, now: @t0 + 61)
+      assert sealed2.state == :fired_completed
+
+      assert {:ok, snap} = Lease.snapshot(first, "sched")
+      assert snap.seq == 2
+      assert snap.last_digest == sealed2.digest
+      assert snap.active == nil
+      assert map_size(snap.ticks) == 2
+      assert snap.ticks[@t0].state == :fired_completed
+      assert snap.ticks[@t0].receipt == sealed1.receipt
+      assert snap.ticks[@t0 + 60].state == :fired_completed
+      assert snap.ticks[@t0 + 60].receipt == sealed2.receipt
+    end
+
+    test "two differently named arbiters interleave acquires on the same schedule id without cross-talk" do
+      name_a = :"lease_wal2_a_#{System.unique_integer([:positive])}"
+      name_b = :"lease_wal2_b_#{System.unique_integer([:positive])}"
+
+      arbiter_a =
+        start_supervised!(%{
+          id: {:lease_wal2_a, name_a},
+          start: {Lease, :start_link, [[name: name_a]]}
+        })
+
+      arbiter_b =
+        start_supervised!(%{
+          id: {:lease_wal2_b, name_b},
+          start: {Lease, :start_link, [[name: name_b]]}
+        })
+
+      # Interleaved on the SAME schedule id: b's first acquire lands while a's
+      # tick-1 lease is still ACTIVE on a's own table — a shared table would
+      # refuse it as CRON-E008 overlap; two grants prove per-instance tables.
+      assert {:ok, a1} = Lease.acquire(arbiter_a, "sched", @t0, tick_seq: 1, now: @t0, ttl: 10)
+      assert {:ok, b1} = Lease.acquire(arbiter_b, "sched", @t0, tick_seq: 1, now: @t0, ttl: 10)
+      assert a1.state == :lease_active
+      assert b1.state == :lease_active
+
+      assert {:ok, sealed_a1} = Lease.complete(arbiter_a, "sched", @t0, now: @t0 + 1)
+      assert {:ok, sealed_b1} = Lease.complete(arbiter_b, "sched", @t0, now: @t0 + 1)
+
+      # b's second acquire runs BEFORE a's: each arbiter independently advances
+      # its own seq chain 1 -> 2 against the same schedule id
+      assert {:ok, b2} =
+               Lease.acquire(arbiter_b, "sched", @t0 + 60,
+                 tick_seq: 2,
+                 now: @t0 + 60,
+                 ttl: 10,
+                 prev_digest: sealed_b1.digest
+               )
+
+      assert {:ok, a2} =
+               Lease.acquire(arbiter_a, "sched", @t0 + 60,
+                 tick_seq: 2,
+                 now: @t0 + 60,
+                 ttl: 10,
+                 prev_digest: sealed_a1.digest
+               )
+
+      assert b2.tick_seq == 2
+      assert a2.tick_seq == 2
+
+      assert {:ok, sealed_a2} = Lease.complete(arbiter_a, "sched", @t0 + 60, now: @t0 + 61)
+      assert {:ok, sealed_b2} = Lease.complete(arbiter_b, "sched", @t0 + 60, now: @t0 + 61)
+
+      assert {:ok, snap_a} = Lease.snapshot(arbiter_a, "sched")
+      assert {:ok, snap_b} = Lease.snapshot(arbiter_b, "sched")
+
+      # independent seq chains: each snapshot carries exactly its own two
+      # sealed ticks and its own digest chain — zero cross-arbiter
+      # contamination (a shared table would show 4 tick rows per snapshot)
+      assert snap_a.seq == 2
+      assert snap_b.seq == 2
+      assert map_size(snap_a.ticks) == 2
+      assert map_size(snap_b.ticks) == 2
+      assert snap_a.last_digest == sealed_a2.digest
+      assert snap_b.last_digest == sealed_b2.digest
+      assert snap_a.ticks[@t0].receipt == sealed_a1.receipt
+      assert snap_b.ticks[@t0].receipt == sealed_b1.receipt
+      assert snap_a.ticks[@t0 + 60].receipt == sealed_a2.receipt
+      assert snap_b.ticks[@t0 + 60].receipt == sealed_b2.receipt
     end
   end
 end

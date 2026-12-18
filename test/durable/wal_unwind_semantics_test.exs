@@ -75,7 +75,7 @@ defmodule AshPPlan.Reactor.Durable.WalUnwindSemanticsTest do
     {:ok, _} =
       store_mod.start_run(store, %{
         id: run_id,
-        context: %{@identity_key => %{subject: "sha256:f8"}}
+        context: %{@identity_key => %{subject: "ni:///sha-512;f8"}}
       })
 
     for {key, name, i} <- steps do
@@ -247,7 +247,7 @@ defmodule AshPPlan.Reactor.Durable.WalUnwindSemanticsTest do
       run_wal = seed_run(Wal, wal, "dw", steps)
       run_ets = seed_run(Ets, ets, "de", steps)
 
-      context = %{@identity_key => %{subject: "sha256:f8", workflow: "f8"}}
+      context = %{@identity_key => %{subject: "ni:///sha-512;f8", workflow: "f8"}}
 
       assert {:ok, _unresolved} = Unwind.run(wal, run_wal, context: context, store_module: Wal)
       assert {:ok, _} = Unwind.run(ets, run_ets, context: context, store_module: Ets)

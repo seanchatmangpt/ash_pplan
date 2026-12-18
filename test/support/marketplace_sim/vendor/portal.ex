@@ -1,13 +1,13 @@
 defmodule AshPPlan.Sim.Marketplace.Vendor.Portal do
   @moduledoc """
   In-process simulation of the vendor signup portal: issues and verifies
-  structured JWTs (Base64url(header).Base64url(payload).Base64url(HMAC-SHA256 sig))
+  structured JWTs (Base64url(header).Base64url(payload).Base64url(HMAC-SHA512 sig))
   with claims `sub`, `exp`, `aud`.
   """
 
   use GenServer
 
-  @alg "HS256"
+  @alg "HS512"
 
   # -- client API --
 
@@ -94,7 +94,7 @@ defmodule AshPPlan.Sim.Marketplace.Vendor.Portal do
   end
 
   defp sig_b64(secret, signing_input) do
-    :crypto.mac(:hmac, :sha256, secret, signing_input) |> b64url_encode()
+    :crypto.mac(:hmac, :sha512, secret, signing_input) |> b64url_encode()
   end
 
   defp b64url_encode(bin), do: Base.url_encode64(bin, padding: false)

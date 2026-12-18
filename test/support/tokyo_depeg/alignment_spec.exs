@@ -18,8 +18,8 @@
   ],
   effect_invariants: [
     %{
-      id: :blake3_over_jcs,
-      expr: "effect_identity = BLAKE3(JCS_canonical(order_payload))",
+      id: :sha512_over_jcs,
+      expr: "effect_identity = SHA-512(JCS_canonical(order_payload))",
       kind: :hash
     },
     %{

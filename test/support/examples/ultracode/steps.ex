@@ -75,7 +75,7 @@ defmodule AshPPlan.Examples.UltraCode.Steps do
         %{frontier: frontier, selected: id} =
           AshPPlan.Examples.UltraCode.Steps.upstream(arguments)
 
-        digest = :crypto.hash(:sha256, to_string(id)) |> Base.encode16(case: :lower)
+        digest = :crypto.hash(:sha512, to_string(id)) |> Base.encode16(case: :lower)
 
         {:ok,
          %{
@@ -113,7 +113,7 @@ defmodule AshPPlan.Examples.UltraCode.Steps do
         AshPPlan.Examples.UltraCode.Steps.upstream(arguments)
 
       closed? = Enum.any?(frontier, &(&1.id == id and &1.status == :closed))
-      expected = :crypto.hash(:sha256, to_string(id)) |> Base.encode16(case: :lower)
+      expected = :crypto.hash(:sha512, to_string(id)) |> Base.encode16(case: :lower)
 
       if closed? and result.digest == expected do
         {:ok,
@@ -136,7 +136,7 @@ defmodule AshPPlan.Examples.UltraCode.Steps do
     @impl true
     def run(arguments, _context, _options) do
       upstream = AshPPlan.Examples.UltraCode.Steps.upstream(arguments)
-      digest = :crypto.hash(:sha256, :erlang.term_to_binary(upstream, [:deterministic]))
+      digest = :crypto.hash(:sha512, :erlang.term_to_binary(upstream, [:deterministic]))
       {:ok, Map.put(upstream, :evidence_digest, Base.encode16(digest, case: :lower))}
     end
   end

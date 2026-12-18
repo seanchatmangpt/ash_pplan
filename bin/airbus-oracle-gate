@@ -50,9 +50,9 @@ status: "${RECEIPT_STATUS}"
 standing: "${RECEIPT_STANDING}"
 EOF
 
-# Calculate and append SHA256 signature
-RECEIPT_DIGEST="$(shasum -a 256 "$RECEIPT_FILE" | awk '{print $1}')"
-printf 'receipt_sha256: "%s"\n' "$RECEIPT_DIGEST" >> "$RECEIPT_FILE"
+# Calculate and append SHA-512 ni:///sha-512; signature
+RECEIPT_DIGEST="$(python3 -c 'import base64,hashlib,sys; print("ni:///sha-512;" + base64.urlsafe_b64encode(hashlib.sha512(open(sys.argv[1],"rb").read()).digest()).decode().rstrip("="))' "$RECEIPT_FILE")"
+printf 'receipt_sha512: "%s"\n' "$RECEIPT_DIGEST" >> "$RECEIPT_FILE"
 
 if [ "$COURT_EXIT" -ne 0 ]; then
   printf '[FAIL] Airbus parity court exited %s; REFUSED receipt sealed in %s\n' "$COURT_EXIT" "$RECEIPT_FILE" >&2

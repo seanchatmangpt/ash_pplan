@@ -159,7 +159,7 @@ defmodule AshPPlan.StateMirror do
   @spec snapshot(:gen_statem.server_ref()) :: map()
   def snapshot(server), do: :gen_statem.call(server, :snapshot)
 
-  @doc "Exports a deterministic canonical JSON snapshot and its SHA-256 hex digest."
+  @doc "Exports a deterministic canonical JSON snapshot and its SHA-512 hex digest."
   @spec export_snapshot(:gen_statem.server_ref()) ::
           {:ok, %{json: String.t(), digest: String.t(), snapshot: map()}}
   def export_snapshot(server), do: :gen_statem.call(server, :export_snapshot)

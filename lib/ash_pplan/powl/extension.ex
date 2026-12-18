@@ -95,6 +95,15 @@ defmodule AshPPlan.POWL.Info do
     end
   end
 
+  @doc """
+  Returns the compile-time `:tau` / `INPUT_REQUIRED` segment plan persisted by
+  `AshPPlan.POWL.Transformers.SegmentTauReactor`.
+  """
+  @spec tau_segments(module() | map()) :: {:ok, map()} | :error
+  def tau_segments(target) do
+    AshPPlan.POWL.Transformers.SegmentTauReactor.segment_plan(target)
+  end
+
   @spec violations(module() | map()) :: [Spark.Error.DslError.t()]
   def violations(target) do
     dsl = to_dsl_state(target)
@@ -130,11 +139,11 @@ defmodule AshPPlan.POWL.Extension do
   """
 
   alias AshPPlan.POWL.Dsl
-  alias AshPPlan.POWL.Transformers.GenerateModel
+  alias AshPPlan.POWL.Transformers.{GenerateModel, SegmentTauReactor}
   alias AshPPlan.POWL.Verifiers.{VerifySagaCompleteness, VerifySeparability}
 
   use Spark.Dsl.Extension,
     sections: Dsl.sections(),
-    transformers: [GenerateModel],
+    transformers: [GenerateModel, SegmentTauReactor],
     verifiers: [VerifySeparability, VerifySagaCompleteness]
 end

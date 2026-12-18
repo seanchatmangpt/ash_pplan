@@ -37,9 +37,13 @@ defmodule AshPPlan.Reactor.Middleware.Telemetry do
 
   @impl true
   def init(context) do
-    :telemetry.execute(@run_prefix ++ [:start], %{system_time: System.system_time()}, %{
-      middleware: __MODULE__
-    })
+    :telemetry.execute(
+      @run_prefix ++ [:start],
+      %{system_time: AshPPlan.Reactor.Durable.Clock.system_time()},
+      %{
+        middleware: __MODULE__
+      }
+    )
 
     {:ok, Map.put(context, @started, System.monotonic_time())}
   end
@@ -79,10 +83,14 @@ defmodule AshPPlan.Reactor.Middleware.Telemetry do
       {:run_start, _args} ->
         put_step_started(step.name)
 
-        :telemetry.execute(@step_prefix ++ [:start], %{system_time: System.system_time()}, %{
-          middleware: __MODULE__,
-          step: step.name
-        })
+        :telemetry.execute(
+          @step_prefix ++ [:start],
+          %{system_time: AshPPlan.Reactor.Durable.Clock.system_time()},
+          %{
+            middleware: __MODULE__,
+            step: step.name
+          }
+        )
 
       {:run_complete, _result} ->
         emit_step_done(:stop, step.name)
@@ -111,7 +119,7 @@ defmodule AshPPlan.Reactor.Middleware.Telemetry do
 
     :telemetry.execute(
       @step_prefix ++ [phase],
-      %{duration: step_duration, system_time: System.system_time()},
+      %{duration: step_duration, system_time: AshPPlan.Reactor.Durable.Clock.system_time()},
       %{
         middleware: __MODULE__,
         step: step_name,

@@ -40,7 +40,8 @@ defmodule AshPPlan.Chronon.RevopsChronon do
         # Vince & Tony custom partner / field-service scope-creep counter-example trap
         {:error, :"0xE563"}
 
-      Map.get(c, :eta_bps, 10_000) >= @sovereign_eta_max_bps or Map.get(c, :ebs_score, 0) < @ebs_required ->
+      Map.get(c, :eta_bps, 10_000) >= @sovereign_eta_max_bps or
+          Map.get(c, :ebs_score, 0) < @ebs_required ->
         {:error, :"0xE564"}
 
       Map.get(c, :custody, 1) != 0 or Map.get(c, :equity_bps, 100) != 0 ->
@@ -105,7 +106,12 @@ defmodule AshPPlan.Chronon.RevopsChronon do
     if Map.get(params, :mode) == :open_llm_chat do
       {:error, :"0xE111"}
     else
-      {:ok, %{step: :cw0, window_sec: @whatsapp_hard_expiry_sec, digest_ni: Gate.hash_ni_sha512("CW0|FINITE_ONBOARDING|G_OBS")}}
+      {:ok,
+       %{
+         step: :cw0,
+         window_sec: @whatsapp_hard_expiry_sec,
+         digest_ni: Gate.hash_ni_sha512("CW0|FINITE_ONBOARDING|G_OBS")
+       }}
     end
   end
 
@@ -123,11 +129,17 @@ defmodule AshPPlan.Chronon.RevopsChronon do
         {:error, :"0xE564"}
 
       not (Map.get(params, :authority, false) and Map.get(params, :cutover, false) and
-               Map.get(params, :advisors, false) and Map.get(params, :commercial, false)) ->
+             Map.get(params, :advisors, false) and Map.get(params, :commercial, false)) ->
         {:error, :"0xE561"}
 
       true ->
-        {:ok, %{step: :cw1, ebs: 4, eta_bps: eta_bps, digest_ni: Gate.hash_ni_sha512("CW1|ADMIT|eta=#{eta_bps}|ebs=4")}}
+        {:ok,
+         %{
+           step: :cw1,
+           ebs: 4,
+           eta_bps: eta_bps,
+           digest_ni: Gate.hash_ni_sha512("CW1|ADMIT|eta=#{eta_bps}|ebs=4")
+         }}
     end
   end
 
@@ -138,7 +150,14 @@ defmodule AshPPlan.Chronon.RevopsChronon do
       {:error, :"0xE546"}
     else
       action = if elapsed >= @whatsapp_guard_sec, do: :send_20h_voss_check, else: :hold_active
-      {:ok, %{step: :cw2, action: action, elapsed_sec: elapsed, digest_ni: Gate.hash_ni_sha512("CW2|#{action}|elapsed=#{elapsed}")}}
+
+      {:ok,
+       %{
+         step: :cw2,
+         action: action,
+         elapsed_sec: elapsed,
+         digest_ni: Gate.hash_ni_sha512("CW2|#{action}|elapsed=#{elapsed}")
+       }}
     end
   end
 

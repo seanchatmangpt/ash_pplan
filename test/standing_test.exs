@@ -134,8 +134,8 @@ defmodule AshPPlan.StandingTest do
     assert receipt.authority == %{ceiling: "CONSTRUCT", grant: "NONE", actor: "ash_pplan"}
     assert receipt.consequence.remote_effects == ["order_fulfilled=true", "one_shipment=true"]
     assert receipt.consequence.observed == %{shipments: 1}
-    assert receipt.replay.ledger_digest =~ ~r/^[0-9a-f]{64}$/
-    assert receipt.replay.evidence.ocel2_sha256 =~ ~r/^sha256:[0-9a-f]{64}$/
+    assert receipt.replay.ledger_digest =~ ~r/^[0-9a-f]{128}$/
+    assert receipt.replay.evidence.ocel2_sha512 =~ ~r/^ni:\/\/\/sha-512;[A-Za-z0-9_-]{86}$/
     assert receipt.replay.evidence.ex4pm in ["valid", "invalid", "unsupported", "error"]
     assert receipt.standing.value == "ALIVE"
     refute Map.has_key?(receipt.standing, :broken_term)
@@ -359,7 +359,7 @@ defmodule AshPPlan.StandingTest do
              order: 1
            }
 
-    assert List.last(trail).evidence =~ ~r/ocel2_sha256 sha256:[0-9a-f]{64}$/
+    assert List.last(trail).evidence =~ ~r/ocel2_sha512 ni:\/\/\/sha-512;[A-Za-z0-9_-]{86}$/
   end
 
   test "each rung is exactly one step from the previous trail entry" do

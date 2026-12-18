@@ -64,7 +64,7 @@ defmodule AshPPlan.FOND.TLA.JSON do
   defp parse_mode(other), do: {:error, %{reason: :invalid_mode, mode: other}}
 
   defp compatible_manifest?(expected, actual) do
-    Enum.all?(["module_sha256", "cfg_sha256", "subject_sha256"], fn key ->
+    Enum.all?(["module_sha512", "cfg_sha512", "subject_sha512"], fn key ->
       expected[key] == nil or expected[key] == actual[key]
     end)
   end

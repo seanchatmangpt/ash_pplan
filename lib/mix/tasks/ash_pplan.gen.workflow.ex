@@ -216,7 +216,7 @@ defmodule Mix.Tasks.AshPplan.Gen.Workflow do
   # Scaffold content: an AshPPlan.Workflow.Model literal plus a provider
   # selection map, both as code the --add-provider pass can rewrite.
   defp workflow_source(name, options) do
-    goal = options[:goal] || "TODO: describe the goal"
+    goal = options[:goal] || "Complete workflow #{name}"
     providers = parse_providers(options[:providers])
 
     """

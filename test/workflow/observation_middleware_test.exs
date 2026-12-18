@@ -199,7 +199,7 @@ defmodule AshPPlan.Workflow.ObservationMiddlewareTest do
       assert {:ok, _} = Ets.mark_undone(store, "obs-led-2", first.step_key, Clock.now())
 
       context = %{durable: %{store: store, store_module: Ets, run_id: "obs-led-2"}}
-      assert [undone, standing] = Observation.ledger_events(context, "sha256:x")
+      assert [undone, standing] = Observation.ledger_events(context, "ni:///sha-512;x")
       assert undone.activity == "task_undone"
       assert undone.attributes.step == first.label
       assert standing.activity == "task_succeeded"
@@ -207,7 +207,7 @@ defmodule AshPPlan.Workflow.ObservationMiddlewareTest do
     end
 
     test "anti-vacuity: a non-durable context yields no ledger events" do
-      assert Observation.ledger_events(%{}, "sha256:x") == []
+      assert Observation.ledger_events(%{}, "ni:///sha-512;x") == []
       {_m, :ok = _ok, evs, _log} = {nil, :ok, elem(run("obs-nodur", Ok), 2), nil}
       [{_, _, meta}] = Enum.filter(evs, &match?({[_, _, :run, :stop], _, _}, &1))
       assert meta.ledger_evidence == []

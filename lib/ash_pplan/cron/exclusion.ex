@@ -216,8 +216,7 @@ defmodule AshPPlan.Cron.Exclusion do
       {:predicate, {mod, fun, args} = mfa}, {:ok, acc} ->
         cond do
           not (is_atom(mod) and is_atom(fun) and is_list(args)) ->
-            {:halt,
-             {:error, %{reason: :invalid_exclusion_spec, exclusion: {:predicate, mfa}}}}
+            {:halt, {:error, %{reason: :invalid_exclusion_spec, exclusion: {:predicate, mfa}}}}
 
           not function_exported?(mod, fun, length(args) + 1) ->
             {:halt, {:error, %{reason: :unknown_predicate, exclusion: {:predicate, mfa}}}}
@@ -336,8 +335,7 @@ defmodule AshPPlan.Cron.Exclusion do
         :ok
 
       {:ok, other} ->
-        {:error,
-         %{reason: :ulysses_purpose_trust_cosig_missing, trust_co_sig_verified: other}}
+        {:error, %{reason: :ulysses_purpose_trust_cosig_missing, trust_co_sig_verified: other}}
 
       :error ->
         {:error, %{reason: :ulysses_purpose_trust_cosig_missing, trust_co_sig_verified: :missing}}

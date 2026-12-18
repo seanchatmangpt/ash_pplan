@@ -1,7 +1,7 @@
 defmodule AshPPlan.MixProject do
   use Mix.Project
 
-  @version "26.12.1"
+  @version "26.12.18"
   @source_url "https://github.com/seanchatmangpt/ash_pplan"
 
   def project do
@@ -58,7 +58,9 @@ defmodule AshPPlan.MixProject do
 
   defp popcorn_excluded?(path) do
     String.starts_with?(path, "lib/ash_pplan/chicago/") or
+      String.starts_with?(path, "lib/ash_pplan/vsm/") or
       path in [
+        "lib/ash_pplan/vsm.ex",
         "lib/ash_pplan/reactor/adapters/reactor_req.ex",
         "lib/ash_pplan/reactor/adapters/reactor_file.ex",
         "lib/ash_pplan/reactor/durable/store/wal.ex",
@@ -66,7 +68,8 @@ defmodule AshPPlan.MixProject do
         "lib/ash_pplan/process_evidence/ash_ex4pm.ex",
         "lib/ash_pplan/process_evidence/ex4pm.ex",
         "lib/ash_pplan/cgap_bridge.ex",
-        "lib/ash_pplan/release_receipt.ex"
+        "lib/ash_pplan/release_receipt.ex",
+        "lib/ash_pplan/planlaw/adapter/wasmex.ex"
       ]
   end
 

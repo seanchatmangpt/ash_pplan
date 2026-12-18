@@ -37,7 +37,8 @@ defmodule AshPPlan.Test.AirbusOracle do
         |> group_by_stem()
         |> Enum.map(&new_case/1)
 
-      {:error, _} -> []
+      {:error, _} ->
+        []
     end
   end
 

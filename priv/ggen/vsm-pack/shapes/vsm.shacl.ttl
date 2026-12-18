@@ -1,28 +1,111 @@
-@prefix sh:  <http://www.w3.org/ns/shacl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix vsm: <https://ash-pplan.dev/vsm#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-vsm:ViableSystemShape a sh:NodeShape ; sh:targetClass vsm:ViableSystem ;
-    sh:property [ sh:path vsm:systemName ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path vsm:systemLevel ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ; sh:maxInclusive 5 ] ;
-    sh:property [ sh:path vsm:parentSystem ; sh:maxCount 1 ] .
+vsm:AlgedonicInterruptShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.13.1>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.13.15>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.13.9> ;
+    sh:targetClass vsm:AlgedonicInterrupt .
 
-vsm:VarietyChannelShape a sh:NodeShape ; sh:targetClass vsm:VarietyChannel ;
-    sh:property [ sh:path vsm:sourceSystem ; sh:minCount 1 ; sh:maxCount 1 ] ;
-    sh:property [ sh:path vsm:targetSystem ; sh:minCount 1 ; sh:maxCount 1 ] ;
-    sh:property [ sh:path vsm:varietyIn ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ] ;
-    sh:property [ sh:path vsm:varietyOut ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ] .
+vsm:ResourceBargainShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.13.16>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.13.17>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.13.7> ;
+    sh:targetClass vsm:ResourceBargain .
 
-vsm:ResourceBargainShape a sh:NodeShape ; sh:targetClass vsm:ResourceBargain ;
-    sh:property [ sh:path vsm:grantor ; sh:minCount 1 ; sh:maxCount 1 ] ;
-    sh:property [ sh:path vsm:grantee ; sh:minCount 1 ; sh:maxCount 1 ] ;
-    sh:property [ sh:path vsm:quantity ; sh:minCount 1 ; sh:maxCount 1 ; sh:minExclusive 0 ] .
+vsm:SporadicAuditShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.13.11>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.13.5> ;
+    sh:targetClass vsm:SporadicAudit .
 
-vsm:SporadicAuditShape a sh:NodeShape ; sh:targetClass vsm:SporadicAudit ;
-    sh:property [ sh:path vsm:auditTarget ; sh:minCount 1 ; sh:maxCount 1 ] ;
-    sh:property [ sh:path vsm:auditProbability ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ; sh:maxInclusive 1 ] .
+vsm:VarietyChannelShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.13.10>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.13.2>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.13.6>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.13.8> ;
+    sh:targetClass vsm:VarietyChannel .
 
-vsm:AlgedonicInterruptShape a sh:NodeShape ; sh:targetClass vsm:AlgedonicInterrupt ;
-    sh:property [ sh:path vsm:origin ; sh:minCount 1 ; sh:maxCount 1 ] ;
-    sh:property [ sh:path vsm:severity ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ; sh:maxInclusive 5 ] ;
-    sh:property [ sh:path vsm:signalPolarity ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ("pain" "pleasure") ] .
+vsm:ViableSystemShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.13.13>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.13.14>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.13.4> ;
+    sh:targetClass vsm:ViableSystem .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.1> sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.13.3> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path vsm:signalPolarity .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.10> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path vsm:targetSystem .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.11> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path vsm:auditTarget .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.12> rdf:first "pleasure" ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.13> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path vsm:systemName .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.14> sh:maxCount 1 ;
+    sh:path vsm:parentSystem .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.15> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path vsm:origin .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.16> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path vsm:grantor .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.17> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path vsm:grantee .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.2> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 0 ;
+    sh:path vsm:varietyIn .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.3> rdf:first "pain" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.13.12> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.4> sh:maxCount 1 ;
+    sh:maxInclusive 5 ;
+    sh:minCount 1 ;
+    sh:minInclusive 1 ;
+    sh:path vsm:systemLevel .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.5> sh:maxCount 1 ;
+    sh:maxInclusive 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 0 ;
+    sh:path vsm:auditProbability .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.6> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 0 ;
+    sh:path vsm:varietyOut .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.7> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minExclusive 0 ;
+    sh:path vsm:quantity .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.8> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path vsm:sourceSystem .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.13.9> sh:maxCount 1 ;
+    sh:maxInclusive 5 ;
+    sh:minCount 1 ;
+    sh:minInclusive 1 ;
+    sh:path vsm:severity .
+

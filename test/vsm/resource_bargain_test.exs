@@ -27,7 +27,8 @@ defmodule AshPPlan.VSM.ResourceBargainTest do
 
   test "create refuses a missing or non-integer expires_at_monotonic" do
     for bad <- [nil, "soon", 1.5] do
-      assert {:error, _} = Ash.create(ResourceBargain, params(%{expires_at_monotonic: bad}), actor: s3())
+      assert {:error, _} =
+               Ash.create(ResourceBargain, params(%{expires_at_monotonic: bad}), actor: s3())
     end
   end
 

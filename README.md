@@ -549,10 +549,10 @@ plan is `test/support/marketplace_sim/lifecycle_plan.ttl`. See `docs/gcp-lifecyc
 
 | Field | Value | How it was derived |
 |---|---|---|
-| As-of commit | `f97a8d2c9e` | `git -C /Users/sac/ash_pplan rev-parse HEAD` |
-| Branch | `main` | `git -C /Users/sac/ash_pplan branch --show-current`; remote `https://github.com/seanchatmangpt/ash_pplan.git` |
-| Primary language | Elixir (`.ex` + `.exs`, 168515 lines; next language Turtle `.ttl`, 21969 lines; Markdown `.md` is 61677 lines) | HEAD blobs via `git ls-tree -r -z HEAD` + `git cat-file -p`, newline count per blob (`python3`): 408 `.ex` + 504 `.exs` files; `.ttl` 164 files; `.md` 363 files |
-| Active source lines | 160481 (`lib/` and `test/` `.ex`/`.exs`; excludes `vendor/`, `bench/`, `examples/`) | same HEAD-blob count restricted to `lib/` (35448) + `test/` paths |
-| Test modules | 464 `*_test.exs` files | `git ls-tree -r --name-only HEAD | grep -c '^test/.*_test\.exs$'` |
-| Last commit date | 2026-12-05 (`2026-12-05T21:52:22-08:00`, "chore: preserve in-flight work (sweep 2026-12-05)") | `git log -1 --format=%cI` |
-| Status word | active | HEAD commit is 3 days before 2026-12-08; `git log --since='2026-11-08' --oneline | wc -l` gives 57 commits in the last 30 days |
+| Release version | `26.12.18` | `mix.exs` `@version` |
+| Standing target | `ALIVE_PHASE0` (`ga_eligible = false`) | Pending human push (`SAC_MANUAL_PUSH_ACK=1`, `0xE541`) and exact-head CI; `planlaw` surface held for other agents |
+| Branch | `main` | `git branch --show-current`; remote `https://github.com/seanchatmangpt/ash_pplan.git` |
+| Source files (`lib/` + `test/`) | `417` `.ex` + `275` `.exs` | `find lib test -name '*.ex'`, `find lib test -name '*.exs'` |
+| Test modules | `269` `*_test.exs` files | `find test -name '*_test.exs' \| wc -l` |
+| Turtle ontologies | `147` `.ttl` files (`0` blank nodes) | `./scripts/audit_blank_nodes.sh` (`0xE880`) |
+| Last updated | `2026-12-18` | `v26.12.18` `ALIVE_PHASE0` closeout |

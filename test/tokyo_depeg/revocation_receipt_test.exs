@@ -89,7 +89,7 @@ defmodule AshPPlan.TokyoDepeg.RevocationReceiptTest do
 
   defp checkpoint_count(store, id), do: length(Engine.steps(store, id))
 
-  defp sha(bin), do: :crypto.hash(:sha256, bin) |> Base.encode16(case: :lower)
+  defp sha(bin), do: :crypto.hash(:sha512, bin) |> Base.encode16(case: :lower)
 
   # Evidence for a mid-burn run: real checkpoint events, execution equal to the real
   # effect counts, and consequence checks computed from real post-state.
@@ -284,7 +284,7 @@ defmodule AshPPlan.TokyoDepeg.RevocationReceiptTest do
 
         # The evidence digest is present and binds to this run's evidence.
         assert is_binary(receipt.replay.ledger_digest)
-        assert receipt.replay.evidence[:ocel2_sha256]
+        assert receipt.replay.evidence[:ocel2_sha512]
         assert receipt.replay.commands == [@replay_cmd]
 
         {label, receipt}

@@ -229,7 +229,7 @@ defmodule AshPPlan.Reactor.Durable.CounterfactualTest do
         @moduledoc "Test-only digest module proving the WO-28 injection seam compiles and binds."
         @behaviour AshPPlan.Digest
         @impl true
-        def hash(input), do: :crypto.hash(:md5, input)
+        def hash(input), do: :crypto.hash(:blake2b, input)
       end
 
       store = start_supervised!(Ets)

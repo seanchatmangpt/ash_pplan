@@ -24,7 +24,7 @@ defmodule AshPPlan.Reactor.Durable.LedgerOCELHardeningTest do
   alias AshPPlan.Reactor.Durable.Store.Dets
   alias AshPPlan.Reactor.Durable.Store.Ets
 
-  @subject "sha256:" <> String.duplicate("cd", 32)
+  @subject "ni:///sha-512;" <> String.duplicate("A", 86)
   @ets_name AshPPlan.Reactor.Durable.LedgerOCELHardeningTest.Ets
 
   setup do

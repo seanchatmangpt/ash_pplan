@@ -14,7 +14,7 @@ defmodule AshPPlan.Reactor.Middleware.Identity do
   @impl true
   def init(context) do
     case context do
-      %{@key => %{subject: "sha256:" <> _ = subject} = identity} ->
+      %{@key => %{subject: "ni:///sha-512;" <> _ = subject} = identity} ->
         {:ok, Map.put(context, @key, Map.put(identity, :bound_subject, subject))}
 
       _ ->

@@ -98,7 +98,10 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
     b0 = count.(AshPPlan.VSM.ResourceBargain)
 
     assert {:error, _} =
-             Reactor.run(HomeostaticCycle, %{system_id: sys.id, s1_mfa: {__MODULE__, :s1_boom, []}})
+             Reactor.run(HomeostaticCycle, %{
+               system_id: sys.id,
+               s1_mfa: {__MODULE__, :s1_boom, []}
+             })
 
     assert count.(AshPPlan.VSM.VarietyChannel) == c0
     assert count.(AshPPlan.VSM.ResourceBargain) == b0

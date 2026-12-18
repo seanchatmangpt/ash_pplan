@@ -86,7 +86,7 @@ defmodule AshPPlan.Workflow.SemanticRealityRuntimeCourtTest do
     # execution receipt exists with a non-nil outcome_digest
     assert %AshPPlan.ExecutionReceipt{outcome_digest: digest} = done.evidence.receipt
     assert is_binary(digest) and digest != ""
-    assert String.length(digest) == 64
+    assert String.length(digest) == 128
 
     # the ledger agrees with the observation: completed, no waiter left standing
     assert %{status: :completed} = Engine.fetch(store, "src-quickstart-1")

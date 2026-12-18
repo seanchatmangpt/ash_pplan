@@ -30,7 +30,9 @@ defmodule AshPPlan.Chronon.Statutory do
       {:ok, {year, month, day}}
     else
       with {:ok, d} <- Mask.civil_to_unix_days(year, month, day) do
-        rolled = roll_7503(d, emancipation_day, if(filing_kind == :filing, do: patriots_day, else: nil))
+        rolled =
+          roll_7503(d, emancipation_day, if(filing_kind == :filing, do: patriots_day, else: nil))
+
         {ry, rm, rd, _dow} = Mask.unix_days_to_civil(rolled)
         {:ok, {ry, rm, rd}}
       end
@@ -40,7 +42,10 @@ defmodule AshPPlan.Chronon.Statutory do
   defp roll_7503(days, emancipation_day, patriots_day_opt) do
     {y, m, d, dow} = Mask.unix_days_to_civil(days)
     weekend? = dow in [0, 6]
-    holiday? = {y, m, d} == emancipation_day or (not is_nil(patriots_day_opt) and {y, m, d} == patriots_day_opt)
+
+    holiday? =
+      {y, m, d} == emancipation_day or
+        (not is_nil(patriots_day_opt) and {y, m, d} == patriots_day_opt)
 
     if weekend? or holiday? do
       roll_7503(days + 1, emancipation_day, patriots_day_opt)
@@ -68,7 +73,8 @@ defmodule AshPPlan.Chronon.Statutory do
   @doc "IRC § 1362 / Rev. Proc. 2013-30 late S-corp relief window (`<= 3 years + 75 days` = 1,170 days)."
   @spec irc_1362_rev_proc_2013_30_check(integer(), integer()) :: :ok | {:error, atom()}
   def irc_1362_rev_proc_2013_30_check(effective_unix_days, election_unix_days) do
-    if election_unix_days >= effective_unix_days and election_unix_days - effective_unix_days <= 1_170 do
+    if election_unix_days >= effective_unix_days and
+         election_unix_days - effective_unix_days <= 1_170 do
       :ok
     else
       {:error, :"0xE883"}
@@ -81,8 +87,14 @@ defmodule AshPPlan.Chronon.Statutory do
   - C-Corp 1.0% taxable income floor (`floor_cents = div(taxable_cents, 100)`),
   - Gifts `>= $250.00` (`25_000` cents) require CWA (`0xE594`).
   """
-  @spec pl_119_21_charitable_check(map()) :: {:ok, %{deductible_cents: non_neg_integer()}} | {:error, atom()}
-  def pl_119_21_charitable_check(%{gift_cents: gift, base_income_cents: base, taxpayer: kind, cwa_present: cwa})
+  @spec pl_119_21_charitable_check(map()) ::
+          {:ok, %{deductible_cents: non_neg_integer()}} | {:error, atom()}
+  def pl_119_21_charitable_check(%{
+        gift_cents: gift,
+        base_income_cents: base,
+        taxpayer: kind,
+        cwa_present: cwa
+      })
       when is_integer(gift) and is_integer(base) and gift >= 0 and base >= 0 do
     cond do
       gift >= 25_000 and not cwa ->

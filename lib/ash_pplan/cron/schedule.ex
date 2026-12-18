@@ -153,7 +153,7 @@ defmodule AshPPlan.Cron.Schedule do
       iex> {reg.recovery_policy, reg.k_max, reg.first_ticks, reg.registered_at}
       {:skip_missed_emit_receipt, 0, [1768226400, 1768831200], 1768226400}
       iex> byte_size(reg.schedule_id)
-      64
+      128
       iex> map_size(reg.proofs)
       4
       iex> {:ok, named} =

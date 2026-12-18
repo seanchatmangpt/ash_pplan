@@ -66,9 +66,9 @@ defmodule AshPPlan.FrontierEvidence do
     term
     |> canonical_term()
     |> :erlang.term_to_binary([:deterministic])
-    |> then(&:crypto.hash(:sha256, &1))
-    |> Base.encode16(case: :lower)
-    |> then(&("sha256:" <> &1))
+    |> then(&:crypto.hash(:sha512, &1))
+    |> Base.url_encode64(padding: false)
+    |> then(&("ni:///sha-512;" <> &1))
   end
 
   defp canonical_term(%_{} = struct), do: struct |> Map.from_struct() |> canonical_term()

@@ -33,8 +33,11 @@ defmodule AshPPlan.Reactor.Durable.Clock do
   @spec now() :: DateTime.t()
   def now do
     case now_checked() do
-      {:ok, dt} -> dt
-      {:error, :"0xE895"} -> raise "0xE895: ambient DateTime.utc_now/0 forbidden under hermetic clock quarantine"
+      {:ok, dt} ->
+        dt
+
+      {:error, :"0xE895"} ->
+        raise "0xE895: ambient DateTime.utc_now/0 forbidden under hermetic clock quarantine"
     end
   end
 
@@ -68,4 +71,15 @@ defmodule AshPPlan.Reactor.Durable.Clock do
 
   @spec add(DateTime.t(), non_neg_integer()) :: DateTime.t()
   def add(%DateTime{} = t, ms), do: DateTime.add(t, ms, :millisecond)
+
+  @doc "Current system time in `unit` derived from `now/0` (obeys hermetic quarantine `0xE895`)."
+  @spec system_time(System.time_unit()) :: integer()
+  def system_time(unit \\ :native) do
+    ns = DateTime.to_unix(now(), :nanosecond)
+    System.convert_time_unit(ns, :nanosecond, unit)
+  end
+
+  @doc "Current OS time in `unit` derived from `now/0` (obeys hermetic quarantine `0xE895`)."
+  @spec os_time(System.time_unit()) :: integer()
+  def os_time(unit \\ :native), do: system_time(unit)
 end

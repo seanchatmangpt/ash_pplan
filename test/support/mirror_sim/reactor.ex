@@ -339,7 +339,7 @@ defmodule AshPPlan.MirrorSim.Reactor do
 
     parent = %{
       task: "parent",
-      subject: "sha256:mirror-sim",
+      subject: "ni:///sha-512;mirror-sim",
       workflow: "mirror-sim",
       capability: "File.Read",
       properties: [],

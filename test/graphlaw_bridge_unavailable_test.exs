@@ -77,9 +77,7 @@ defmodule AshPPlan.GraphLawBridgeAvailableBranchTest do
 
   test "verify_workflow surfaces model errors before dispatch" do
     assert {:error, _} =
-             GraphLawBridge.verify_workflow(%{not: :a_workflow}, [],
-               graphlaw_module: EchoEngine
-             )
+             GraphLawBridge.verify_workflow(%{not: :a_workflow}, [], graphlaw_module: EchoEngine)
   end
 
   test "verify_standing renders explicit standing and default steps" do

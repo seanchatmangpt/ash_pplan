@@ -3,7 +3,7 @@ defmodule AshPPlan.Standing.Cached do
 
   @moduledoc """
   ETS-backed memo for `AshPPlan.Standing.receipt/2` results, keyed on evidence
-  identity: a Merkle-style sha256 over the exact `{run, opts}` inputs of the
+  identity: a Merkle-style sha512 over the exact `{run, opts}` inputs of the
   call (per-event leaf hashes combined with the serialized non-event fields),
   content-addressed, no wall clock. Same inputs reproduce the same key and
   the receipt itself is deterministic, so a cache hit is byte-identical to a
@@ -143,16 +143,16 @@ defmodule AshPPlan.Standing.Cached do
   1. Run-level memo: exact-`{run, opts}` term as the ETS key of a bounded memo
      table — one C-side hash+compare per call (no re-serialization) — returns a
      previously computed 32-byte identity digest for the identical inputs.
-  2. On miss: Merkle combine — sha256 over a domain-tagged frame of the
-     serialized non-event fields + `opts`, the event count, and one sha256 leaf
-     per evidence event (leaf = sha256 of the event's `term_to_binary`,
+  2. On miss: Merkle combine — sha512 over a domain-tagged frame of the
+     serialized non-event fields + `opts`, the event count, and one sha512 leaf
+     per evidence event (leaf = sha512 of the event's `term_to_binary`,
      memoized per event term so append-only evidence ledgers do not re-hash
      unchanged events).
 
   Same invalidation semantics as hashing the whole `{run, opts}` term: any
   change to any field (including any single event) changes the identity, and
   equal terms produce equal identities (ETS keys compare by exact term
-  equality; the leaf frame is injective over its fields). Output is a 32-byte
+  equality; the leaf frame is injective over its fields). Output is a 64-byte
   digest.
   """
   @spec identity(map(), keyword()) :: binary()
@@ -190,7 +190,7 @@ defmodule AshPPlan.Standing.Cached do
       :none ->
         # no (or non-list) :events field: whole-term hash, framed apart from the
         # leaf path so {rest+opts} and {rest+opts, events: []} never collide
-        :crypto.hash(:sha256, [tag, <<0::8>>, :erlang.term_to_binary({run, opts})])
+        :crypto.hash(:sha512, [tag, <<0::8>>, :erlang.term_to_binary({run, opts})])
 
       events ->
         rest = Map.delete(run, :events)
@@ -198,7 +198,7 @@ defmodule AshPPlan.Standing.Cached do
 
         case events do
           [] ->
-            :crypto.hash(:sha256, [tag, <<1::8>>, <<0::64>>, rest_bin])
+            :crypto.hash(:sha512, [tag, <<1::8>>, <<0::64>>, rest_bin])
 
           _ ->
             leaves = Enum.map(events, &event_leaf/1)
@@ -206,7 +206,7 @@ defmodule AshPPlan.Standing.Cached do
             # rest_bin MUST stay in the frame: without it, two runs sharing
             # evidence but differing in any non-event field (run_id, head, opts)
             # collide on one cache slot — the eviction-storm court's finding.
-            :crypto.hash(:sha256, [
+            :crypto.hash(:sha512, [
               tag,
               <<1::8>>,
               <<length(events)::unsigned-64>>,
@@ -226,7 +226,7 @@ defmodule AshPPlan.Standing.Cached do
 
   defp events_of(_), do: :none
 
-  # Leaf: sha256 of the event's term_to_binary, memoized keyed by the event term
+  # Leaf: sha512 of the event's term_to_binary, memoized keyed by the event term
   # itself. ETS keys compare by exact term equality, so two semantically
   # different events can never alias one leaf (stronger than any id/projection
   # key, which would need a content re-verify on the hit path).
@@ -236,7 +236,7 @@ defmodule AshPPlan.Standing.Cached do
         digest
 
       _other ->
-        digest = :crypto.hash(:sha256, :erlang.term_to_binary(event))
+        digest = :crypto.hash(:sha512, :erlang.term_to_binary(event))
         memo_insert(event, digest)
         digest
     end

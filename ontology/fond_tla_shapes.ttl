@@ -4,87 +4,112 @@
 # reconciled (or given its own target graph) before it can gate anything.
 # The executable conformance profile today is ontology/shapes.ttl +
 # ontology/capability_pack.ttl (courts: bin/conform-falsify).
-@prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix fond: <https://w3id.org/ash-pplan/fond#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix tla: <https://w3id.org/ash-pplan/tla#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-fond:PolicySubjectShape
-  a sh:NodeShape ;
-  sh:targetClass fond:PolicySubject ;
-  sh:property [
+fond:CounterexampleShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.12.3>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.12.4>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.12.9> ;
+    sh:targetClass fond:Counterexample .
+
+fond:PolicySubjectShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.12.14>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.12.15>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.12.6> ;
+    sh:targetClass fond:PolicySubject .
+
+tla:RenderManifestShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.12.1>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.12.2>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.12.8> ;
+    sh:targetClass tla:RenderManifest .
+
+tla:RenderedPolicyModelShape a sh:NodeShape ;
+    sh:property <urn:oid:1.3.6.1.4.1.0.20.20261218.12.12> ;
+    sh:targetClass tla:RenderedPolicyModel .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.1> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path tla:moduleSha512 ;
+    sh:pattern "^[0-9a-f]{128}$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.10> rdf:first "independent_checker" ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.11> rdf:first "unknown" ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.12> sh:hasValue "NONE" ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path tla:projectionAuthority .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.13> rdf:first "identity" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.12.19> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.14> sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.12.16> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path fond:mode .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.15> sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path fond:initialState .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.16> rdf:first "strong" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.12.17> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.17> rdf:first "strong_cyclic" ;
+    rdf:rest () .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.18> rdf:first "deadlock" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.12.13> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.19> rdf:first "shape" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.12.11> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.2> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path tla:cfgSha512 ;
+    sh:pattern "^[0-9a-f]{128}$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.3> sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.12.5> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path fond:sourceCourt .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.4> sh:in <urn:oid:1.3.6.1.4.1.0.20.20261218.12.7> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path fond:counterexampleClass .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.5> rdf:first "validator" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.12.10> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.6> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
     sh:path fond:subjectId ;
-    sh:datatype xsd:string ;
-    sh:pattern "^sha256:[0-9a-f]{64}$" ;
-    sh:minCount 1 ;
-    sh:maxCount 1
-  ] ;
-  sh:property [
-    sh:path fond:mode ;
-    sh:in ("strong" "strong_cyclic") ;
-    sh:minCount 1 ;
-    sh:maxCount 1
-  ] ;
-  sh:property [
-    sh:path fond:initialState ;
-    sh:minCount 1 ;
-    sh:maxCount 1
-  ] .
+    sh:pattern "^ni:///sha-512;[A-Za-z0-9_-]{86}$" .
 
-fond:CounterexampleShape
-  a sh:NodeShape ;
-  sh:targetClass fond:Counterexample ;
-  sh:property [
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.7> rdf:first "liveness" ;
+    rdf:rest <urn:oid:1.3.6.1.4.1.0.20.20261218.12.18> .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.8> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path tla:subjectSha512 ;
+    sh:pattern "^[0-9a-f]{128}$" .
+
+<urn:oid:1.3.6.1.4.1.0.20.20261218.12.9> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
     sh:path fond:subjectId ;
-    sh:datatype xsd:string ;
-    sh:pattern "^sha256:[0-9a-f]{64}$" ;
-    sh:minCount 1 ;
-    sh:maxCount 1
-  ] ;
-  sh:property [
-    sh:path fond:counterexampleClass ;
-    sh:in ("liveness" "deadlock" "identity" "shape" "unknown") ;
-    sh:minCount 1 ;
-    sh:maxCount 1
-  ] ;
-  sh:property [
-    sh:path fond:sourceCourt ;
-    sh:in ("validator" "independent_checker") ;
-    sh:minCount 1 ;
-    sh:maxCount 1
-  ] .
+    sh:pattern "^ni:///sha-512;[A-Za-z0-9_-]{86}$" .
 
-tla:RenderManifestShape
-  a sh:NodeShape ;
-  sh:targetClass tla:RenderManifest ;
-  sh:property [
-    sh:path tla:moduleSha256 ;
-    sh:datatype xsd:string ;
-    sh:pattern "^[0-9a-f]{64}$" ;
-    sh:minCount 1 ;
-    sh:maxCount 1
-  ] ;
-  sh:property [
-    sh:path tla:cfgSha256 ;
-    sh:datatype xsd:string ;
-    sh:pattern "^[0-9a-f]{64}$" ;
-    sh:minCount 1 ;
-    sh:maxCount 1
-  ] ;
-  sh:property [
-    sh:path tla:subjectSha256 ;
-    sh:datatype xsd:string ;
-    sh:pattern "^[0-9a-f]{64}$" ;
-    sh:minCount 1 ;
-    sh:maxCount 1
-  ] .
-
-tla:RenderedPolicyModelShape
-  a sh:NodeShape ;
-  sh:targetClass tla:RenderedPolicyModel ;
-  sh:property [
-    sh:path tla:projectionAuthority ;
-    sh:hasValue "NONE" ;
-    sh:minCount 1 ;
-    sh:maxCount 1
-  ] .

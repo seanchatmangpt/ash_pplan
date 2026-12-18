@@ -12,7 +12,7 @@ defmodule AshPPlan.SA2A.ReplayFuzzTest do
   alias AshPPlan.FOND
   alias AshPPlan.SA2A.{PolicyCandidate, Refusal, Replay}
 
-  @subject "sha256:caller"
+  @subject "ni:///sha-512;caller"
 
   defp domain do
     {:ok, d} = FOND.new(%{pending: %{attempt: [:pending, :done]}, done: %{}}, [:done])
@@ -65,8 +65,8 @@ defmodule AshPPlan.SA2A.ReplayFuzzTest do
       {:error, %{code: code, authority: :none}} ->
         assert code in Refusal.codes()
 
-      {:ok, %{authority: :none, standing: :candidate, replay_fingerprint: "sha256:" <> d}} ->
-        assert byte_size(d) == 64
+      {:ok, %{authority: :none, standing: :candidate, replay_fingerprint: "ni:///sha-512;" <> d}} ->
+        assert byte_size(d) == 86
 
       other ->
         flunk("not total on #{inspect(term, limit: 5)}: #{inspect(other, limit: 3)}")
@@ -137,7 +137,7 @@ defmodule AshPPlan.SA2A.ReplayFuzzTest do
       %{subject: @subject, policy: %{}, mode: {:bad, :mode}},
       %{subject: @subject, policy: %{}, mode: "strong"},
       %{subject: @subject, policy: %{}, mode: :strong_cyclic},
-      %{subject: "sha256:other", policy: :garbage, mode: :strong_cyclic}
+      %{subject: "ni:///sha-512;other", policy: :garbage, mode: :strong_cyclic}
     ]
 
     for candidate <- hostile_candidates,
@@ -189,11 +189,11 @@ defmodule AshPPlan.SA2A.ReplayFuzzTest do
               subject: @subject,
               authority: :none,
               standing: :candidate,
-              replay_fingerprint: "sha256:" <> digest,
+              replay_fingerprint: "ni:///sha-512;" <> digest,
               bundle: %{native_verdict: :admitted}
             }} = Replay.fond(request, candidate, seed: {11, 29, 47})
 
-    assert byte_size(digest) == 64
+    assert byte_size(digest) == 86
   end
 
   test "fuzz round-trip: garbage request x garbage candidate x garbage opts is total" do

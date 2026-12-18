@@ -219,7 +219,7 @@ defmodule AshPPlan.BurnIn.DetsRefusalRestartCourtTest do
 
   defp refusal_digest(refusal),
     do:
-      :crypto.hash(:sha256, :erlang.term_to_binary(refusal, [:deterministic, minor_version: 2]))
+      :crypto.hash(:sha512, :erlang.term_to_binary(refusal, [:deterministic, minor_version: 2]))
       |> Base.encode16(case: :lower)
 
   # A real five-field Standing.Receipt over the REOPENED state: identity from the run row,
@@ -235,7 +235,7 @@ defmodule AshPPlan.BurnIn.DetsRefusalRestartCourtTest do
       |> Engine.steps(id, store_module: Dets)
       |> Enum.map(&{&1.step_key, &1.output})
       |> :erlang.term_to_binary([:deterministic, minor_version: 2])
-      |> then(&:crypto.hash(:sha256, &1))
+      |> then(&:crypto.hash(:sha512, &1))
       |> Base.encode16(case: :lower)
 
     receipt =

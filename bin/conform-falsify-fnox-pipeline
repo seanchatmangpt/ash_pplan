@@ -113,17 +113,17 @@ VALID_PAYLOADS = {
     ),
 }
 
-# Exact clause text in ontology/fnox_pipeline_shapes.ttl (8-space indent inside
-# the sh:property blank node). Each weakening removes or loosens ONE law.
-NDA_HASVALUE = '        sh:hasValue "true" ;\n'
-HASH_PATTERN = '        sh:pattern "^[0-9a-f]{64}$" ;\n'
-MARGIN_MIN = "        sh:minInclusive 0 ;\n"
-APPROVED_MIN = "        sh:minInclusive 1 ;\n"
-INVOICE_HASVALUE = '        sh:hasValue "exact" ;\n'
+def weaken_blocks(ttl: str, marker: str, old: str, new: str) -> str:
+    blocks = ttl.split("\n\n")
+    out = []
+    changed = False
+    for blk in blocks:
+        if marker in blk and old in blk:
+            blk = blk.replace(old, new, 1)
+            changed = True
+        out.append(blk)
+    return "\n\n".join(out) if changed else ttl
 
-WEAKENED_BINDING = (
-    '    sh:property [ sh:path p-plan:hasInputVar ; sh:minCount 0 ; sh:message "weakened" ]'
-)
 
 # Plain refusals (no weakening leg): topology / cross-plan invariants carried
 # by shapes.ttl + law_parity.n3 on the union graph.
@@ -161,77 +161,87 @@ SHAPE_MUTATIONS = [
         "name": 'dispatch payload nda_verified "false"',
         "refusal_name": "PipelineDispatchPayloadShape nda_verified hasValue true",
         "cex": VALID_PAYLOADS["dispatch"].replace('ap:nda_verified "true"', 'ap:nda_verified "false"'),
-        "weaken": lambda s: s.replace(NDA_HASVALUE, ""),
+        "weaken": lambda s: weaken_blocks(s, "sh:path ap:nda_verified", 'sh:hasValue "true" ;', ""),
     },
     {
         "name": "closed payload nda_verified missing",
-        # sh:hasValue also refuses an ABSENT value (SHACL hasValue requires the
-        # value to be present), so the weakening must drop both minCount and
-        # hasValue on nda_verified or the row is masked (coordinator run
-        # 2026-11-16: NOT FLIPPED with minCount alone).
         "refusal_name": "PipelineClosedPayloadShape nda_verified minCount 1 + hasValue true",
         "cex": VALID_PAYLOADS["closed"].replace('    ap:nda_verified "true" ;\n', ""),
-        "weaken": lambda s: s.replace(
-            "sh:path ap:nda_verified ;\n        sh:minCount 1 ;",
-            "sh:path ap:nda_verified ;\n        sh:minCount 0 ;",
-        ).replace(NDA_HASVALUE, ""),
+        "weaken": lambda s: weaken_blocks(
+            weaken_blocks(s, "sh:path ap:nda_verified", "sh:minCount 1 ;", "sh:minCount 0 ;"),
+            "sh:path ap:nda_verified",
+            'sh:hasValue "true" ;',
+            "",
+        ),
     },
     {
         "name": "approval payload arrival_selfie_hash uppercase / short",
         "refusal_name": "PipelineApprovalPayloadShape arrival_selfie_hash pattern ^[0-9a-f]{64}$",
         "cex": VALID_PAYLOADS["approval"].replace(GOOD_HASH, "DEADBEEF"),
-        "weaken": lambda s: s.replace(HASH_PATTERN, ""),
+        "weaken": lambda s: weaken_blocks(
+            s, "sh:path ap:arrival_selfie_hash", 'sh:pattern "^[0-9a-f]{64}$" .', "."
+        ),
     },
     {
         "name": "verification payload arrival_selfie_hash 63 chars",
         "refusal_name": "PipelineVerificationPayloadShape arrival_selfie_hash pattern length",
         "cex": VALID_PAYLOADS["verification"].replace(GOOD_HASH, "a" * 63),
-        "weaken": lambda s: s.replace(HASH_PATTERN, '        sh:pattern "^[0-9a-f]+$" ;\n'),
+        "weaken": lambda s: weaken_blocks(
+            s,
+            "sh:path ap:arrival_selfie_hash",
+            'sh:pattern "^[0-9a-f]{64}$" .',
+            'sh:pattern "^[0-9a-f]+$" .',
+        ),
     },
     {
         "name": "dispatch payload margin_bps negative",
         "refusal_name": "PipelineDispatchPayloadShape margin_bps minInclusive 0",
         "cex": VALID_PAYLOADS["dispatch"].replace("ap:margin_bps 250", "ap:margin_bps -1"),
-        "weaken": lambda s: s.replace(MARGIN_MIN, ""),
+        "weaken": lambda s: weaken_blocks(s, "sh:path ap:margin_bps", "sh:minInclusive 0 ;", ""),
     },
     {
         "name": "settlement payload margin_bps non-integer",
         "refusal_name": "PipelineSettlementPayloadShape margin_bps datatype xsd:integer",
         "cex": VALID_PAYLOADS["settlement"].replace("ap:margin_bps 0", 'ap:margin_bps "0"'),
-        "weaken": lambda s: s.replace(
-            "sh:path ap:margin_bps ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n        sh:datatype xsd:integer ;\n" + MARGIN_MIN,
-            "sh:path ap:margin_bps ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;\n",
+        "weaken": lambda s: weaken_blocks(
+            weaken_blocks(s, "sh:path ap:margin_bps", "sh:datatype xsd:integer ;", ""),
+            "sh:path ap:margin_bps",
+            "sh:minInclusive 0 ;",
+            "",
         ),
     },
     {
         "name": "verification payload approved_cents 0",
         "refusal_name": "PipelineVerificationPayloadShape approved_cents minInclusive 1",
         "cex": VALID_PAYLOADS["verification"].replace("ap:approved_cents 15000", "ap:approved_cents 0"),
-        "weaken": lambda s: s.replace(APPROVED_MIN, "        sh:minInclusive 0 ;\n"),
+        "weaken": lambda s: weaken_blocks(
+            s, "sh:path ap:approved_cents", "sh:minInclusive 1 ;", "sh:minInclusive 0 ;"
+        ),
     },
     {
         "name": "closed payload approved_cents missing",
         "refusal_name": "PipelineClosedPayloadShape approved_cents minCount 1",
         "cex": VALID_PAYLOADS["closed"].replace("    ap:approved_cents 1 ;\n", ""),
-        "weaken": lambda s: s.replace(
-            "sh:path ap:approved_cents ;\n        sh:minCount 1 ;",
-            "sh:path ap:approved_cents ;\n        sh:minCount 0 ;",
+        "weaken": lambda s: weaken_blocks(
+            s, "sh:path ap:approved_cents", "sh:minCount 1 ;", "sh:minCount 0 ;"
         ),
     },
     {
         "name": 'settlement payload invoice_match "partial"',
         "refusal_name": "PipelineSettlementPayloadShape invoice_match hasValue exact",
         "cex": VALID_PAYLOADS["settlement"].replace('ap:invoice_match "exact"', 'ap:invoice_match "partial"'),
-        "weaken": lambda s: s.replace(INVOICE_HASVALUE, ""),
+        "weaken": lambda s: weaken_blocks(s, "sh:path ap:invoice_match", 'sh:hasValue "exact" ;', ""),
     },
     {
         "name": 'closed payload invoice_match "exact", "partial" (two values)',
         "refusal_name": "PipelineClosedPayloadShape invoice_match maxCount 1",
         "cex": VALID_PAYLOADS["closed"].replace('ap:invoice_match "exact"', 'ap:invoice_match "exact", "partial"'),
-        "weaken": lambda s: s.replace(
-            "sh:path ap:invoice_match ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;",
-            "sh:path ap:invoice_match ;\n        sh:minCount 1 ;\n        sh:maxCount 2 ;",
-        ).replace(INVOICE_HASVALUE, ""),
+        "weaken": lambda s: weaken_blocks(
+            weaken_blocks(s, "sh:path ap:invoice_match", "sh:maxCount 1 ;", "sh:maxCount 2 ;"),
+            "sh:path ap:invoice_match",
+            'sh:hasValue "exact" ;',
+            "",
+        ),
     },
     {
         "name": "PipelineDispatch missing ap:VarNdaVerified binding",
@@ -240,9 +250,11 @@ SHAPE_MUTATIONS = [
             "        ap:VarNdaVerified, ap:VarMarginBps .\n",
             "        ap:VarMarginBps .\n",
         ),
-        "weaken": lambda s: s.replace(
-            '    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarNdaVerified ; sh:message "ap:PipelineDispatch must bind ap:VarNdaVerified." ] ;\n',
-            WEAKENED_BINDING + " ;\n",
+        "weaken": lambda s: weaken_blocks(
+            s,
+            'sh:message "ap:PipelineDispatch must bind ap:VarNdaVerified."',
+            "sh:hasValue ap:VarNdaVerified ;",
+            "sh:minCount 0 ;",
         ),
     },
     {
@@ -252,9 +264,11 @@ SHAPE_MUTATIONS = [
             "        ap:VarNdaVerified, ap:VarArrivalSelfieHash ;\n    p-plan:hasOutputVar ap:VarApprovedCents .",
             "        ap:VarNdaVerified ;\n    p-plan:hasOutputVar ap:VarApprovedCents .",
         ),
-        "weaken": lambda s: s.replace(
-            '    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarArrivalSelfieHash ; sh:message "ap:PipelineApproval must bind ap:VarArrivalSelfieHash." ] ;\n',
-            WEAKENED_BINDING + " ;\n",
+        "weaken": lambda s: weaken_blocks(
+            s,
+            'sh:message "ap:PipelineApproval must bind ap:VarArrivalSelfieHash."',
+            "sh:hasValue ap:VarArrivalSelfieHash ;",
+            "sh:minCount 0 ;",
         ),
     },
     {
@@ -264,9 +278,11 @@ SHAPE_MUTATIONS = [
             "        ap:VarApprovedCents, ap:VarInvoiceMatch .\n",
             "        ap:VarApprovedCents .\n",
         ),
-        "weaken": lambda s: s.replace(
-            '    sh:property [ sh:path p-plan:hasInputVar ; sh:hasValue ap:VarInvoiceMatch ; sh:message "ap:PipelineClosed must bind ap:VarInvoiceMatch." ] .\n',
-            WEAKENED_BINDING + " .\n",
+        "weaken": lambda s: weaken_blocks(
+            s,
+            'sh:message "ap:PipelineClosed must bind ap:VarInvoiceMatch."',
+            "sh:hasValue ap:VarInvoiceMatch ;",
+            "sh:minCount 0 ;",
         ),
     },
     {
@@ -276,18 +292,19 @@ SHAPE_MUTATIONS = [
             '    rdfs:label "Arrival" ;\n    p-plan:isPrecededBy ap:PipelineDispatch ;',
             '    rdfs:label "Arrival" ;\n    p-plan:isPrecededBy ap:PipelineIntake ;',
         ),
-        "weaken": lambda s: s.replace(
-            'sh:hasValue ap:PipelineDispatch ; sh:message "Arrival follows Dispatch."',
-            'sh:minCount 1 ; sh:message "weakened"',
+        "weaken": lambda s: weaken_blocks(
+            s,
+            'sh:message "Arrival follows Dispatch."',
+            "sh:hasValue ap:PipelineDispatch ;",
+            "sh:minCount 1 ;",
         ),
     },
     {
         "name": "PipelineClosed with two predecessors",
         "refusal_name": "PipelineTopologyShape isPrecededBy maxCount 1",
         "cex": "ap:PipelineClosed p-plan:isPrecededBy ap:PipelineVerification .",
-        "weaken": lambda s: s.replace(
-            "sh:path p-plan:isPrecededBy ;\n        sh:minCount 1 ;\n        sh:maxCount 1 ;",
-            "sh:path p-plan:isPrecededBy ;\n        sh:minCount 1 ;\n        sh:maxCount 2 ;",
+        "weaken": lambda s: weaken_blocks(
+            s, "sh:path p-plan:isPrecededBy", "sh:maxCount 1 ;", "sh:maxCount 2 ;"
         ),
     },
 ]

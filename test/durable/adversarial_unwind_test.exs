@@ -51,7 +51,7 @@ defmodule AshPPlan.Reactor.Durable.AdversarialUnwindTest do
     {:ok, store: store}
   end
 
-  defp ctx, do: %{@id_key => %{subject: "sha256:adv", workflow: :adv}}
+  defp ctx, do: %{@id_key => %{subject: "ni:///sha-512;adv", workflow: :adv}}
 
   defp run!(s, id) do
     {:ok, _} = Engine.start(s, %{id: id, context: ctx()})

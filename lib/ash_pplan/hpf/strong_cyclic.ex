@@ -73,7 +73,9 @@ defmodule AshPPlan.HPF.StrongCyclic do
 
   The result is tagged `provenance: :heuristic`; it is only admissible after `verify/2`.
   """
-  @spec synthesize(domain()) :: {:ok, %{policy: policy(), provenance: :heuristic, win: MapSet.t()}} | {:error, Refusal.t()}
+  @spec synthesize(domain()) ::
+          {:ok, %{policy: policy(), provenance: :heuristic, win: MapSet.t()}}
+          | {:error, Refusal.t()}
   def synthesize(domain) when is_map(domain) do
     goals = goal_set(domain)
 
@@ -87,7 +89,10 @@ defmodule AshPPlan.HPF.StrongCyclic do
         policy = Map.drop(choices, MapSet.to_list(goals))
         {:ok, %{policy: policy, provenance: :heuristic, win: win}}
       else
-        Refusal.error(:fond_not_strong_cyclic, %{reason: :initial_not_winning, initial: domain.initial})
+        Refusal.error(:fond_not_strong_cyclic, %{
+          reason: :initial_not_winning,
+          initial: domain.initial
+        })
       end
     end
   end

@@ -142,7 +142,7 @@ defmodule AshPPlan.Telemetry.Event do
       run_id: AshPPlan.Telemetry.Emit.Event.run_id_of(data),
       seq: seq,
       data: data,
-      emitted_at: DateTime.utc_now()
+      emitted_at: AshPPlan.Reactor.Durable.Clock.now()
     }
   end
 end

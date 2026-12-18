@@ -68,7 +68,7 @@ defmodule AshPPlan.Chronon.Mask do
 
   @spec pack_dst_policy(non_neg_integer(), non_neg_integer()) :: non_neg_integer()
   def pack_dst_policy(gap_policy, fold_policy) do
-    (gap_policy &&& 0x03) ||| ((fold_policy &&& 0x03) <<< 2)
+    (gap_policy &&& 0x03) ||| (fold_policy &&& 0x03) <<< 2
   end
 
   @spec gap_policy_of(non_neg_integer()) :: non_neg_integer()
@@ -91,10 +91,10 @@ defmodule AshPPlan.Chronon.Mask do
   def encode_mask6(%__MODULE__{} = m) do
     with :ok <- validate_mask6(m) do
       {:ok,
-       <<m.seconds::little-unsigned-64, m.minutes::little-unsigned-64, m.hours::little-unsigned-32,
-         m.dom::little-unsigned-32, m.months::little-unsigned-16, m.dow::unsigned-8,
-         m.dom_dow_op::unsigned-8, m.dst_policy::unsigned-8, m.flags::unsigned-8,
-         m.reserved::little-unsigned-16>>}
+       <<m.seconds::little-unsigned-64, m.minutes::little-unsigned-64,
+         m.hours::little-unsigned-32, m.dom::little-unsigned-32, m.months::little-unsigned-16,
+         m.dow::unsigned-8, m.dom_dow_op::unsigned-8, m.dst_policy::unsigned-8,
+         m.flags::unsigned-8, m.reserved::little-unsigned-16>>}
     end
   end
 
@@ -164,7 +164,8 @@ defmodule AshPPlan.Chronon.Mask do
   defp max_days_in_month(_), do: 0
 
   @doc "Neri-Schneider Euclidean Affine Function: Unix days -> `{year, month, day, dow_sun0}`."
-  @spec unix_days_to_civil(integer()) :: {integer(), pos_integer(), pos_integer(), non_neg_integer()}
+  @spec unix_days_to_civil(integer()) ::
+          {integer(), pos_integer(), pos_integer(), non_neg_integer()}
   def unix_days_to_civil(z) do
     n = z + 719_468
     era = Integer.floor_div(n, 146_097)
@@ -214,7 +215,8 @@ defmodule AshPPlan.Chronon.Mask do
       m.dom_dow_op not in [@dom_dow_union, @dom_dow_intersect] ->
         {:error, :"0xE887"}
 
-      m.seconds == 0 or m.minutes == 0 or m.hours == 0 or m.dom == 0 or m.months == 0 or m.dow == 0 ->
+      m.seconds == 0 or m.minutes == 0 or m.hours == 0 or m.dom == 0 or m.months == 0 or
+          m.dow == 0 ->
         {:error, :"0xE887"}
 
       m.seconds >>> 61 != 0 or m.minutes >>> 60 != 0 or m.hours >>> 24 != 0 or
@@ -236,7 +238,7 @@ defmodule AshPPlan.Chronon.Mask do
       max_d = max_days_in_month(month)
 
       valid_day_mask =
-        if max_d == 31, do: 0xFFFF_FFFE, else: ((1 <<< (max_d + 1)) - 1) &&& bnot(1)
+        if max_d == 31, do: 0xFFFF_FFFE, else: (1 <<< (max_d + 1)) - 1 &&& bnot(1)
 
       if (dom &&& valid_day_mask) != 0 do
         true
@@ -249,7 +251,8 @@ defmodule AshPPlan.Chronon.Mask do
   end
 
   @spec next_tick_in_zone(t(), Tzif.t(), integer()) :: {:ok, integer()} | {:error, atom()}
-  def next_tick_in_zone(%__MODULE__{} = mask, %Tzif{} = tz, after_utc) when is_integer(after_utc) do
+  def next_tick_in_zone(%__MODULE__{} = mask, %Tzif{} = tz, after_utc)
+      when is_integer(after_utc) do
     with :ok <- validate_mask6(mask) do
       if (mask.seconds &&& 1 <<< 60) != 0 and after_utc >= @continuous_utc_cutover_unix_sec do
         {:error, :"0xE88B"}
@@ -266,7 +269,18 @@ defmodule AshPPlan.Chronon.Mask do
           local_cursor = start_utc + start_off
           {start_year, _, _, _} = unix_days_to_civil(Integer.floor_div(local_cursor, 86_400))
           max_year = start_year + @horizon_years_max
-          resolve_loop(mask, sec_mask, tz, after_utc, local_cursor, max_year, gap_pol, fold_pol, 0)
+
+          resolve_loop(
+            mask,
+            sec_mask,
+            tz,
+            after_utc,
+            local_cursor,
+            max_year,
+            gap_pol,
+            fold_pol,
+            0
+          )
         end
       end
     end
@@ -283,10 +297,30 @@ defmodule AshPPlan.Chronon.Mask do
             {:ok, utc_t}
 
           {:ok, _} ->
-            resolve_loop(mask, sec_mask, tz, after_utc, matched_local + 1, max_year, gap_pol, fold_pol, att + 1)
+            resolve_loop(
+              mask,
+              sec_mask,
+              tz,
+              after_utc,
+              matched_local + 1,
+              max_year,
+              gap_pol,
+              fold_pol,
+              att + 1
+            )
 
           {:error, :"0xE888"} when gap_pol == @dst_gap_skip ->
-            resolve_loop(mask, sec_mask, tz, after_utc, matched_local + 60, max_year, gap_pol, fold_pol, att + 1)
+            resolve_loop(
+              mask,
+              sec_mask,
+              tz,
+              after_utc,
+              matched_local + 60,
+              max_year,
+              gap_pol,
+              fold_pol,
+              att + 1
+            )
 
           {:error, code} ->
             {:error, code}
@@ -315,13 +349,40 @@ defmodule AshPPlan.Chronon.Mask do
   defp step_local(_mask, _sec, _year, _m, _d, _dow, _days, _h, _min, _s, _max_year, 160_000),
     do: {:error, :"0xE88F"}
 
-  defp step_local(mask, sec_mask, year, month, day, dow, days, hour, minute, second, max_year, guard) do
+  defp step_local(
+         mask,
+         sec_mask,
+         year,
+         month,
+         day,
+         dow,
+         days,
+         hour,
+         minute,
+         second,
+         max_year,
+         guard
+       ) do
     if (mask.months &&& 1 <<< month) == 0 do
       case next_set_bit(mask.months, month + 1) do
         {:ok, next_m} ->
           {:ok, new_days} = civil_to_unix_days(year, next_m, 1)
           new_dow = Integer.mod(new_days + 4, 7)
-          step_local(mask, sec_mask, year, next_m, 1, new_dow, new_days, 0, 0, 0, max_year, guard + 1)
+
+          step_local(
+            mask,
+            sec_mask,
+            year,
+            next_m,
+            1,
+            new_dow,
+            new_days,
+            0,
+            0,
+            0,
+            max_year,
+            guard + 1
+          )
 
         :none ->
           next_year = year + 1
@@ -332,7 +393,21 @@ defmodule AshPPlan.Chronon.Mask do
             {:ok, first_m} = next_set_bit(mask.months, 1)
             {:ok, new_days} = civil_to_unix_days(next_year, first_m, 1)
             new_dow = Integer.mod(new_days + 4, 7)
-            step_local(mask, sec_mask, next_year, first_m, 1, new_dow, new_days, 0, 0, 0, max_year, guard + 1)
+
+            step_local(
+              mask,
+              sec_mask,
+              next_year,
+              first_m,
+              1,
+              new_dow,
+              new_days,
+              0,
+              0,
+              0,
+              max_year,
+              guard + 1
+            )
           end
       end
     else
@@ -407,7 +482,20 @@ defmodule AshPPlan.Chronon.Mask do
                       guard + 1
                     )
                   else
-                    step_local(mask, sec_mask, year, month, day, dow, days, nh2, 0, 0, max_year, guard + 1)
+                    step_local(
+                      mask,
+                      sec_mask,
+                      year,
+                      month,
+                      day,
+                      dow,
+                      days,
+                      nh2,
+                      0,
+                      0,
+                      max_year,
+                      guard + 1
+                    )
                   end
 
                 {:ok, nm} ->
@@ -422,10 +510,36 @@ defmodule AshPPlan.Chronon.Mask do
 
                       cond do
                         nm2 < 60 ->
-                          step_local(mask, sec_mask, year, month, day, dow, days, nh, nm2, 0, max_year, guard + 1)
+                          step_local(
+                            mask,
+                            sec_mask,
+                            year,
+                            month,
+                            day,
+                            dow,
+                            days,
+                            nh,
+                            nm2,
+                            0,
+                            max_year,
+                            guard + 1
+                          )
 
                         nh + 1 < 24 ->
-                          step_local(mask, sec_mask, year, month, day, dow, days, nh + 1, 0, 0, max_year, guard + 1)
+                          step_local(
+                            mask,
+                            sec_mask,
+                            year,
+                            month,
+                            day,
+                            dow,
+                            days,
+                            nh + 1,
+                            0,
+                            0,
+                            max_year,
+                            guard + 1
+                          )
 
                         true ->
                           step_local(

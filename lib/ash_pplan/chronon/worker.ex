@@ -104,7 +104,11 @@ defmodule AshPPlan.Chronon.Worker do
           receipt: receipt
         }
 
-        new_data = %{data | committed_segments: [seg | data.committed_segments], status: :waiting_tau}
+        new_data = %{
+          data
+          | committed_segments: [seg | data.committed_segments],
+            status: :waiting_tau
+        }
 
         actions = [
           {:reply, from, {:ok, admitted}},
@@ -115,7 +119,8 @@ defmodule AshPPlan.Chronon.Worker do
         {:next_state, :waiting_tau, new_data, actions}
 
       {:partial, info} ->
-        {:keep_state, %{data | status: :waiting_tau}, [{:reply, from, {:partial, info}}, :hibernate]}
+        {:keep_state, %{data | status: :waiting_tau},
+         [{:reply, from, {:partial, info}}, :hibernate]}
 
       {:refuse, %{code: code}} ->
         {:keep_state, %{data | last_refusal: code}, [{:reply, from, {:error, code}}]}
@@ -138,7 +143,12 @@ defmodule AshPPlan.Chronon.Worker do
   end
 
   # Real :clock_service multi_time_warp notification handler
-  def handle_event(:info, {:CHANGE, _ref, :time_offset, :clock_service, _new_offset}, _state, data) do
+  def handle_event(
+        :info,
+        {:CHANGE, _ref, :time_offset, :clock_service, _new_offset},
+        _state,
+        data
+      ) do
     {:keep_state, %{data | clock_offset_jumps: data.clock_offset_jumps + 1}, [:hibernate]}
   end
 
@@ -146,7 +156,9 @@ defmodule AshPPlan.Chronon.Worker do
   def handle_event({:call, from}, {:simulate_time_warp, delta_sec}, _state, data)
       when is_integer(delta_sec) do
     new_data = %{data | clock_offset_jumps: data.clock_offset_jumps + 1}
-    {:keep_state, new_data, [{:reply, from, {:ok, %{jumps: new_data.clock_offset_jumps, delta_sec: delta_sec}}}]}
+
+    {:keep_state, new_data,
+     [{:reply, from, {:ok, %{jumps: new_data.clock_offset_jumps, delta_sec: delta_sec}}}]}
   end
 
   def handle_event(:state_timeout, :chronon_tick, :waiting_tau, data) do

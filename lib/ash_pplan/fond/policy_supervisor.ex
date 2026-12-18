@@ -13,7 +13,7 @@ defmodule AshPPlan.FOND.PolicySupervisor do
   When the counter has
   reached the horizon, `horizon_exceeded?/1` holds and the NEXT observe is
   a typed refusal `{:error, {:horizon_exceeded, horizon, witness}}` --
-  data, never a crash; the witness is the lowercase-hex sha256 over the
+  data, never a crash; the witness is the lowercase-hex sha512 over the
   deterministic external term of `{epoch, state, attempts, horizon}`. The
   caller (xaas's L4 `ConvergenceReceipt` mint) maps that tuple onto a
   `BLOCKED(:epistemic_horizon_exceeded)` FAILED_CONVERGENCE receipt. The
@@ -192,14 +192,14 @@ defmodule AshPPlan.FOND.PolicySupervisor do
     end
   end
 
-  # The no-drift fingerprint of the exhausted horizon: lowercase-hex sha256
+  # The no-drift fingerprint of the exhausted horizon: lowercase-hex sha512
   # over the deterministic external term of the full horizon binding.
   defp horizon_witness(%__MODULE__{} = supervisor) do
     binding =
       {:ash_pplan_horizon_exceeded, supervisor.epoch, supervisor.state, supervisor.attempts,
        supervisor.horizon}
 
-    :sha256
+    :sha512
     |> :crypto.hash(:erlang.term_to_binary(binding, [:deterministic]))
     |> Base.encode16(case: :lower)
   end

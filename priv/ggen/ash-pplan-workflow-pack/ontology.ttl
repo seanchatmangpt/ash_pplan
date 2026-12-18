@@ -307,7 +307,8 @@ ap:GcpPubSubActuator a ap:Provider ;
     ap:supportsCapability ap:cap_Actuation_Publish ;
     ap:supportsProperty "retryable", "idempotent" ;
     ap:emitsEvidence "pubsub_message_id" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Actuation_Publish ; ap:adapter "durable" ; ap:operation "actuation_publish" ; ap:stepOptions "[ordering_key: :work_order_id]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.1> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.1> a ap:Realization ; ap:realizes ap:cap_Actuation_Publish ; ap:adapter "durable" ; ap:operation "actuation_publish" ; ap:stepOptions "[ordering_key: :work_order_id]" .
 
 # WorkOrderLifecycle: IngestMultimodal -> ValidateFailClosedGates -> FanoutProviders
 # -> AwaitTechArrival -> SettleWorkOrder.
@@ -867,11 +868,16 @@ ap:provider_domain a ap:Provider ;
     ap:supportsCapability ap:cap_Domain_Create, ap:cap_Domain_Read, ap:cap_Domain_Update, ap:cap_Domain_Destroy, ap:cap_Domain_Action ;
     ap:supportsProperty "transactional", "policy_checked" ;
     ap:emitsEvidence "ash_result" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Domain_Create ; ap:adapter "ash_reactor" ; ap:operation "domain_create" ; ap:stepOptions "[kind: :create]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Domain_Read ; ap:adapter "ash_reactor" ; ap:operation "domain_read" ; ap:stepOptions "[kind: :read]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Domain_Update ; ap:adapter "ash_reactor" ; ap:operation "domain_update" ; ap:stepOptions "[kind: :update]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Domain_Destroy ; ap:adapter "ash_reactor" ; ap:operation "domain_destroy" ; ap:stepOptions "[kind: :destroy]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Domain_Action ; ap:adapter "ash_reactor" ; ap:operation "domain_action" ; ap:stepOptions "[kind: :action]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.2>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.3>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.4>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.5>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.6> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.2> a ap:Realization ; ap:realizes ap:cap_Domain_Create ; ap:adapter "ash_reactor" ; ap:operation "domain_create" ; ap:stepOptions "[kind: :create]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.3> a ap:Realization ; ap:realizes ap:cap_Domain_Read ; ap:adapter "ash_reactor" ; ap:operation "domain_read" ; ap:stepOptions "[kind: :read]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.4> a ap:Realization ; ap:realizes ap:cap_Domain_Update ; ap:adapter "ash_reactor" ; ap:operation "domain_update" ; ap:stepOptions "[kind: :update]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.5> a ap:Realization ; ap:realizes ap:cap_Domain_Destroy ; ap:adapter "ash_reactor" ; ap:operation "domain_destroy" ; ap:stepOptions "[kind: :destroy]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.6> a ap:Realization ; ap:realizes ap:cap_Domain_Action ; ap:adapter "ash_reactor" ; ap:operation "domain_action" ; ap:stepOptions "[kind: :action]" .
 
 ap:provider_network a ap:Provider ;
     ap:providerId "network" ;
@@ -880,12 +886,18 @@ ap:provider_network a ap:Provider ;
     ap:supportsCapability ap:cap_Network_Get, ap:cap_Network_Post, ap:cap_Network_Put, ap:cap_Network_Patch, ap:cap_Network_Delete, ap:cap_Network_Head ;
     ap:supportsProperty "retryable" ;
     ap:emitsEvidence "http_response" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Network_Get ; ap:adapter "reactor_req" ; ap:operation "network_get" ; ap:stepOptions "[fun: :get]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Network_Post ; ap:adapter "reactor_req" ; ap:operation "network_post" ; ap:stepOptions "[fun: :post]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Network_Put ; ap:adapter "reactor_req" ; ap:operation "network_put" ; ap:stepOptions "[fun: :put]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Network_Patch ; ap:adapter "reactor_req" ; ap:operation "network_patch" ; ap:stepOptions "[fun: :patch]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Network_Delete ; ap:adapter "reactor_req" ; ap:operation "network_delete" ; ap:stepOptions "[fun: :delete]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Network_Head ; ap:adapter "reactor_req" ; ap:operation "network_head" ; ap:stepOptions "[fun: :head]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.7>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.8>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.9>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.10>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.11>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.12> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.7> a ap:Realization ; ap:realizes ap:cap_Network_Get ; ap:adapter "reactor_req" ; ap:operation "network_get" ; ap:stepOptions "[fun: :get]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.8> a ap:Realization ; ap:realizes ap:cap_Network_Post ; ap:adapter "reactor_req" ; ap:operation "network_post" ; ap:stepOptions "[fun: :post]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.9> a ap:Realization ; ap:realizes ap:cap_Network_Put ; ap:adapter "reactor_req" ; ap:operation "network_put" ; ap:stepOptions "[fun: :put]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.10> a ap:Realization ; ap:realizes ap:cap_Network_Patch ; ap:adapter "reactor_req" ; ap:operation "network_patch" ; ap:stepOptions "[fun: :patch]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.11> a ap:Realization ; ap:realizes ap:cap_Network_Delete ; ap:adapter "reactor_req" ; ap:operation "network_delete" ; ap:stepOptions "[fun: :delete]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.12> a ap:Realization ; ap:realizes ap:cap_Network_Head ; ap:adapter "reactor_req" ; ap:operation "network_head" ; ap:stepOptions "[fun: :head]" .
 
 ap:provider_remote a ap:Provider ;
     ap:providerId "remote" ;
@@ -894,7 +906,8 @@ ap:provider_remote a ap:Provider ;
     ap:supportsCapability ap:cap_Remote_Read ;
     ap:supportsProperty "retryable" ;
     ap:emitsEvidence "http_response" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Remote_Read ; ap:adapter "reactor_req" ; ap:operation "remote_read" ; ap:stepOptions "[fun: :get]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.13> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.13> a ap:Realization ; ap:realizes ap:cap_Remote_Read ; ap:adapter "reactor_req" ; ap:operation "remote_read" ; ap:stepOptions "[fun: :get]" .
 
 ap:provider_file a ap:Provider ;
     ap:providerId "file" ;
@@ -903,11 +916,16 @@ ap:provider_file a ap:Provider ;
     ap:supportsCapability ap:cap_File_Read, ap:cap_File_Write, ap:cap_File_Copy, ap:cap_File_Delete, ap:cap_File_Mkdir ;
     ap:supportsProperty "compensable" ;
     ap:emitsEvidence "file_stat" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_File_Read ; ap:adapter "reactor_file" ; ap:operation "file_read" ; ap:stepOptions "[]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_File_Write ; ap:adapter "reactor_file" ; ap:operation "file_write" ; ap:stepOptions "[revert_on_undo?: true]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_File_Copy ; ap:adapter "reactor_file" ; ap:operation "file_copy" ; ap:stepOptions "[revert_on_undo?: true]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_File_Delete ; ap:adapter "reactor_file" ; ap:operation "file_delete" ; ap:stepOptions "[revert_on_undo?: true]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_File_Mkdir ; ap:adapter "reactor_file" ; ap:operation "file_mkdir" ; ap:stepOptions "[revert_on_undo?: true]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.14>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.15>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.16>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.17>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.18> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.14> a ap:Realization ; ap:realizes ap:cap_File_Read ; ap:adapter "reactor_file" ; ap:operation "file_read" ; ap:stepOptions "[]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.15> a ap:Realization ; ap:realizes ap:cap_File_Write ; ap:adapter "reactor_file" ; ap:operation "file_write" ; ap:stepOptions "[revert_on_undo?: true]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.16> a ap:Realization ; ap:realizes ap:cap_File_Copy ; ap:adapter "reactor_file" ; ap:operation "file_copy" ; ap:stepOptions "[revert_on_undo?: true]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.17> a ap:Realization ; ap:realizes ap:cap_File_Delete ; ap:adapter "reactor_file" ; ap:operation "file_delete" ; ap:stepOptions "[revert_on_undo?: true]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.18> a ap:Realization ; ap:realizes ap:cap_File_Mkdir ; ap:adapter "reactor_file" ; ap:operation "file_mkdir" ; ap:stepOptions "[revert_on_undo?: true]" .
 
 ap:provider_process a ap:Provider ;
     ap:providerId "process" ;
@@ -916,9 +934,12 @@ ap:provider_process a ap:Provider ;
     ap:supportsCapability ap:cap_Process_Start, ap:cap_Process_Count, ap:cap_Process_Terminate ;
     ap:supportsProperty "compensable" ;
     ap:emitsEvidence "process_result" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Process_Start ; ap:adapter "reactor_process" ; ap:operation "process_start" ; ap:stepOptions "[]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Process_Count ; ap:adapter "reactor_process" ; ap:operation "process_count" ; ap:stepOptions "[]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Process_Terminate ; ap:adapter "reactor_process" ; ap:operation "process_terminate" ; ap:stepOptions "[]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.19>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.20>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.21> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.19> a ap:Realization ; ap:realizes ap:cap_Process_Start ; ap:adapter "reactor_process" ; ap:operation "process_start" ; ap:stepOptions "[]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.20> a ap:Realization ; ap:realizes ap:cap_Process_Count ; ap:adapter "reactor_process" ; ap:operation "process_count" ; ap:stepOptions "[]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.21> a ap:Realization ; ap:realizes ap:cap_Process_Terminate ; ap:adapter "reactor_process" ; ap:operation "process_terminate" ; ap:stepOptions "[]" .
 
 ap:provider_event_state a ap:Provider ;
     ap:providerId "event_state" ;
@@ -927,11 +948,16 @@ ap:provider_event_state a ap:Provider ;
     ap:supportsCapability ap:cap_Event_Await, ap:cap_State_Await, ap:cap_State_Observe, ap:cap_Actuation_Command, ap:cap_Actuation_Actuate ;
     ap:supportsProperty "pollable" ;
     ap:emitsEvidence "observation" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Event_Await ; ap:adapter "durable" ; ap:operation "event_await" ; ap:stepOptions "[]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_State_Await ; ap:adapter "durable" ; ap:operation "state_await" ; ap:stepOptions "[]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_State_Observe ; ap:adapter "local" ; ap:operation "state_observe" ; ap:stepOptions "[mode: :observe]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Actuation_Command ; ap:adapter "local" ; ap:operation "actuation_command" ; ap:stepOptions "[]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Actuation_Actuate ; ap:adapter "local" ; ap:operation "actuation_actuate" ; ap:stepOptions "[]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.22>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.23>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.24>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.25>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.26> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.22> a ap:Realization ; ap:realizes ap:cap_Event_Await ; ap:adapter "durable" ; ap:operation "event_await" ; ap:stepOptions "[]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.23> a ap:Realization ; ap:realizes ap:cap_State_Await ; ap:adapter "durable" ; ap:operation "state_await" ; ap:stepOptions "[]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.24> a ap:Realization ; ap:realizes ap:cap_State_Observe ; ap:adapter "local" ; ap:operation "state_observe" ; ap:stepOptions "[mode: :observe]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.25> a ap:Realization ; ap:realizes ap:cap_Actuation_Command ; ap:adapter "local" ; ap:operation "actuation_command" ; ap:stepOptions "[]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.26> a ap:Realization ; ap:realizes ap:cap_Actuation_Actuate ; ap:adapter "local" ; ap:operation "actuation_actuate" ; ap:stepOptions "[]" .
 
 ap:provider_durability a ap:Provider ;
     ap:providerId "durability" ;
@@ -940,7 +966,8 @@ ap:provider_durability a ap:Provider ;
     ap:supportsCapability ap:cap_Durability_Checkpoint ;
     ap:supportsProperty "durable", "resumable", "checkpointed" ;
     ap:emitsEvidence "continuation" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Durability_Checkpoint ; ap:adapter "local" ; ap:operation "durability_checkpoint" ; ap:stepOptions "[]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.27> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.27> a ap:Realization ; ap:realizes ap:cap_Durability_Checkpoint ; ap:adapter "local" ; ap:operation "durability_checkpoint" ; ap:stepOptions "[]" .
 
 ap:provider_scheduling a ap:Provider ;
     ap:providerId "scheduling" ;
@@ -949,8 +976,10 @@ ap:provider_scheduling a ap:Provider ;
     ap:supportsCapability ap:cap_Scheduling_Wakeup, ap:cap_Scheduling_Deferred ;
     ap:supportsProperty "scheduled" ;
     ap:emitsEvidence "wakeup_descriptor" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Scheduling_Wakeup ; ap:adapter "local" ; ap:operation "scheduling_wakeup" ; ap:stepOptions "[]" ],
-        [ a ap:Realization ; ap:realizes ap:cap_Scheduling_Deferred ; ap:adapter "durable" ; ap:operation "scheduling_deferred" ; ap:stepOptions "[]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.28>,
+        <urn:oid:1.3.6.1.4.1.0.20.20261218.1.29> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.28> a ap:Realization ; ap:realizes ap:cap_Scheduling_Wakeup ; ap:adapter "local" ; ap:operation "scheduling_wakeup" ; ap:stepOptions "[]" .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.29> a ap:Realization ; ap:realizes ap:cap_Scheduling_Deferred ; ap:adapter "durable" ; ap:operation "scheduling_deferred" ; ap:stepOptions "[]" .
 
 ap:provider_observation a ap:Provider ;
     ap:providerId "observation" ;
@@ -959,7 +988,8 @@ ap:provider_observation a ap:Provider ;
     ap:supportsCapability ap:cap_Observation_Telemetry ;
     ap:supportsProperty "observable" ;
     ap:emitsEvidence "telemetry" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Observation_Telemetry ; ap:adapter "local" ; ap:operation "observation_telemetry" ; ap:stepOptions "[]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.30> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.30> a ap:Realization ; ap:realizes ap:cap_Observation_Telemetry ; ap:adapter "local" ; ap:operation "observation_telemetry" ; ap:stepOptions "[]" .
 
 ap:provider_a2a a ap:Provider ;
     ap:providerId "a2a" ;
@@ -967,7 +997,8 @@ ap:provider_a2a a ap:Provider ;
     ap:cost 5 ;
     ap:supportsCapability ap:cap_Distributed_Propose ;
     ap:emitsEvidence "policy_candidate" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Distributed_Propose ; ap:adapter "local" ; ap:operation "distributed_propose" ; ap:stepOptions "[]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.31> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.31> a ap:Realization ; ap:realizes ap:cap_Distributed_Propose ; ap:adapter "local" ; ap:operation "distributed_propose" ; ap:stepOptions "[]" .
 
 ap:provider_durable_dispatch a ap:Provider ;
     ap:providerId "durable_dispatch" ;
@@ -976,7 +1007,8 @@ ap:provider_durable_dispatch a ap:Provider ;
     ap:supportsCapability ap:cap_Workflow_Dispatch ;
     ap:supportsProperty "durable", "resumable" ;
     ap:emitsEvidence "child_run" ;
-    ap:realization [ a ap:Realization ; ap:realizes ap:cap_Workflow_Dispatch ; ap:adapter "durable" ; ap:operation "workflow_dispatch" ; ap:stepOptions "[]" ] .
+    ap:realization <urn:oid:1.3.6.1.4.1.0.20.20261218.1.32> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.32> a ap:Realization ; ap:realizes ap:cap_Workflow_Dispatch ; ap:adapter "durable" ; ap:operation "workflow_dispatch" ; ap:stepOptions "[]" .
 
 # Spark DSL extension vocabulary + pplan extension row (lane SPARK-PATCHES).
 # Consumed by priv/ggen/ash-pplan-dsl-pack, which GENERATES the project-local
@@ -1025,12 +1057,18 @@ ap:dslSection a ap:DslExtension ;
     ap:dslModule "AshPPlan.Dsl.PPlan" ;
     ap:dslWrapperModule "AshPPlan.Dsl" ;
     ap:dslSectionName "pplan" ;
-    ap:dslTransformer [ ap:name "AshPPlan.Dsl.PPlan.Lift" ; ap:order 1 ] ,
-                      [ ap:name "AshPPlan.Workflow.Dsl.Transformers.GenerateModel" ; ap:order 2 ] ;
-    ap:dslVerifier [ ap:name "AshPPlan.Workflow.Dsl.Verifiers.UniqueIds" ; ap:order 1 ] ,
-                   [ ap:name "AshPPlan.Workflow.Dsl.Verifiers.CapabilitiesParse" ; ap:order 2 ] ,
-                   [ ap:name "AshPPlan.Workflow.Dsl.Verifiers.AcyclicDependencies" ; ap:order 3 ] ,
-                   [ ap:name "AshPPlan.Workflow.Dsl.Verifiers.OutcomeClosure" ; ap:order 4 ] .
+    ap:dslTransformer <urn:oid:1.3.6.1.4.1.0.20.20261218.1.33> ,
+                      <urn:oid:1.3.6.1.4.1.0.20.20261218.1.34> ;
+    ap:dslVerifier <urn:oid:1.3.6.1.4.1.0.20.20261218.1.35> ,
+                   <urn:oid:1.3.6.1.4.1.0.20.20261218.1.36> ,
+                   <urn:oid:1.3.6.1.4.1.0.20.20261218.1.37> ,
+                   <urn:oid:1.3.6.1.4.1.0.20.20261218.1.38> .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.33> ap:name "AshPPlan.Dsl.PPlan.Lift" ; ap:order 1 .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.34> ap:name "AshPPlan.Workflow.Dsl.Transformers.GenerateModel" ; ap:order 2 .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.35> ap:name "AshPPlan.Workflow.Dsl.Verifiers.UniqueIds" ; ap:order 1 .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.36> ap:name "AshPPlan.Workflow.Dsl.Verifiers.CapabilitiesParse" ; ap:order 2 .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.37> ap:name "AshPPlan.Workflow.Dsl.Verifiers.AcyclicDependencies" ; ap:order 3 .
+<urn:oid:1.3.6.1.4.1.0.20.20261218.1.38> ap:name "AshPPlan.Workflow.Dsl.Verifiers.OutcomeClosure" ; ap:order 4 .
 
 ap:dslSection_task a ap:DslEntity ;
     ap:dslEntityName "task" ;

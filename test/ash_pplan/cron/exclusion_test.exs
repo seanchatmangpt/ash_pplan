@@ -73,7 +73,8 @@ defmodule AshPPlan.Cron.ExclusionTest do
     end
 
     test "union covers the seam between touching spans" do
-      assert {:ok, %{admissible: [0, 5], excluded: [%{tick: 1}, %{tick: 2}, %{tick: 3}, %{tick: 4}]}} =
+      assert {:ok,
+              %{admissible: [0, 5], excluded: [%{tick: 1}, %{tick: 2}, %{tick: 3}, %{tick: 4}]}} =
                Exclusion.admissible([0, 1, 2, 3, 4, 5], [{1, 2}, {3, 4}])
     end
   end
@@ -87,7 +88,10 @@ defmodule AshPPlan.Cron.ExclusionTest do
 
       assert admissible == [50, 99]
 
-      assert [%{tick: 100, span: nil, reason: :predicate}, %{tick: 150, span: nil, reason: :predicate}] =
+      assert [
+               %{tick: 100, span: nil, reason: :predicate},
+               %{tick: 150, span: nil, reason: :predicate}
+             ] =
                excluded
     end
 
@@ -117,6 +121,7 @@ defmodule AshPPlan.Cron.ExclusionTest do
                Exclusion.admissible([1, 2, tick, 6, 7], [{3, 5}])
 
       refute tick in admissible
+
       assert %AshPPlan.Cron.Exclusion{tick: ^tick, span: {3, 5}} =
                Enum.find(excluded, &(&1.tick == tick))
     end
@@ -134,7 +139,8 @@ defmodule AshPPlan.Cron.ExclusionTest do
 
   describe "span validation red witnesses (exact integers only; zero float/double)" do
     test "a float span bound is refused with a typed error, not silently admitted" do
-      assert {:error, %{reason: :invalid_exclusion_span, span: {1.5, 3}, detail: :non_integer_bounds}} =
+      assert {:error,
+              %{reason: :invalid_exclusion_span, span: {1.5, 3}, detail: :non_integer_bounds}} =
                Exclusion.admissible([2], [{1.5, 3}])
     end
 
@@ -204,7 +210,10 @@ defmodule AshPPlan.Cron.ExclusionTest do
 
     test "RED: a float :now is refused" do
       assert {:error, %{reason: :invalid_amendment_request, field: :now}} =
-               Exclusion.amend_exclusion(@pact, [{10, 20}], now: 1599.5, trust_co_sig_verified: true)
+               Exclusion.amend_exclusion(@pact, [{10, 20}],
+                 now: 1599.5,
+                 trust_co_sig_verified: true
+               )
     end
 
     test "RED: missing pact cool_down_sec is refused" do
@@ -220,12 +229,14 @@ defmodule AshPPlan.Cron.ExclusionTest do
     @pact %{requested_at: 1_000, cool_down_sec: 600}
 
     test "RED: missing co-signature verification result is refused even after expiry" do
-      assert {:error, %{reason: :ulysses_purpose_trust_cosig_missing, trust_co_sig_verified: :missing}} =
+      assert {:error,
+              %{reason: :ulysses_purpose_trust_cosig_missing, trust_co_sig_verified: :missing}} =
                Exclusion.amend_exclusion(@pact, [{10, 20}], now: 1_600)
     end
 
     test "RED: an explicitly false co-signature result is refused" do
-      assert {:error, %{reason: :ulysses_purpose_trust_cosig_missing, trust_co_sig_verified: false}} =
+      assert {:error,
+              %{reason: :ulysses_purpose_trust_cosig_missing, trust_co_sig_verified: false}} =
                Exclusion.amend_exclusion(@pact, [{10, 20}],
                  now: 1_600,
                  trust_co_sig_verified: false
@@ -241,7 +252,8 @@ defmodule AshPPlan.Cron.ExclusionTest do
     end
 
     test "RED: a float span in the amendment is refused" do
-      assert {:error, %{reason: :invalid_amendment_span, span: {10.5, 20}, detail: :non_integer_bounds}} =
+      assert {:error,
+              %{reason: :invalid_amendment_span, span: {10.5, 20}, detail: :non_integer_bounds}} =
                Exclusion.amend_exclusion(@pact, [{10.5, 20}],
                  now: 1_600,
                  trust_co_sig_verified: true

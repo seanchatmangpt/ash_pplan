@@ -180,7 +180,7 @@ defmodule AshPPlan.Telemetry.Emit.Event do
     %LeaseGranted{
       lease_id: lease_id,
       owner: opts[:owner],
-      granted_at: opts[:granted_at] || DateTime.utc_now(),
+      granted_at: opts[:granted_at] || AshPPlan.Reactor.Durable.Clock.now(),
       meta: opts[:meta]
     }
   end
@@ -191,7 +191,7 @@ defmodule AshPPlan.Telemetry.Emit.Event do
     %LeaseReleased{
       lease_id: lease_id,
       owner: opts[:owner],
-      released_at: opts[:released_at] || DateTime.utc_now(),
+      released_at: opts[:released_at] || AshPPlan.Reactor.Durable.Clock.now(),
       meta: opts[:meta]
     }
   end

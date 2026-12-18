@@ -117,7 +117,7 @@ defmodule AshPPlan.Reactor.Durable.PolicyDriver do
         [:deterministic, minor_version: 2]
       )
 
-    :crypto.hash(:sha256, bin) |> Base.encode16(case: :lower)
+    :crypto.hash(:sha512, bin) |> Base.encode16(case: :lower)
   end
 
   defp policy(domain, initial, mode, nil) do

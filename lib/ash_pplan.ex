@@ -234,7 +234,7 @@ defmodule AshPPlan do
     with :ok <- assert_context_free_of_reserved_keys(context),
          :ok <- admit_input(plan_iri, input, input_spec),
          {:ok, reactor} <- Compiler.compile(plan_iri, handlers) do
-      started_at = DateTime.utc_now()
+      started_at = AshPPlan.Reactor.Durable.Clock.now()
       started_mono = System.monotonic_time(:microsecond)
       context = Map.put(context, :run_id, run_id)
 

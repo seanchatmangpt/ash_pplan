@@ -53,8 +53,8 @@ sg:C-SELECT a sg:Ceiling ; sg:ceilingName "SELECT" ; sg:grantsDo false .
 sg:C-CONSTRUCT a sg:Ceiling ; sg:ceilingName "CONSTRUCT" ; sg:grantsDo false .
 sg:C-DO a sg:Ceiling ; sg:ceilingName "DO" ; sg:grantsDo true .
 
-sg:Chain-policy a sg:ChainPolicy ; sg:algorithmName "sha256" ;
-  sg:genesisHash "0000000000000000000000000000000000000000000000000000000000000000" ;
+sg:Chain-policy a sg:ChainPolicy ; sg:algorithmName "sha512" ;
+  sg:genesisHash "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" ;
   sg:canonField sg:F1, sg:F2, sg:F3, sg:F4, sg:F5, sg:F6, sg:F7, sg:F8 .
 sg:F1 a sg:CanonField ; sg:fieldName "entry_id" ; sg:fieldOrder 1 .
 sg:F2 a sg:CanonField ; sg:fieldName "parent_hash" ; sg:fieldOrder 2 .

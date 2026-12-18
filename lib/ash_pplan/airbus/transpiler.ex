@@ -169,8 +169,13 @@ defmodule AshPPlan.Airbus.Transpiler do
     successors =
       Enum.flat_map(domain.transitions, fn {_s, acts} -> Enum.flat_map(acts, &elem(&1, 1)) end)
 
-    [Map.keys(domain.transitions), actions, successors, MapSet.to_list(domain.states),
-     MapSet.to_list(domain.goals)]
+    [
+      Map.keys(domain.transitions),
+      actions,
+      successors,
+      MapSet.to_list(domain.states),
+      MapSet.to_list(domain.goals)
+    ]
     |> Enum.concat()
     |> Map.new(&{to_string(&1), &1})
   end

@@ -8,6 +8,7 @@ defmodule AshPPlan.POWL.Verifier do
   non-decomposable block. Per operator:
 
   - `activity` — marked-graph leaf: sound.
+  - `tau`      — silent leaf transition (`POWL.tau/2`): sound when childless.
   - `sequence` — MG chain; sound iff every child is sound.
   - `choice`   — state-machine block; sound iff every child is sound.
   - `loop`     — MG cycle; sound iff body and redo are sound. A loop whose
@@ -50,6 +51,12 @@ defmodule AshPPlan.POWL.Verifier do
   # -- operator recursion
 
   defp verify_node(%Node{operator: :activity}), do: :ok
+
+  defp verify_node(%Node{operator: :tau, children: []}), do: :ok
+
+  defp verify_node(%Node{operator: :tau, id: id}) do
+    {:error, %{reason: :non_separable_block, block: %{cause: :tau_with_children, block_id: id}}}
+  end
 
   defp verify_node(%Node{operator: :loop, id: id, children: [body, redo]}) do
     case body.operator do

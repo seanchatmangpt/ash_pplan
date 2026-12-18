@@ -21,7 +21,9 @@ defmodule AshPPlan.Reactor.Durable.UnwindUndoableRaiseTest do
     {:ok, _} =
       Ets.start_run(store, %{
         id: "ur1",
-        context: %{AshPPlan.Reactor.context_key() => %{subject: "sha256:court", workflow: :court}}
+        context: %{
+          AshPPlan.Reactor.context_key() => %{subject: "ni:///sha-512;court", workflow: :court}
+        }
       })
 
     {:ok, _} =

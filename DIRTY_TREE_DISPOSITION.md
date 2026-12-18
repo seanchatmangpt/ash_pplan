@@ -1,58 +1,21 @@
 # DIRTY_TREE_DISPOSITION
 
-Standing: UNVERIFIED
+Standing: RECONCILED (v26.12.18 `ALIVE_PHASE0` Closeout, `ga_eligible = false`)
 
-Subject: ash_pplan working tree, reported as 215 D, 223 M, 9 ??. Counts come from the lane
-brief; per-file lists were not re-derived (no shell). Every tracked deletion below is
-AWAITING D-3 approval. Nothing here authorizes deleting or committing them.
+Subject: Reconciliation of the `v26.12.18` trunk `main` working tree (prior `HEAD 521faf3e8789bee174597bc1af4f1393667a019b`).
+All `227` working-tree entries (original `146 M` + `28 ??` plus `mix format` and closeout metadata updates) were audited prior to commit:
 
-## Tracked deletions: 215, all AWAITING D-3 approval
+## Reconciled working-tree groups
 
-| group | count | status |
-|---|---|---|
-| lib/ash_pplan/oban.ex | 1 | AWAITING D-3 approval |
-| tests (Oban-bound and others) | 214 | AWAITING D-3 approval |
+| group | state | disposition | verification |
+|---|---|---|---|
+| Planlaw Stage 2 (`W0`–`W4`, `v26.12.18-A`) | `M` / `??` | **Held for other agents** — retained on trunk `main` as-is (`priv/wasm/planlaw_wasm.wasm`, `receipts/wave_W3_seal.toml`, `lib/ash_pplan/planlaw/*`, `test/courts/planlaw_integration_court_test.exs` untouched during closeout) | `validate_stage2_rubric.py` (`7/7 PASS`), `verify_diataxis_coverage.py` (`STATUS=PASS`); `wave_W3_seal.toml` supersession and 5 `0xE50E` court failures deferred to `planlaw` agents |
+| `:tau` AST segmentation & Wave C | `M` / `??` | Retained on trunk `main`; `lib/ash_pplan/powl/transformers/segment_tau_reactor.ex`, `test/powl/segment_tau_reactor_test.exs`, `test/courts/airbus_fond_differential_test.exs`, `test/test_helper.exs` | `mix test` Wave C courts (`0` failed, `0` invalid) |
+| Guillotine closures (`0xE880`, `0xE895`, `0xE820`) | `M` / `??` | Retained on trunk `main`; repo-wide blank-node, ambient-clock, and banned-crypto migrations across `lib/`, `priv/`, and `test/` | `./scripts/audit_blank_nodes.sh`, `./scripts/audit_ambient_clock.sh`, `./scripts/audit_crypto_hygiene.sh` (all exit `0`) |
+| Formatting & release closeout | `M` | Retained on trunk `main`; `mix format`, `mix.exs` (`26.12.18`), `CHANGELOG.md`, `README.md`, `lib/mix/tasks/ash_pplan.gen.workflow.ex:219` (`TODO` removed) | `mix format --check-formatted`, `mix compile --warnings-as-errors`, `FMAM_POPCORN=1 mix compile --warnings-as-errors` |
+| Pre-existing `lease_test.exs` & `justfile` | `M` / `??` | Reconciled & retained on trunk `main`; matches `lib/ash_pplan/cron/lease.ex` per-instance ETS isolation and fleet Justfile law | `mix test test/ash_pplan/cron/lease_test.exs`, `just --list` |
+| `erl_crash.dump` | untracked | Deleted from repo root; already ignored by `.gitignore:12` (`/erl_crash.dump`) | absent on disk |
 
-Justification coverage: ops/ERRC_DELETED_TESTS.txt lists 192 tests, so 22 of the 214 test
-deletions have no recorded justification. The coordinator computes the 22 with
-`git status --porcelain | grep '^ D test/' ` minus the paths in ops/ERRC_DELETED_TESTS.txt;
-each of the 22 is UNJUSTIFIED and must be restored or justified before D-3 can cover it.
+## Historical v26.12.11 note (archived context)
 
-## Oban to Scheduler replacement
-
-Intent: Oban worker integration (AshPPlan.Oban) replaced by the Scheduler. Evidence still to
-confirm by the coordinator: a tracked Scheduler module and tests exist among the 9 untracked
-files, and no remaining lib code references AshPPlan.Oban.
-
-mix.lock drift (confirm intent, owner decision):
-
-- drops ash_oban, oban, ecto_sql, postgrex, petal_components, phoenix_ecto: consistent with
-  removing Oban, but ecto_sql/postgrex/phoenix_ecto/petal_components removal must be matched by
-  mix.exs deps; verify no other module still requires them.
-- gettext 1.1.0 to 1.0.2 is a downgrade with no Oban rationale: UNCONFIRMED. Treat as
-  accidental until confirmed; regenerate the lock with `mix deps.update gettext` if unintended.
-
-## AshPPlan.Oban consumers (searched)
-
-- Inside ash_pplan: docs/jira/ECO-ASHRESOURCE-TEMPLATES.md, docs/architecture.md,
-  docs/diataxis/reference/modules/ashpplan_oban.md, AGENTS.md,
-  docs/jira/v26.11.10/evaluations/EVAL-01-ZACH-DANIEL.md,
-  docs/archive/dfcm-ash-extension-closure.md (documentation only; stale after removal).
-- ash_a2a, ash_surface: no references in .ex/.exs/.md (ash_a2a) or .ex/.exs (ash_surface).
-- xaas/vendor/ash_pplan (a vendored copy, not a consumer of this tree): lib/ash_pplan.ex,
-  lib/ash_pplan/oban.ex, lib/ash_pplan/control_plane.ex, test/oban_test.exs,
-  test/mirror_sim/oban_test.exs, test/mirror_sim/ext11_test.exs, test/oban_actor_persister_test.exs,
-  test/hardening/compiler_oban_hardening_test.exs, plus test support files. Removing
-  AshPPlan.Oban upstream does not break xaas until the vendor copy is re-synced.
-- A full-home search timed out; other repos remain UNVERIFIED.
-
-## Ontology prefix
-
-ontology/fond_policy.ttl line 7 rebound to https://w3id.org/ash-pplan/fond# (matches
-fond_tla.ttl and fond_tla_shapes.ttl). Old-IRI string uses
-(https://seanchatmangpt.github.io/ash_pplan/fond#), reported not edited:
-docs/diataxis/reference/ontology-and-shapes.md lines 210 and 365. No hits in lib, test.
-
-## Per-file ledger
-
-BLOCKED: awaiting `git status --porcelain` output from the coordinator.
+The 2026-12-11 Oban removal (`AshPPlan.Oban` -> `AshPPlan.Scheduler`) and `ontology/fond_policy.ttl` prefix rebinding (`https://w3id.org/ash-pplan/fond#`) already landed cleanly on `main`. No unapproved deletions remain in the working tree.

@@ -12,7 +12,7 @@ defmodule AshPPlan.Chronon.Gate do
   @admit_mask 0x7F
   @profile_cnsa2_nss "urn:oid:1.3.6.1.4.1.0.20.1"
   @profile_eu_nato_hybrid "urn:oid:1.3.6.1.4.1.0.20.2"
-  @banned_algs MapSet.new(["sha256", "sha384", "blake3", "rsa", "ecdsa_p256", "ml_dsa_65", "ml_kem_768"])
+  @banned_algs MapSet.new(~w(sha256 sha384 blake3 rsa ecdsa_p256 ml_dsa_65 ml_kem_768))
   @allowed_public_http [
     "http://www.w3.org/",
     "http://purl.org/net/p-plan#",
@@ -105,13 +105,15 @@ defmodule AshPPlan.Chronon.Gate do
       @profile_cnsa2_nss in profiles and @profile_eu_nato_hybrid in profiles ->
         {:error, :"0xE824"}
 
-      profile == @profile_cnsa2_nss and Enum.any?(algs, &(String.downcase(to_string(&1)) in ["slh_dsa", "hss"])) ->
+      profile == @profile_cnsa2_nss and
+          Enum.any?(algs, &(String.downcase(to_string(&1)) in ["slh_dsa", "hss"])) ->
         {:error, :"0xE821"}
 
       profile == @profile_cnsa2_nss and Map.get(proposal, :lms_software_key, false) ->
         {:error, :"0xE822"}
 
-      profile == @profile_eu_nato_hybrid and not ("slh_dsa" in Enum.map(algs, &String.downcase(to_string(&1)))) ->
+      profile == @profile_eu_nato_hybrid and
+          "slh_dsa" not in Enum.map(algs, &String.downcase(to_string(&1))) ->
         {:error, :"0xE823"}
 
       Map.has_key?(proposal, :prior_state_uri) and not valid_ni_sha512?(proposal.prior_state_uri) ->
@@ -200,7 +202,8 @@ defmodule AshPPlan.Chronon.Gate do
         {:error, :"0xE549"}
 
       Map.has_key?(proposal, :gleif_elf) and
-          not (is_binary(proposal.gleif_elf) and Regex.match?(~r/\A[A-Z0-9]{4}\z/, proposal.gleif_elf)) ->
+          not (is_binary(proposal.gleif_elf) and
+                   Regex.match?(~r/\A[A-Z0-9]{4}\z/, proposal.gleif_elf)) ->
         {:error, :"0xE885"}
 
       true ->
@@ -231,15 +234,27 @@ defmodule AshPPlan.Chronon.Gate do
         {:error, :"0xE884"}
 
       Map.get(art14, :in_sleep_interval, false) ->
-        route = if Map.get(art14, :rested_delegate_available, false), do: :delegate_rested, else: :suspend_to_waking
+        route =
+          if Map.get(art14, :rested_delegate_available, false),
+            do: :delegate_rested,
+            else: :suspend_to_waking
+
         {:partial, %{reason: :art14_sleep_blackout, route: route}}
 
       Map.get(art14, :in_meal_interval, false) ->
-        route = if Map.get(art14, :rested_delegate_available, false), do: :delegate_rested, else: :suspend_to_waking
+        route =
+          if Map.get(art14, :rested_delegate_available, false),
+            do: :delegate_rested,
+            else: :suspend_to_waking
+
         {:partial, %{reason: :art14_meal_blackout, route: route}}
 
       Map.get(art14, :decisions_in_2h, 0) >= Map.get(art14, :max_decisions_per_2h, 12) ->
-        route = if Map.get(art14, :rested_delegate_available, false), do: :delegate_rested, else: :suspend_to_waking
+        route =
+          if Map.get(art14, :rested_delegate_available, false),
+            do: :delegate_rested,
+            else: :suspend_to_waking
+
         {:partial, %{reason: :art14_cognitive_2h_cap, route: route}}
 
       true ->
@@ -263,7 +278,12 @@ defmodule AshPPlan.Chronon.Gate do
       lease_epoch: Map.get(proposal, :lease_epoch, 1),
       lease_nonce: Map.get(proposal, :lease_nonce, :binary.copy(<<1>>, 32)),
       proper_time_ns: Map.get(proposal, :proper_time_ns, 0),
-      tzdb_pin_uri: Map.get(proposal, :tzdb_pin_uri, "ni:///sha-512;MM2UD6Szu62D38j6FQgmihbbXvFA11tlnozrZ-nqU_jKZsVRSH9JrOtlaoTPn4kTnEL4xem6oOTWDvSsvQeAHw"),
+      tzdb_pin_uri:
+        Map.get(
+          proposal,
+          :tzdb_pin_uri,
+          "ni:///sha-512;MM2UD6Szu62D38j6FQgmihbbXvFA11tlnozrZ-nqU_jKZsVRSH9JrOtlaoTPn4kTnEL4xem6oOTWDvSsvQeAHw"
+        ),
       receipt_kind: Map.get(proposal, :receipt_kind, "FORWARD"),
       verdict_mask: @admit_mask,
       earl_outcome: :passed,
@@ -278,13 +298,22 @@ defmodule AshPPlan.Chronon.Gate do
 
   @doc "Offline air-gapped receipt chain verifier (`< 5.0 s` SLO for annual chain, zero network)."
   @spec verify_chain_offline([map()], String.t()) ::
-          {:ok, %{verified_count: non_neg_integer(), elapsed_ms: non_neg_integer(), tip_uri: String.t()}}
+          {:ok,
+           %{
+             verified_count: non_neg_integer(),
+             elapsed_ms: non_neg_integer(),
+             tip_uri: String.t()
+           }}
           | {:error, atom()}
-  def verify_chain_offline(receipts, genesis_uri) when is_list(receipts) and is_binary(genesis_uri) do
+  def verify_chain_offline(receipts, genesis_uri)
+      when is_list(receipts) and is_binary(genesis_uri) do
     t0 = System.monotonic_time(:millisecond)
 
     res =
-      Enum.reduce_while(receipts, {:ok, {genesis_uri, 0, 0}}, fn r, {:ok, {expected_prior, prev_epoch, count}} ->
+      Enum.reduce_while(receipts, {:ok, {genesis_uri, 0, 0}}, fn r,
+                                                                 {:ok,
+                                                                  {expected_prior, prev_epoch,
+                                                                   count}} ->
         {digest, body} = Map.pop(r, :envelope_digest_ni)
         recomputed = hash_ni_sha512(:erlang.term_to_binary(body))
         expected_new = hash_ni_sha512(r.prior_state_uri <> "|" <> r.admitted_delta_uri)
@@ -312,7 +341,12 @@ defmodule AshPPlan.Chronon.Gate do
 
     case res do
       {:ok, {tip, _ep, cnt}} ->
-        {:ok, %{verified_count: cnt, elapsed_ms: System.monotonic_time(:millisecond) - t0, tip_uri: tip}}
+        {:ok,
+         %{
+           verified_count: cnt,
+           elapsed_ms: System.monotonic_time(:millisecond) - t0,
+           tip_uri: tip
+         }}
 
       err ->
         err

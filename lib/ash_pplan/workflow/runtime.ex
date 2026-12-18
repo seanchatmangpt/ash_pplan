@@ -244,7 +244,7 @@ defmodule AshPPlan.Workflow.Runtime do
   end
 
   defp attempt_durable(%{store: store, run_id: run_id} = state, opts) do
-    started_at = DateTime.utc_now()
+    started_at = AshPPlan.Reactor.Durable.Clock.now()
     started_mono = System.monotonic_time(:microsecond)
     eopts = engine_opts(opts)
 
@@ -256,7 +256,8 @@ defmodule AshPPlan.Workflow.Runtime do
     )
   end
 
-  defp engine_opts(opts), do: Keyword.take(opts, [:store_module, :lease_ms, :halt_timeout, :policy])
+  defp engine_opts(opts),
+    do: Keyword.take(opts, [:store_module, :lease_ms, :halt_timeout, :policy])
 
   # Map an engine outcome onto the Reactor result shapes `ReactorOutcome` classifies.
   defp durable_outcome({:completed, result}, _store, _id, _o), do: {:ok, result}
@@ -323,7 +324,7 @@ defmodule AshPPlan.Workflow.Runtime do
       Keyword.get_lazy(opts, :run_id, fn -> "wf-run-#{System.unique_integer([:positive])}" end)
 
     context = opts |> Keyword.get(:context, %{}) |> Map.put(:run_id, run_id)
-    started_at = DateTime.utc_now()
+    started_at = AshPPlan.Reactor.Durable.Clock.now()
     started_mono = System.monotonic_time(:microsecond)
 
     outcome = Reactor.run(reactor, wrap_input(inputs), context, run_id: run_id)

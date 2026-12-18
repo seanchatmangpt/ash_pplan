@@ -94,7 +94,7 @@ defmodule AshPPlan.Telemetry.Emit.BufferingEmitter do
       run_id: Event.run_id_of(event),
       seq: seq,
       data: event,
-      emitted_at: DateTime.utc_now()
+      emitted_at: AshPPlan.Reactor.Durable.Clock.now()
     }
 
     buffer = :queue.in(envelope, state.buffer)

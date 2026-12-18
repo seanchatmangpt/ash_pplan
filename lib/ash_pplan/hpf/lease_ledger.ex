@@ -61,7 +61,8 @@ defmodule AshPPlan.HPF.LeaseLedger do
       {:ok,
        %{
          ledger
-         | leases: Enum.map(leases, fn l -> if l.lease_id == id, do: %{l | released: true}, else: l end)
+         | leases:
+             Enum.map(leases, fn l -> if l.lease_id == id, do: %{l | released: true}, else: l end)
        }}
     else
       {:error, :unknown_lease}

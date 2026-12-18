@@ -98,12 +98,12 @@ OVERLAY_PACKS = {
         "purpose-built Reactor middleware behaviour surface (observation middleware), not a projection of the root",
     ),
     "ash-pplan-runtime-overlay": (
-        "4ebc042f413067a8baa5a09b97ca5e0cae059ef77f889c93353d9d096d4a48bb",
+        "f74215fea2e16a621b477ec3090671a8e86fed95d606d7b0ce02922c7e7ab18f",
         "consumer-authored runtime-integration overlay graph (rt vocabulary moved out of the vendored "
         "ash-runtime-integration-contract-pack); consumed by bin/manufacture-runtime-contract",
     ),
     "ash-pplan-standing-pack": (
-        "01e342626b2a8ee9756ef74405321545b902d3d2a46fed84fe7c1bd298adc1b3",
+        "8716b993483ad9659336fe2d67f5f7da30301ef2cc85d28a8afa725a1deaae48",
         "purpose-built standing vocabulary surface (fields/layers/standings/ceilings/seal invariants), not a projection of the root",
     ),
     "vsm-pack": (

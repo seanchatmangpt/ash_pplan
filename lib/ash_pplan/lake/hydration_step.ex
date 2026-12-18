@@ -15,7 +15,7 @@ defmodule AshPPlan.Lake.HydrationStep do
      timeout) so Stage 1's p99.9 latency ceiling is preserved.
   5. **Validating returned payloads** against the requested slice bounds and
      wrapping hydrated data as a zero-authority `:candidate` envelope
-     (`standing: :candidate`, `authority: :none`) with a canonical SHA-256
+     (`standing: :candidate`, `authority: :none`) with a canonical SHA-512
      digest.
   """
 
@@ -57,7 +57,7 @@ defmodule AshPPlan.Lake.HydrationStep do
           items: list(),
           count: non_neg_integer(),
           byte_size: non_neg_integer(),
-          sha256: String.t() | nil,
+          sha512: String.t() | nil,
           elapsed_us: non_neg_integer(),
           slice: %{max_ids: pos_integer(), max_bytes: pos_integer()}
         }
@@ -336,7 +336,7 @@ defmodule AshPPlan.Lake.HydrationStep do
                items: [],
                count: 0,
                byte_size: 0,
-               sha256: nil,
+               sha512: nil,
                elapsed_us: elapsed_us,
                slice: slice
              }}
@@ -388,7 +388,7 @@ defmodule AshPPlan.Lake.HydrationStep do
         )
 
       true ->
-        digest = :crypto.hash(:sha256, encoded) |> Base.encode16(case: :lower)
+        digest = :crypto.hash(:sha512, encoded) |> Base.encode16(case: :lower)
 
         {:ok,
          %{
@@ -401,7 +401,7 @@ defmodule AshPPlan.Lake.HydrationStep do
            items: items,
            count: count,
            byte_size: bytes,
-           sha256: digest,
+           sha512: digest,
            elapsed_us: elapsed_us,
            slice: slice
          }}

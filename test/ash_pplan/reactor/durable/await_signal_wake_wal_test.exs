@@ -135,7 +135,7 @@ defmodule AshPPlan.Reactor.Durable.AwaitSignalWakeWalTest do
       model: model,
       bindings: bindings,
       inputs: %{work_order: "wo-4711"},
-      context: %{ash_pplan_workflow: %{subject: "sha256:" <> String.duplicate("cd", 32)}},
+      context: %{ash_pplan_workflow: %{subject: "ni:///sha-512;" <> String.duplicate("A", 86)}},
       parent: nil
     }
   end
@@ -393,7 +393,7 @@ defmodule AshPPlan.Reactor.Durable.AwaitSignalWakeWalTest do
              &(&1.activity == "task_succeeded" and &1.attributes.task =~ "#step-dispatch")
            )
 
-    for e <- events, do: assert(e.subject_id == "sha256:" <> String.duplicate("cd", 32))
+    for e <- events, do: assert(e.subject_id == "ni:///sha-512;" <> String.duplicate("A", 86))
 
     assert {:ok, json} = LedgerOCEL.export(wal2, run_id, @wal)
     assert json =~ "\"events\"" and json =~ "#step-gate" and json =~ "run_ended"

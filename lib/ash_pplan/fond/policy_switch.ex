@@ -14,7 +14,7 @@ defmodule AshPPlan.FOND.PolicySwitch do
   the same exhaustion shape `FOND.PolicySupervisor.observe/3` returns and
   the shape xaas's L4 `ConvergenceReceipt` mint maps onto
   `BLOCKED(:epistemic_horizon_exceeded)`. The witness is the lowercase-hex
-  sha256 over the deterministic external term of the attempted
+  sha512 over the deterministic external term of the attempted
   `{mode, reason}` pairs. With the default horizon a full two-mode sweep
   can never exhaust (2 < 9), so today's `:no_admitted_policy` behavior is
   unchanged unless the caller lowers the horizon.
@@ -85,7 +85,7 @@ defmodule AshPPlan.FOND.PolicySwitch do
   # The no-drift fingerprint of the exhausted sweep: the attempted
   # {mode, reason} pairs in order, over the deterministic external term.
   defp horizon_witness(attempts) do
-    :sha256
+    :sha512
     |> :crypto.hash(
       :erlang.term_to_binary({:policy_switch_horizon_exceeded, attempts}, [:deterministic])
     )

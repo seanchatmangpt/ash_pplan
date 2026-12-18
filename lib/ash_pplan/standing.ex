@@ -139,7 +139,7 @@ defmodule AshPPlan.Standing do
         {receipt_ok? and observed?(run), "observation recorded in receipt consequence.observed"},
       VERIFIED:
         {receipt_ok? and observed?(run) and evidence_digest(receipt_result) != nil,
-         "ocel2_sha256 #{evidence_digest(receipt_result) || "absent"}"}
+         "ocel2_sha512 #{evidence_digest(receipt_result) || "absent"}"}
     }
 
     # Rung order is the ladder's own, never re-encoded here.
@@ -179,7 +179,7 @@ defmodule AshPPlan.Standing do
   defp observed?(_), do: false
 
   defp evidence_digest({:ok, receipt}),
-    do: receipt.replay.evidence[:ocel2_sha256]
+    do: receipt.replay.evidence[:ocel2_sha512]
 
   defp evidence_digest(_), do: nil
 
@@ -347,7 +347,7 @@ defmodule AshPPlan.Standing do
   when a field cannot be formed (a missing field is never filled with a literal). Options:
   `:actor` (default `"ash_pplan"`), `:ceiling` (default `"CONSTRUCT"`), `:grant` (default
   `"NONE"`), `:replay_commands` (list of `%{cmd:, cwd:, exit:}`; required), `:evidence`
-  (default `true`: add the OCEL 2.0 JSON sha256 and the guarded ex4pm validation status).
+  (default `true`: add the OCEL 2.0 JSON sha512 and the guarded ex4pm validation status).
   """
   @spec receipt(map(), keyword()) :: {:ok, Receipt.t()} | {:error, map()}
   def receipt(run, opts \\ [])
@@ -481,16 +481,16 @@ defmodule AshPPlan.Standing do
   end
 
   # OCEL 2.0 JSON digest (pure) plus the ex4pm envelope validation when ex4pm is loadable.
-  # Digests are sha256:<hex> prefixed per the family hashing policy
-  # (notes/receipt-schema-diff-2026-10-03.md, migration step 5); the Chain's own head
+  # Digests are ni:///sha-512; prefixed per the family hashing policy; the Chain's own head
   # stays chain-native.
   defp evidence(events) do
     ocel =
       case safe_export(events) do
         {:ok, json} ->
           %{
-            ocel2_sha256:
-              "sha256:" <> (:crypto.hash(:sha256, json) |> Base.encode16(case: :lower))
+            ocel2_sha512:
+              "ni:///sha-512;" <>
+                (:crypto.hash(:sha512, json) |> Base.url_encode64(padding: false))
           }
 
         {:error, {:malformed_events, e}} ->
@@ -514,8 +514,8 @@ defmodule AshPPlan.Standing do
 
   defp ex4pm_status(events) do
     try do
-      if Code.ensure_loaded?(AshEx4pm) and AshEx4pm.available?() do
-        case AshEx4pm.validate(events) do
+      if Code.ensure_loaded?(AshEx4pm) and apply(AshEx4pm, :available?, []) do
+        case apply(AshEx4pm, :validate, [events]) do
           {:ok, _} -> "valid"
           _ -> "invalid"
         end

@@ -44,7 +44,7 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
         "timestamp" => "2026-09-30T00:00:00Z",
         "objects" => [["WorkflowRun", "run:1", "run"], ["Capability", "cap:x", "capability"]],
         "attributes" => %{"task" => "t", "n" => 3},
-        "subject_id" => "sha256:abc"
+        "subject_id" => "ni:///sha-512;abc"
       },
       %{
         "id" => "e2",
@@ -101,7 +101,7 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
       started_at: ~U[2026-09-30 00:00:00Z],
       finished_at: ~U[2026-09-30 00:00:05Z],
       duration_us: 0,
-      outcome_digest: "sha256:mirror-sim"
+      outcome_digest: "ni:///sha-512;mirror-sim"
     }
   end
 
@@ -145,7 +145,7 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
 
       body = %{
         "receipt" => wire_receipt(),
-        "subject" => %{"id" => "sha256:abc"},
+        "subject" => %{"id" => "ni:///sha-512;abc"},
         "tasks" => tasks,
         "realizations" => %{"t1" => "file_write"}
       }
@@ -153,7 +153,9 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
       assert {200, %{"events" => got}} = post(base, "/ext10/pe/events_from_receipt", body)
 
       direct =
-        ProcessEvidence.events_from_receipt(direct_receipt(:succeeded), %{id: "sha256:abc"},
+        ProcessEvidence.events_from_receipt(
+          direct_receipt(:succeeded),
+          %{id: "ni:///sha-512;abc"},
           tasks: [%{id: "t1", capability: "File.Write"}, %{id: "t2", capability: "X"}],
           realizations: %{"t1" => "file_write"}
         )
@@ -207,7 +209,7 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
       assert {:ok, row} = Xaas.to_row(direct_events())
       assert got == rt(row)
       assert length(got["ocel:events"]) == 2
-      assert Enum.any?(got["ocel:objects"], &(&1["id"] == "subject:sha256:abc"))
+      assert Enum.any?(got["ocel:objects"], &(&1["id"] == "subject:ni:///sha-512;abc"))
     end
 
     test "to_ndjson_line parity", %{base: base} do
@@ -244,7 +246,7 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
       assert Enum.map(got, & &1["id"]) == Enum.map(evs, & &1.id)
       assert Enum.map(got, & &1["object_ids"]) == Enum.map(evs, & &1.object_ids)
       assert Enum.map(got, & &1["activity"]) == Enum.map(evs, & &1.activity)
-      assert hd(got)["attributes"]["subject_id"] == "sha256:abc"
+      assert hd(got)["attributes"]["subject_id"] == "ni:///sha-512;abc"
     end
 
     test "to_event_log parity", %{base: base} do
@@ -269,7 +271,7 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
   describe "AshEx4pm adapter" do
     defp ctx_wire do
       %{
-        "subject" => %{"id" => "sha256:abc", "workflow" => "wf", "digest" => "abc"},
+        "subject" => %{"id" => "ni:///sha-512;abc", "workflow" => "wf", "digest" => "abc"},
         "task" => "t",
         "realization" => %{
           "capability" => "File.Write",
@@ -284,7 +286,7 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
 
     defp ctx_direct do
       [
-        subject: %{id: "sha256:abc", workflow: "wf", digest: "abc"},
+        subject: %{id: "ni:///sha-512;abc", workflow: "wf", digest: "abc"},
         task: "t",
         realization: %{
           capability: "File.Write",
@@ -319,7 +321,7 @@ defmodule AshPPlan.MirrorSim.Ext10Test do
                |> Map.delete("sequence")
                |> rt()
 
-      assert got2["objects"]["sha256:abc"]["type"] == "WorkflowSubject"
+      assert got2["objects"]["ni:///sha-512;abc"]["type"] == "WorkflowSubject"
     end
 
     test "validate arity 1 and 2 admit through real Ex4pm.OCEL", %{base: base} do

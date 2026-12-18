@@ -106,7 +106,7 @@ defmodule AshPPlan.SemanticExecutionTest do
     assert receipt.run_id == "run-1"
     assert receipt.status == :succeeded
     assert receipt.duration_us >= 0
-    assert String.match?(receipt.outcome_digest, ~r/^[0-9a-f]{64}$/)
+    assert String.match?(receipt.outcome_digest, ~r/^[0-9a-f]{128}$/)
   end
 
   test "preserves an existing context run identity when no option overrides it" do

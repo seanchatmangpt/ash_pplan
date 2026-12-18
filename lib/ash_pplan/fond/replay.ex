@@ -82,10 +82,10 @@ defmodule AshPPlan.FOND.Replay do
       bundle
       |> Map.delete(:replay_fingerprint)
       |> :erlang.term_to_binary([:deterministic])
-      |> then(&:crypto.hash(:sha256, &1))
-      |> Base.encode16(case: :lower)
+      |> then(&:crypto.hash(:sha512, &1))
+      |> Base.url_encode64(padding: false)
 
-    "sha256:" <> digest
+    "ni:///sha-512;" <> digest
   end
 
   @spec bind_fingerprint(map()) :: map()

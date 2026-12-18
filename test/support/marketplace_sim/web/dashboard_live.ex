@@ -27,8 +27,8 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
 
   use Phoenix.LiveView
 
-  attr :rest, :global
-  slot :inner_block, required: true
+  attr(:rest, :global)
+  slot(:inner_block, required: true)
 
   defp card(assigns) do
     ~H"""
@@ -38,10 +38,10 @@ defmodule AshPPlan.MarketplaceSim.DashboardLive do
     """
   end
 
-  attr :color, :string, default: "gray"
-  attr :size, :string, default: "md"
-  attr :rest, :global
-  slot :inner_block, required: true
+  attr(:color, :string, default: "gray")
+  attr(:size, :string, default: "md")
+  attr(:rest, :global)
+  slot(:inner_block, required: true)
 
   defp badge(assigns) do
     ~H"""

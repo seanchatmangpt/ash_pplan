@@ -40,6 +40,7 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate.ConformEngine do
   """
 
   @behaviour AshPPlan.Reactor.Durable.StatutoryGate.Engine
+  @compile {:no_warn_undefined, [RDF, RDF.Turtle, RDF.Literal]}
 
   @ns "https://w3id.org/ash-pplan#"
   @bound_props ~w(maxDuration minDuration durationWorkingDays extensionMax chargeAmount chargeFreeFrom)
@@ -162,7 +163,7 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate.ConformEngine do
 
     with {:ok, o} <- read(ontology),
          {:ok, s} <- read(shapes) do
-      {:ok, {:crypto.hash(:sha256, o), :crypto.hash(:sha256, s)}}
+      {:ok, {:crypto.hash(:sha512, o), :crypto.hash(:sha512, s)}}
     end
   end
 
@@ -326,7 +327,7 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate do
          :ok <- deadlines(engine, clocks, context, dir) do
       :telemetry.execute(
         [:ash_pplan, :statutory_gate, :admitted],
-        %{system_time: System.system_time()},
+        %{system_time: Clock.system_time()},
         %{clocks: clocks, engine: engine}
       )
 
@@ -561,7 +562,7 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate do
   defp emit_disabled_once(clocks) do
     :telemetry.execute(
       [:ash_pplan, :statutory_gate, :disabled],
-      %{system_time: System.system_time()},
+      %{system_time: Clock.system_time()},
       %{clocks: clocks}
     )
 
@@ -580,7 +581,7 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate do
   defp refuse(detail) do
     :telemetry.execute(
       [:ash_pplan, :statutory_gate, :refused],
-      %{system_time: System.system_time()},
+      %{system_time: Clock.system_time()},
       %{gate: __MODULE__, detail: detail}
     )
 

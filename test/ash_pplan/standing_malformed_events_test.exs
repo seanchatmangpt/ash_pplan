@@ -42,7 +42,7 @@ defmodule AshPPlan.StandingMalformedEventsTest do
 
     assert {:ok, receipt} = Standing.receipt(run, replay_commands: cmds)
     evidence = receipt.replay.evidence
-    refute Map.has_key?(evidence, :ocel2_sha256)
+    refute Map.has_key?(evidence, :ocel2_sha512)
     refute Map.has_key?(evidence, :ocel2_error)
     assert Map.keys(evidence) == [:ex4pm]
     assert evidence.ex4pm in ["valid", "invalid", "unsupported", "error"]
@@ -80,7 +80,7 @@ defmodule AshPPlan.StandingMalformedEventsTest do
 
     assert {:ok, receipt} = Standing.receipt(run, replay_commands: cmds)
     evidence = receipt.replay.evidence
-    refute Map.has_key?(evidence, :ocel2_sha256)
+    refute Map.has_key?(evidence, :ocel2_sha512)
     assert is_binary(evidence.ocel2_error) and evidence.ocel2_error != ""
     assert evidence.ex4pm in ["valid", "invalid", "unsupported", "error"]
   end

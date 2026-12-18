@@ -5,7 +5,7 @@ defmodule AshPPlan.TokyoDepeg.IdentityTest do
   The order payload is canonicalized (JCS RFC 8785) by the pure-Elixir helper in
   test/support/tokyo_depeg/ and hashed to an effect identity. Identity stand-in
   documented on `AshPPlan.Test.TokyoDepeg.Canonical`: :blake2b stands in for the
-  affidavit wasm kernel's BLAKE3 (ash_affidavit is not a mix dep here — the
+  affidavit wasm kernel's SHA-512 (ash_affidavit is not a mix dep here — the
   commit seam records UNSUPPORTED(no-dep) instead of faking a commit).
 
   Chicago: real functions over real payloads; the mutants are REAL broken
@@ -134,7 +134,7 @@ defmodule AshPPlan.TokyoDepeg.IdentityTest do
 
       {:unsupported, reason, message} ->
         # Honest record, not a fake pass: ash_affidavit is not a mix dep of
-        # ash_pplan, so the BLAKE3 path is UNSUPPORTED here by design.
+        # ash_pplan, so the SHA-512 path is UNSUPPORTED here by design.
         assert reason in [:no_dep, :no_commit_op]
         assert message =~ "ash_affidavit"
     end

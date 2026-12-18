@@ -94,16 +94,136 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
   @moduletag :airbus_fond_oracle
 
   setup_all do
-    case AirbusFondOracle.ping() do
-      :ok ->
-        :ok
+    prev_env = System.get_env("ORACLE_SOCKET_PATH")
+    target = prev_env || @socket_path
 
-      {:error, reason} ->
-        raise "HARD_STOP: airbus FOND differential court requires the oracle daemon " <>
-                "at #{@socket_path}: #{inspect(reason)}; start it with: " <>
-                ".venv-airbus/bin/python scripts/airbus_oracle_daemon.py --serve"
+    case AirbusFondOracle.ping(socket_path: target) do
+      :ok ->
+        {:ok, %{socket_path: target}}
+
+      {:error, _reason} ->
+        {port, sock_path} = start_offline_oracle!()
+        System.put_env("ORACLE_SOCKET_PATH", sock_path)
+
+        on_exit(fn ->
+          restore_env("ORACLE_SOCKET_PATH", prev_env)
+          stop_offline_oracle(port, sock_path)
+        end)
+
+        case AirbusFondOracle.ping(socket_path: sock_path) do
+          :ok ->
+            {:ok, %{socket_path: sock_path}}
+
+          {:error, ping_err} ->
+            raise "HARD_STOP: offline airbus FOND oracle failed ping at #{sock_path}: #{inspect(ping_err)}"
+        end
     end
   end
+
+  defp start_offline_oracle! do
+    python = resolve_oracle_python!()
+    daemon_dir = Path.expand("../../scripts", __DIR__)
+    daemon_file = Path.join(daemon_dir, "airbus_oracle_daemon.py")
+
+    unless File.regular?(daemon_file) do
+      raise "HARD_STOP: offline oracle script missing at #{daemon_file}"
+    end
+
+    sock_path =
+      Path.join(
+        System.tmp_dir!(),
+        "airbus_fond_oracle_#{System.unique_integer([:positive])}_#{:os.getpid()}.sock"
+      )
+
+    if File.exists?(sock_path), do: File.rm(sock_path)
+
+    bootstrap = """
+    import os, sys, threading
+    sys.path.insert(0, sys.argv[1])
+    import airbus_oracle_daemon as d
+    threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
+    d.serve(sys.argv[2])
+    """
+
+    port =
+      Port.open({:spawn_executable, python}, [
+        :binary,
+        :stderr_to_stdout,
+        :exit_status,
+        {:line, 4096},
+        args: ["-u", "-c", bootstrap, daemon_dir, sock_path]
+      ])
+
+    await_oracle_listening!(port, sock_path)
+    {port, sock_path}
+  end
+
+  defp resolve_oracle_python! do
+    venv_py = Path.expand("../../.venv-airbus/bin/python", __DIR__)
+
+    cond do
+      File.exists?(venv_py) ->
+        venv_py
+
+      exe = System.find_executable("python3") ->
+        exe
+
+      true ->
+        raise "HARD_STOP: neither .venv-airbus/bin/python nor python3 found for offline FOND oracle"
+    end
+  end
+
+  defp await_oracle_listening!(port, sock_path, acc \\ []) do
+    receive do
+      {^port, {:data, {:eol, line}}} ->
+        if String.contains?(line, "airbus-oracle listening on ") do
+          :ok
+        else
+          await_oracle_listening!(port, sock_path, [line | acc])
+        end
+
+      {^port, {:data, {:noeol, chunk}}} ->
+        await_oracle_listening!(port, sock_path, [chunk | acc])
+
+      {^port, {:exit_status, status}} ->
+        output = acc |> Enum.reverse() |> Enum.join("\n")
+        File.rm(sock_path)
+        raise "HARD_STOP: offline FOND oracle exited (#{status}) before listening: #{output}"
+    after
+      15_000 ->
+        stop_offline_oracle(port, sock_path)
+        raise "HARD_STOP: timed out waiting for offline FOND oracle on #{sock_path}"
+    end
+  end
+
+  defp stop_offline_oracle(port, sock_path) do
+    os_pid =
+      case Port.info(port, :os_pid) do
+        {:os_pid, pid} -> pid
+        _ -> nil
+      end
+
+    try do
+      Port.close(port)
+    rescue
+      ArgumentError -> :ok
+    end
+
+    if is_integer(os_pid) do
+      case System.find_executable("kill") do
+        nil ->
+          :ok
+
+        kill_bin ->
+          System.cmd(kill_bin, ["-TERM", Integer.to_string(os_pid)], stderr_to_stdout: true)
+      end
+    end
+
+    File.rm(sock_path)
+  end
+
+  defp restore_env(key, nil), do: System.delete_env(key)
+  defp restore_env(key, val), do: System.put_env(key, val)
 
   # cases(name, {domain, policy, initial}, expected native intent)
   @cases [
@@ -176,10 +296,10 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
              )
   end
 
-  test "bad request is typed-refused, never silently passed" do
+  test "bad request is typed-refused, never silently passed", %{socket_path: socket_path} do
     assert {:ok, socket} =
              :gen_tcp.connect(
-               {:local, to_charlist(@socket_path)},
+               {:local, to_charlist(socket_path)},
                0,
                [:binary, packet: :line, active: false],
                5_000

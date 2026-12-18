@@ -173,7 +173,7 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
     assert receipt.standing.value == "ALIVE"
     assert receipt.identity.run_id == id
     assert receipt.authority.ceiling == "CONSTRUCT"
-    assert receipt.replay.ledger_digest =~ ~r/^[0-9a-f]{64}$/
+    assert receipt.replay.ledger_digest =~ ~r/^[0-9a-f]{128}$/
     assert receipt.consequence.observed.shipments == 1
 
     # evidence form: OCEL2 JSON and the ex4pm envelope carry the run's subject

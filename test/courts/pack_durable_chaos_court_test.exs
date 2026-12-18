@@ -116,7 +116,11 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
   # :slow, never pays for it); cleanup is registered here, cheaply.
   setup_all do
     key = {__MODULE__, :shared, System.unique_integer([:positive])}
-    on_exit(fn -> with dir when is_binary(dir) <- :persistent_term.get(key, nil), do: File.rm_rf!(dir) end)
+
+    on_exit(fn ->
+      with dir when is_binary(dir) <- :persistent_term.get(key, nil), do: File.rm_rf!(dir)
+    end)
+
     {:ok, shared_key: key}
   end
 

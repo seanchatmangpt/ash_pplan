@@ -5,8 +5,13 @@ defmodule AshPPlan.VSM.ResourceBargain.PositiveExpiry do
   @impl true
   def validate(changeset, _opts, _ctx) do
     case Ash.Changeset.get_attribute(changeset, :expires_at_monotonic) do
-      n when is_integer(n) -> :ok
-      _ -> {:error, field: :expires_at_monotonic, message: "must be an integer (monotonic time, may be negative)"}
+      n when is_integer(n) ->
+        :ok
+
+      _ ->
+        {:error,
+         field: :expires_at_monotonic,
+         message: "must be an integer (monotonic time, may be negative)"}
     end
   end
 end

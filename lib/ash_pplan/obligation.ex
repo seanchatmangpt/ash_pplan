@@ -38,15 +38,16 @@ defmodule AshPPlan.Obligation do
 
   @doc """
   Mints a new content-addressed Actuation Obligation Ticket.
-  Derives a deterministic SHA-256 digest from the `{run_id, step_name, intent, payload}` tuple.
+  Derives a deterministic SHA-512 digest from the `{run_id, step_name, intent, payload}` tuple.
   """
   @spec mint(String.t(), term(), atom(), map(), keyword()) :: t()
   def mint(run_id, step_name, intent, payload, opts \\ []) when is_map(payload) do
     binary_repr = :erlang.term_to_binary({run_id, step_name, intent, payload})
-    digest = :crypto.hash(:sha256, binary_repr) |> Base.encode16(case: :lower)
-    id = "obl-" <> binary_part(digest, 0, 16)
+    raw = :crypto.hash(:sha512, binary_repr)
+    digest = Base.url_encode64(raw, padding: false)
+    id = "obl-" <> binary_part(Base.encode16(raw, case: :lower), 0, 16)
 
-    now = System.system_time(:millisecond)
+    now = AshPPlan.Reactor.Durable.Clock.system_time(:millisecond)
     expires_at = Keyword.get(opts, :expires_at)
     metadata = Keyword.get(opts, :metadata, %{})
 
@@ -56,7 +57,7 @@ defmodule AshPPlan.Obligation do
       step_name: step_name,
       intent: intent,
       payload: payload,
-      digest: "sha256:" <> digest,
+      digest: "ni:///sha-512;" <> digest,
       issued_at: now,
       expires_at: expires_at,
       metadata: metadata
@@ -72,10 +73,10 @@ defmodule AshPPlan.Obligation do
         step_name: step_name,
         intent: intent,
         payload: payload,
-        digest: "sha256:" <> expected_hash
+        digest: "ni:///sha-512;" <> expected_hash
       }) do
     binary_repr = :erlang.term_to_binary({run_id, step_name, intent, payload})
-    actual_hash = :crypto.hash(:sha256, binary_repr) |> Base.encode16(case: :lower)
+    actual_hash = :crypto.hash(:sha512, binary_repr) |> Base.url_encode64(padding: false)
     actual_hash == expected_hash
   end
 

@@ -27,11 +27,13 @@ defmodule AshPPlan.FOND.Subject do
     }
 
     bytes = :erlang.term_to_binary(normalized, [:deterministic])
-    digest = :crypto.hash(:sha256, bytes) |> Base.encode16(case: :lower)
+    raw = :crypto.hash(:sha512, bytes)
+    digest = Base.encode16(raw, case: :lower)
+    ni = "ni:///sha-512;" <> Base.url_encode64(raw, padding: false)
 
     %{
       schema: "ash_pplan/fond-subject/v1",
-      id: "sha256:" <> digest,
+      id: ni,
       digest: digest,
       mode: mode,
       initial: initial,

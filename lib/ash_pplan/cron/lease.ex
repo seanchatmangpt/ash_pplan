@@ -288,6 +288,7 @@ defmodule AshPPlan.Cron.Lease do
         # table stays reference-only and collision-free by construction.
         :anonymous -> :ets.new(:cron_lease_table, [:set, :private])
       end
+
     {:ok, %__MODULE__{table: table}}
   end
 
@@ -393,7 +394,10 @@ defmodule AshPPlan.Cron.Lease do
       digest = receipt_digest(base)
       receipt = Map.put(base, :digest, digest)
 
-      :ets.insert(table, {tick_key(sid, active.scheduled_utc_sec), :lease_expired_compensated, receipt})
+      :ets.insert(
+        table,
+        {tick_key(sid, active.scheduled_utc_sec), :lease_expired_compensated, receipt}
+      )
 
       invoke_on_expire(active.on_expire, receipt)
 
@@ -652,9 +656,11 @@ defmodule AshPPlan.Cron.Lease do
   defp valid_ttl(nil), do: :ok
   defp valid_ttl(ttl) when is_integer(ttl) and ttl >= 1, do: :ok
 
-  defp valid_ttl(ttl), do: {:error, %{reason: :invalid_lease_ttl, ttl: ttl, wire_code: "CRON-E013"}}
+  defp valid_ttl(ttl),
+    do: {:error, %{reason: :invalid_lease_ttl, ttl: ttl, wire_code: "CRON-E013"}}
 
   defp valid_on_expire(nil), do: :ok
+
   defp valid_on_expire({mod, fun, args}) when is_atom(mod) and is_atom(fun) and is_list(args),
     do: :ok
 

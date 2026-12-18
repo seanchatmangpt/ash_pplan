@@ -304,7 +304,7 @@ defmodule AshPPlan.MirrorSim.Ext10 do
          started_at: sdt,
          finished_at: fdt,
          duration_us: 0,
-         outcome_digest: "sha256:mirror-sim"
+         outcome_digest: "ni:///sha-512;mirror-sim"
        }}
     else
       _ -> {:refuse, "bad_receipt", "status or timestamps invalid"}

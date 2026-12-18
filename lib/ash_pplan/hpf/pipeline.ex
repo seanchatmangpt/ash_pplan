@@ -107,8 +107,11 @@ defmodule AshPPlan.HPF.Pipeline do
           err
       end
     else
-      {:cycle, ids} -> Refusal.error(:non_separable_unsound, %{reason: :order_cycle, steps: ids})
-      {:error, :duplicate_lease} -> Refusal.error(:lease_not_released, %{reason: :duplicate_lease})
+      {:cycle, ids} ->
+        Refusal.error(:non_separable_unsound, %{reason: :order_cycle, steps: ids})
+
+      {:error, :duplicate_lease} ->
+        Refusal.error(:lease_not_released, %{reason: :duplicate_lease})
     end
   end
 
@@ -224,8 +227,11 @@ defmodule AshPPlan.HPF.Pipeline do
 
   defp check_unique(ids) do
     case ids -- Enum.uniq(ids) do
-      [] -> :ok
-      dups -> Refusal.error(:non_separable_unsound, %{reason: :duplicate_step, ids: Enum.uniq(dups)})
+      [] ->
+        :ok
+
+      dups ->
+        Refusal.error(:non_separable_unsound, %{reason: :duplicate_step, ids: Enum.uniq(dups)})
     end
   end
 
@@ -233,15 +239,21 @@ defmodule AshPPlan.HPF.Pipeline do
     bad = for {a, b} <- edges, x <- [a, b], x not in ids, do: x
 
     case bad do
-      [] -> :ok
-      _ -> Refusal.error(:non_separable_unsound, %{reason: :undeclared_endpoint, ids: Enum.uniq(bad)})
+      [] ->
+        :ok
+
+      _ ->
+        Refusal.error(:non_separable_unsound, %{reason: :undeclared_endpoint, ids: Enum.uniq(bad)})
     end
   end
 
   defp check_order_acyclic(ids, edges) do
     case toposort(ids, edges) do
-      {:ok, _} -> :ok
-      {:cycle, rem} -> Refusal.error(:non_separable_unsound, %{reason: :partial_order_cycle, steps: rem})
+      {:ok, _} ->
+        :ok
+
+      {:cycle, rem} ->
+        Refusal.error(:non_separable_unsound, %{reason: :partial_order_cycle, steps: rem})
     end
   end
 

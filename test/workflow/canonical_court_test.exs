@@ -14,7 +14,7 @@ defmodule AshPPlan.Workflow.CanonicalCourtTest do
   alias AshPPlan.Standing
   alias AshPPlan.Test.{CanonicalExample, DurableFx, Effects}
 
-  @subject "sha256:" <> String.duplicate("cd", 32)
+  @subject "ni:///sha-512;" <> String.duplicate("A", 86)
 
   setup do
     DurableFx.install_adapter!()
@@ -567,8 +567,8 @@ defmodule AshPPlan.Workflow.CanonicalCourtTest do
       run_map = %{
         run_id: id,
         repo: "ash_pplan",
-        head: "sha256:" <> String.duplicate("11", 32),
-        base: "sha256:" <> String.duplicate("22", 32),
+        head: String.duplicate("11", 20),
+        base: String.duplicate("22", 20),
         events: events,
         model: %{tasks: model_tasks},
         selection: Map.new(model_tasks, &{&1.id, :local}),
