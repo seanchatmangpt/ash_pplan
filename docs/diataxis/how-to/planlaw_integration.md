@@ -2,8 +2,9 @@
 
 This task-oriented guide provides recipes for operating the `ash_pplan` Ring-0/Ring-1
 `planlaw` bridge in native BEAM and `FMAM_POPCORN=1` modes, verifying POWL 2.0
-and Saga invariants, enforcing Red Witness refusals (`RW-APPL-01..14`), and
-running the zero-mock court and documentation gates.
+and Saga invariants (`SegmentTauReactor`), enforcing Red Witness refusals
+(`RW-APPL-01..24`), and running the zero-mock court, repo-wide guillotine, and
+documentation gates for `v26.12.18`.
 
 For a guided walkthrough, see the [Planlaw integration tutorial](../tutorials/planlaw_integration.md).
 For full tables of opcodes and Red Witnesses, see the [Planlaw integration reference](../reference/planlaw_integration.md).
@@ -41,9 +42,12 @@ AshPPlan.Planlaw.Manifest.verify_wasm_ni(
 )
 ```
 
-## 2. Run the supervised `Wasmex` pool with deterministic recycle
+## 2. Run the supervised `Wasmex` pool with shared precompilation & zero hot-path recycle
 
-Supervise `AshPPlan.Planlaw.Supervisor` in your application supervision tree:
+Supervise `AshPPlan.Planlaw.Supervisor` in your application supervision tree.
+In `v26.12.18`, the supervisor precompiles ONE shared `Wasmex.Module` at boot
+(`precompile_shared_wasm_module: true`) and sets `hot_path_worker_recycle: false`
+by default, eliminating the `v26.12.17` `58.22 ms` Pass-2 `p99.9` spike:
 
 ```elixir
 children = [
@@ -51,19 +55,25 @@ children = [
    name: MyApp.PlanlawSup,
    pool_name: MyApp.PlanlawPool,
    pool_size: 4,
-   max_calls: 256}
+   hot_path_worker_recycle: false}
 ]
 ```
 
-Inspect pool health and recycle counters without halting active work:
+Inspect pool health, linear memory pages, and zero-growth soak invariants
+(`0xE90D` on non-zero `delta_pages`) without halting active work:
 
 ```elixir
 {:ok, stats} = AshPPlan.Planlaw.Adapter.Wasmex.pool_stats(MyApp.PlanlawPool)
-#=> %{pool_size: 4, active_workers: 4, checked_out_count: 0, total_calls: ..., total_recycles: ...}
+#=> %{pool_size: 4, active_workers: 4, checked_out_count: 0, hot_path_worker_recycle: false, precompile_shared_wasm_module: true, memory_pages: 676, total_calls: ..., total_recycles: 0}
+
+{:ok, pages} = AshPPlan.Planlaw.Adapter.Wasmex.memory_pages(MyApp.PlanlawPool)
+#=> 676  # 4 * 169 initial pages; delta_pages == 0 across 100,000-call soak
 ```
 
-Each worker deterministically stops and restarts its `Wasmex` instance once it
-reaches `max_calls`, bounding WASM linear memory across long-running workloads.
+Workers recover automatically on any `:wasm_fault` and free both input and output
+linear-memory slots on every call. (If an operator explicitly opts into periodic
+recycling with `hot_path_worker_recycle: true, max_calls: 256`, workers recycle at
+`max_calls`.)
 
 ## 3. Execute under `FMAM_POPCORN=1` without JS-eval escapes (`0xE864`)
 
@@ -97,8 +107,9 @@ cols = [%{col_id: 1, phys_type: :u32, values: [10, 20]}]
 # Unsealed frame fails closed with 0xE605:
 {:error, %{code: :"0xE605"}} = AshPPlan.Planlaw.Engine.call_aod(unsealed)
 
-# Generate an ML-DSA-87 receipt via planlaw_seal:
-{:ok, seal} =
+# On the v26.12.18 179,864 B zero-alloc wafer, planlaw_seal refuses fail-closed
+# with 0xE50E (ML-DSA-87 heap signing is outside no_alloc; RW-APPL-19):
+{:error, %{code: :"0xE50E"}} =
   AshPPlan.Planlaw.Engine.seal(%{
     subject: "urn:oid:1.3.6.1.4.1.0.20.20261218.20",
     domain_nquads: "<urn:s> <urn:p> <urn:o> .\n",
@@ -131,6 +142,19 @@ cols = [%{col_id: 1, phys_type: :u32, values: [10, 20]}]
     )
   ```
 
+- **Compile-time `:tau` / `INPUT_REQUIRED` AST segmentation (`SegmentTauReactor`)**:
+
+  ```elixir
+  {:ok, seg_plan} = AshPPlan.POWL.Info.tau_segments(MySegmentedReactor)
+  {:ok, res} =
+    AshPPlan.POWL.Transformers.SegmentTauReactor.unwind_segments(
+      MySegmentedReactor,
+      :"0xE891",
+      forward_receipts: %{seg_0: forward_receipt},
+      step_compensators: %{debit: fn _ -> :ok end}
+    )
+  ```
+
 - **Strip `G_VAULT` before admitting external A2A/MCP steps**:
 
   ```elixir
@@ -140,20 +164,23 @@ cols = [%{col_id: 1, phys_type: :u32, values: [10, 20]}]
 
 ## 6. Run virtual-clock chaos unwinds without ambient clocks (`0xE895` / `0xE897`)
 
-Never call `DateTime.utc_now/0` or `System.system_time` directly. Install a
-controllable test clock via `AshPPlan.Reactor.Durable.Clock.use_test_clock/1`,
-advance virtual time with `Clock.advance/1`, and verify that ambient clock reads
-fail closed under `Clock.set_hermetic_quarantine(true)`:
+Never call `DateTime.utc_now/0`, `NaiveDateTime.utc_now/0`, `System.system_time`,
+`System.os_time`, or `:os.timestamp` directly in `lib/`. Route all reads through
+[`AshPPlan.Reactor.Durable.Clock`](../../../lib/ash_pplan/reactor/durable/clock.ex)
+(`Clock.now/0`, `Clock.system_time/1`, `Clock.os_time/1`), install a controllable
+test clock via `Clock.use_test_clock/1`, advance virtual time with `Clock.advance/1`,
+and verify that ambient clock reads fail closed under `Clock.set_hermetic_quarantine(true)`:
 
 ```elixir
 AshPPlan.Reactor.Durable.Clock.set_hermetic_quarantine(true)
 {:error, :"0xE895"} = AshPPlan.Reactor.Durable.Clock.now_checked()
 ```
 
-Use `AshPPlan.Reactor.Durable.Unwind.unwind_segments/3` or `run_with_receipts/3`
-with `already_unwound` tracking to guarantee zero duplicate commits on retry.
+Use `AshPPlan.Reactor.Durable.Unwind.unwind_segments/3`, `run_with_receipts/3`,
+or `SegmentTauReactor.unwind_segments/3` with `already_unwound` tracking to
+guarantee zero duplicate commits on retry.
 
-## 7. Run the Stage 2 gates
+## 7. Run the `v26.12.18` gates
 
 1. Stage 2 rubric gate (`7/7 PASS`):
 
@@ -161,20 +188,30 @@ with `already_unwound` tracking to guarantee zero duplicate commits on retry.
    python3 scripts/validate_stage2_rubric.py
    ```
 
-2. Native & Popcorn clean compiles:
+2. Repo-wide hygiene guillotines (`0xE820`, `0xE895`, `0xE880`) + ontology conformance:
+
+   ```bash
+   sh scripts/audit_crypto_hygiene.sh
+   sh scripts/audit_ambient_clock.sh
+   sh scripts/audit_blank_nodes.sh
+   ./bin/conform --json
+   ./bin/conform-falsify
+   ```
+
+3. Native & Popcorn clean compiles:
 
    ```bash
    mix compile --warnings-as-errors
    FMAM_POPCORN=1 MIX_BUILD_ROOT=/private/tmp/ash_pplan_popcorn mix compile --warnings-as-errors
    ```
 
-3. Zero-mock integration court (including `RW-APPL-01..14` and 2-pass latency):
+4. Zero-mock integration court (`RW-APPL-01..24`, `100k` soak, 2-pass flat `p99.9`):
 
    ```bash
    mix test --warnings-as-errors test/courts/planlaw_integration_court_test.exs
    ```
 
-4. Diataxis 100% opcode & Red Witness coverage gate:
+5. Diataxis 100% opcode (`32/32`) & Red Witness (`24/24`) coverage gate:
 
    ```bash
    python3 scripts/verify_diataxis_coverage.py

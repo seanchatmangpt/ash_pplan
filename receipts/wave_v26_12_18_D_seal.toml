@@ -1,0 +1,106 @@
+# Wave v26.12.18-D Seal Receipt (Zero-Recycle Flat p99.9 Court, 100k Soak, RW-APPL-01..24 & Diataxis Docs)
+# Emitted by wave-d-courts-docs. Zero mocks, zero stubbed WASM, zero sleep, zero fabricated digests.
+
+[receipt]
+wave = "v26.12.18-D"
+owner = "wave-d-courts-docs"
+repo = "ash_pplan"
+branch = "main"
+git_head = "6ae397fe7e11980fc853742c8ff2b08f03546e6c"
+pt_weekday = 5
+blackout_checked = "0xE550_PASS"
+receipt_phase = "SHA-512-CHAIN-PHASE0"
+ga_eligible = false
+crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
+standing = "ALIVE_PHASE0"
+
+[verification_gates]
+court_test_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/Users/sac/.asdf/installs/elixir/1.20.4-otp-29/bin:/Users/sac/.asdf/installs/erlang/29.1.1/bin:/Users/sac/.cargo/bin:/opt/homebrew/bin:/usr/bin:/bin\" MIX_HOME=/Users/sac/.mix HEX_HOME=/Users/sac/.hex HEX_OFFLINE=true mix test --warnings-as-errors test/courts/planlaw_integration_court_test.exs"
+court_test_exit = 0
+court_passed = 35
+court_failed = 0
+court_skipped = 0
+court_excluded = 0
+format_check = "mix format --check-formatted test/courts/planlaw_integration_court_test.exs -> exit 0"
+diataxis_gate_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/usr/bin:/bin\" python3 scripts/verify_diataxis_coverage.py"
+diataxis_gate_exit = 0
+diataxis_docs = "4/4"
+diataxis_opcodes = "32/32"
+diataxis_red_witnesses = "24/24"
+diataxis_links_checked = 80
+diataxis_broken_links = 0
+zero_mocks = true
+zero_stubbed_wasm = true
+zero_sleep = true
+
+[red_witnesses]
+count = 24
+ids = [
+  "RW-APPL-01", "RW-APPL-02", "RW-APPL-03", "RW-APPL-04",
+  "RW-APPL-05", "RW-APPL-06", "RW-APPL-07", "RW-APPL-08",
+  "RW-APPL-09", "RW-APPL-10", "RW-APPL-11", "RW-APPL-12",
+  "RW-APPL-13", "RW-APPL-14", "RW-APPL-15", "RW-APPL-16",
+  "RW-APPL-17", "RW-APPL-18", "RW-APPL-19", "RW-APPL-20",
+  "RW-APPL-21", "RW-APPL-22", "RW-APPL-23", "RW-APPL-24",
+]
+delta_e = 0
+empty_admitted_delta = true
+
+[latency_and_soak]
+protocol = "planlaw-slice-v1"
+opcode = "0x0316"
+pool_size = 4
+hot_path_worker_recycle = false
+precompile_shared_wasm_module = true
+unaliased_calls_per_pass = 2000
+passes = 2
+pass1_p50_us = 105.04
+pass1_p99_us = 149.04
+pass1_p99_9_us = 175.21
+pass1_max_us = 212.5
+pass2_p50_us = 107.04
+pass2_p99_us = 153.25
+pass2_p99_9_us = 200.58
+pass2_max_us = 243.46
+p1_p2_p99_9_ratio = 1.145
+total_recycles = 0
+soak_calls = 100000
+soak_pages_before = 676
+soak_pages_after = 676
+soak_delta_pages = 0
+soak_refusal_guard = "0xE90D"
+
+[artifacts.planlaw_integration_court_test_exs]
+path = "test/courts/planlaw_integration_court_test.exs"
+bytes = 54059
+sha512_ni = "ni:///sha-512;vgAGsnU1b4FqLrbgmdHpp2_yqagt8WD1WsvmQabLsSgvABNMyOk0_CD5bxbW5IdQi4lhMJ5uUIR4u96jdxgMjw"
+
+[artifacts.tutorial_planlaw_integration_md]
+path = "docs/diataxis/tutorials/planlaw_integration.md"
+bytes = 7835
+sha512_ni = "ni:///sha-512;WF_gckTh-Dg6n8P7bK0qtKDDbz7gLhKRmac680xhjYdGUn4qVba0etobGt_XUdUojJp1vlwWnDqc-caVJXUKMQ"
+
+[artifacts.how_to_planlaw_integration_md]
+path = "docs/diataxis/how-to/planlaw_integration.md"
+bytes = 8022
+sha512_ni = "ni:///sha-512;b7wwE4tl8jeQD3j3KxtBgMsXttwRp7pezoGcRs80NpaTPt1fHes6KjS3mpbBAZihvFjKLq16Phd3mBnaYln5og"
+
+[artifacts.reference_planlaw_integration_md]
+path = "docs/diataxis/reference/planlaw_integration.md"
+bytes = 18274
+sha512_ni = "ni:///sha-512;iBBJBuNdqOWbm1De5ZMG_YxpH00M0LcKT-DhTnooOl2DXewSjDNv5VX4Ngw35j5KWq5l2s2lvhYFfE-ElGgJow"
+
+[artifacts.explanation_planlaw_integration_md]
+path = "docs/diataxis/explanation/planlaw_integration.md"
+bytes = 8482
+sha512_ni = "ni:///sha-512;_h4QlsgAHCTDL6uhHJ8d0Ik5EnwHrfhXBMZXAi8BXYxWY0kMlHFfQdTRdTrL-gq1MZviSnOSSJ4KgLObTHbOxA"
+
+[artifacts.verify_diataxis_coverage_py]
+path = "scripts/verify_diataxis_coverage.py"
+bytes = 6028
+sha512_ni = "ni:///sha-512;LRqipAEi39f8W8mryRJgE8JPWlZxTlp9b-tMShTBxiWncSwe40WtwBMNOoqTJnfly0QWhwD_4ECAfi9s1zOXYg"
+
+[artifacts.wasm_wafer_pinned]
+path = "priv/wasm/planlaw_wasm.wasm"
+bytes = 179864
+sha512_ni = "ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA"

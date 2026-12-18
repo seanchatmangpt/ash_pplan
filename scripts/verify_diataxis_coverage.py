@@ -18,7 +18,7 @@ REQUIRED_DOCS = [
 ]
 
 EXPECTED_OPCODES = [f"0x{op:04X}" for op in range(0x0301, 0x0321)]
-EXPECTED_RED_WITNESSES = [f"RW-APPL-{idx:02d}" for idx in range(1, 15)]
+EXPECTED_RED_WITNESSES = [f"RW-APPL-{idx:02d}" for idx in range(1, 25)]
 
 EXTERNAL_SCHEMES = ("http://", "https://", "mailto:", "ni://", "urn:")
 PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD|FIXME|XXX)\b")

@@ -22,10 +22,11 @@ in earlier integrations:
    `FMAM_POPCORN=1` pure-Elixir browser/wafer builds that forbid native `.so`/`.dylib`
    artifacts.
 
-By copying the `wasm32-unknown-unknown` build into
-[`priv/wasm/planlaw_wasm.wasm`](../../../priv/wasm/planlaw_wasm.wasm) (`0` Section-2
-imports, `0` float/SIMD opcodes, `11` deterministic exports) and pinning its
-FIPS 180-4 SHA-512 `ni:///sha-512;` digest inside
+By copying the `no_std` zero-alloc `wasm32-unknown-unknown` build into
+[`priv/wasm/planlaw_wasm.wasm`](../../../priv/wasm/planlaw_wasm.wasm) (`179,864` B
+`<= 524,288` B, `169 <= 192` initial pages, `36 <= 64` `unreachable` traps, `0`
+Section-2 imports, `0` float/SIMD opcodes, `11` deterministic exports) and pinning
+its FIPS 180-4 SHA-512 `ni:///sha-512;` digest inside
 [`priv/manifests/planlaw_integration.toml`](../../../priv/manifests/planlaw_integration.toml),
 `ash_pplan` ensures that:
 
@@ -33,8 +34,12 @@ FIPS 180-4 SHA-512 `ni:///sha-512;` digest inside
   `planlaw_set_seed` ABI calls (`0xE895` otherwise).
 - Any 1-byte tamper in the WASM wafer or TOML manifest is refused fail-closed with
   `0xE811` before a single instruction executes (`RW-APPL-01`).
-- `AshPPlan.Planlaw.Supervisor` isolates `Wasmex` instances in pooled `GenServer`
-  workers with deterministic `max_calls` recycling, while
+- Unported slice opcodes (`0x0306`, `0x0317`) and `planlaw_seal` fail closed with
+  `0xE50E` rather than allocating on a hidden heap (`RW-APPL-19`).
+- `AshPPlan.Planlaw.Supervisor` precompiles **one** shared `Wasmex.Module` at boot
+  and disables hot-path worker recycling (`hot_path_worker_recycle = false`),
+  eliminating the `v26.12.17` `58.22 ms` Pass-2 `p99.9` spike while keeping
+  `delta_pages == 0` (`0xE90D` guard) across `100,000` continuous calls.
   [`lib/ash_pplan/planlaw/adapter/wasmex.ex`](../../../lib/ash_pplan/planlaw/adapter/wasmex.ex)
   is excluded from `FMAM_POPCORN=1` builds via [`mix.exs`](../../../mix.exs).
 
@@ -62,12 +67,16 @@ between `ash_pplan`'s POWL 2.0 model and `fmam`'s absorbed modules:
    preserving parent `silent_steps` across child reactors in
    [`VerifySagaCompleteness`](../../../lib/ash_pplan/powl/verifiers/verify_saga_completeness.ex),
    valid segmented sagas crashed or triggered false compensation warnings.
-2. **Pre-`:tau` `FORWARD` receipts (`0xE897`) and single-pivot discipline (`0xE891`)**:
-   If a workflow crosses a `:tau` pause and later faults,
-   [`AshPPlan.Reactor.Durable.Unwind`](../../../lib/ash_pplan/reactor/durable/unwind.ex)
-   must prove each prior segment holds an append-only `FORWARD` `ni:///sha-512;`
-   receipt before invoking `known_compensators` in reverse-causal order with zero
-   duplicate commits (`RW-APPL-07`, `RW-APPL-08`).
+2. **Compile-time `:tau` segmentation (`SegmentTauReactor`), pre-`:tau` `FORWARD` receipts (`0xE897`), and single-pivot discipline (`0xE891`)**:
+   [`AshPPlan.POWL.Transformers.SegmentTauReactor`](../../../lib/ash_pplan/powl/transformers/segment_tau_reactor.ex)
+   splits any `Ash.Reactor` / `Reactor` containing `:tau` or `INPUT_REQUIRED` steps
+   at compile time into discrete segments (`:seg_0`, `:seg_1`, ...), injects
+   `ForwardReceiptStep` prior to each boundary, and wires pure-data MFA
+   compensators into [`AshPPlan.Reactor.Durable.Unwind`](../../../lib/ash_pplan/reactor/durable/unwind.ex).
+   If a workflow crosses a `:tau` pause and later faults, `Unwind` proves each
+   prior segment holds an append-only `FORWARD` `ni:///sha-512;` receipt before
+   invoking `known_compensators` in reverse-causal order with zero duplicate commits
+   (`RW-APPL-07`, `RW-APPL-08`, `RW-APPL-20`, `RW-APPL-21`).
 3. **Frontier-only external agents & `G_VAULT` isolation (`0xE898`, `0xE549`)**:
    External A2A/MCP steps may only sit at explicit `:frontier` boundaries and must
    never leak `G_VAULT` secrets into outbound bindings (`RW-APPL-09`), enforced at
@@ -92,10 +101,27 @@ Planning is strictly bounded under the `SELECT / CONSTRUCT / DO` fence:
   `affected_mask` remain untouched, and chains sealed `SHA-512-CHAIN-PHASE0` receipts
   using injected [`Clock`](../../../lib/ash_pplan/reactor/durable/clock.ex) timestamps.
 
-## Why `SHA-512-CHAIN-PHASE0` sets `ga_eligible = false`
+## Why repo-wide guillotines (`0xE820`, `0xE895`, `0xE880`) enforce zero drift
+
+In `v26.12.18`, hygiene enforcement moved from per-file discipline to repo-wide
+executable guillotines:
+
+- [`scripts/audit_crypto_hygiene.sh`](../../../scripts/audit_crypto_hygiene.sh) (`0xE820`):
+  forbids active banned crypto (`SHA-256`, `SHA-384`, `BLAKE3`, `MD5`, `ML-DSA-65`,
+  `ML-KEM-768`, `RSA`, `ECDSA-P256`) across `lib/`, `priv/`, `ontology.ttl`, and
+  `IMPLEMENTATION_EXECUTION_ORDER.toml` (`RW-APPL-16`, `RW-APPL-18`).
+- [`scripts/audit_ambient_clock.sh`](../../../scripts/audit_ambient_clock.sh) (`0xE895`):
+  routes every `DateTime.utc_now`, `NaiveDateTime.utc_now`, `System.system_time`,
+  `System.os_time`, and `:os.timestamp` call in `lib/` through
+  [`Clock`](../../../lib/ash_pplan/reactor/durable/clock.ex) (`RW-APPL-14`, `RW-APPL-24`).
+- [`scripts/audit_blank_nodes.sh`](../../../scripts/audit_blank_nodes.sh) (`0xE880`):
+  runs `rapper -i turtle -o ntriples` over every `.ttl` file in the repository,
+  proving `0` anonymous blank nodes alongside `./bin/conform` (`RW-APPL-17`).
+
+## Why `SHA-512-CHAIN-PHASE0` sets `ga_eligible = false` under `ALIVE_PHASE0`
 
 Until `graphlaw` main CLI binary availability and cross-repo `HORIZON_2_QUARANTINED`
-items (`GAP-APPL-01`, `GAP-APPL-04`, `GAP-APPL-12`, `GAP-APPL-13`) are resolved,
-Stage 2 receipts honestly carry `receipt_phase = "SHA-512-CHAIN-PHASE0"` and
-`ga_eligible = false`, preserving strict `Standing` discipline (`PARTIAL_ALIVE`
-versus premature `ALIVE`).
+items (`GAP-APPL-01`, `GAP-APPL-05`, `GAP-APPL-08`, `GAP-APPL-12`, `GAP-APPL-13`)
+are resolved, `v26.12.18` achieves `ALIVE_PHASE0` standing inside `~/ash_pplan`
+while keeping `receipt_phase = "SHA-512-CHAIN-PHASE0"` and `ga_eligible = false`,
+preserving strict `Standing` discipline versus premature GA `ALIVE`.

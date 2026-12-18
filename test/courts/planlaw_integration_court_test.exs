@@ -1,29 +1,34 @@
 defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
   @moduledoc """
-  Zero-mock Stage 2 + W3 integration court for `ash_pplan x planlaw` (`v26.12.18`).
+  Zero-mock Stage 2 + `v26.12.18` integration court for `ash_pplan x planlaw`.
 
   Exercises real compiled `ash_pplan` modules against real `priv/wasm/planlaw_wasm.wasm`
-  (`wasm32-unknown-unknown`) via `AshPPlan.Planlaw.Engine`:
+  (`179,864` B zero-alloc `wasm32-unknown-unknown` wafer) via `AshPPlan.Planlaw.Engine`:
   - `AshPPlan.Planlaw.{Manifest, Codec, Engine, Supervisor, Adapter.Wasmex, Adapter.Popcorn}`
   - `:tau` + `:choice_graph` across `POWL.{Verifier, Project, Reachability}`
   - `VerifySeparability` (`0x0316`), `VerifySagaCompleteness` (`0x0317`),
     `VerifyPowl2ActionBinding` (`0xE898`, `0xE549`)
-  - `:tau` segmentation + `±3,600 s` virtual-clock chaos (`Clock.advance/1`) +
-    reverse-causal `known_compensators` unwind (`0` duplicate commits)
-  - Planners `0x0305`, `0x0306`, `0x0319..=0x031D` (`0x031C`), `0x031E`, `0x031F`, `0x0320`
-  - All 14 mandatory Red Witnesses (`RW-APPL-01..14`) proving exact refusal codes,
+  - Compile-time `SegmentTauReactor` AST segmentation + `±3,600 s` virtual-clock chaos
+    (`Clock.advance/1`) + reverse-causal `known_compensators` unwind (`0` duplicate commits)
+  - Planners `0x0305`, `0x0306` (`0xE50E` unported on zero-alloc wafer), `0x0319..=0x031D`
+    (`0x031C`), `0x031E`, `0x031F`, `0x0320`
+  - All 24 mandatory Red Witnesses (`RW-APPL-01..24`) proving exact refusal codes,
     `delta_e = 0`, and empty admitted delta
-  - 2-pass un-aliased host+WASM latency benchmark (`n = 2,000` calls per pass)
+  - 2-pass un-aliased host+WASM latency benchmark (`n = 2,000` calls/pass, `p50 <= 200 us`,
+    `p99.9 <= 1.0 ms`, `<= 1.5x` P1/P2 `p99.9` ratio, `0` hot-path recycles)
+  - `100,000`-call continuous Wasmex soak asserting `delta_pages == 0` (`0xE90D` guard)
 
   ZERO mocks, ZERO stubbed WASM modules, ZERO `Process.sleep` / `:timer.sleep`.
   """
 
   use ExUnit.Case, async: false
 
+  alias AshPPlan.Chronon.Gate
   alias AshPPlan.Planlaw
   alias AshPPlan.Planlaw.{Adapter, Codec, Engine, Manifest}
   alias AshPPlan.POWL
-  alias AshPPlan.POWL.{Planner, Project, Reachability, Verifier}
+  alias AshPPlan.POWL.{Info, Planner, Project, Reachability, Verifier}
+  alias AshPPlan.POWL.Transformers.SegmentTauReactor
 
   alias AshPPlan.POWL.Verifiers.{
     VerifyPowl2ActionBinding,
@@ -59,6 +64,17 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
 
     @impl true
     def run(_args, _ctx, _opts), do: {:ok, :tau}
+  end
+
+  defmodule SegInputRequiredStep do
+    @moduledoc false
+    use Reactor.Step
+
+    @impl true
+    def run(_args, _ctx, _opts), do: {:ok, :input_received}
+
+    @impl true
+    def undo(_val, _args, _ctx, _opts), do: :ok
   end
 
   setup_all do
@@ -447,6 +463,126 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
       assert length(store_rcpts) == 2
     end
 
+    test "compile-time SegmentTauReactor splits :tau + INPUT_REQUIRED steps and executes virtual-clock chaos unwind (0 duplicate commits)" do
+      t0 = ~U[2026-12-18 12:00:00Z]
+      clock_pid = Clock.use_test_clock(t0)
+      {:ok, log} = Agent.start_link(fn -> [] end)
+      n = System.unique_integer([:positive])
+      mod = Module.concat(__MODULE__, "CourtSegmentedReactor_#{n}")
+
+      on_exit(fn ->
+        if Process.alive?(clock_pid), do: Agent.stop(clock_pid)
+        if Process.alive?(log), do: Agent.stop(log)
+        :code.purge(mod)
+        :code.delete(mod)
+      end)
+
+      Code.compile_string("""
+      defmodule #{inspect(mod)} do
+        use Reactor, extensions: [Ash.Reactor, AshPPlan.POWL.Extension]
+
+        powl do
+          kind :partial_order
+          reversible? true
+          allow_async? false
+          silent_steps [:tau_wait]
+        end
+
+        step :debit, {#{inspect(UndoableStep)}, []} do
+          async? false
+        end
+
+        step :tau_wait, {#{inspect(SilentStep)}, []} do
+          async? false
+          wait_for :debit
+        end
+
+        step :reserve, {#{inspect(UndoableStep)}, []} do
+          async? false
+          wait_for :tau_wait
+        end
+
+        step :human_gate, {#{inspect(SegInputRequiredStep)}, input_required?: true} do
+          async? false
+          wait_for :reserve
+        end
+
+        step :settle, {#{inspect(UndoableStep)}, []} do
+          async? false
+          wait_for :human_gate
+        end
+      end
+      """)
+
+      assert {:ok, plan} = Info.tau_segments(mod)
+      assert plan.segmented? == true
+      assert plan.tau_steps == [:tau_wait]
+      assert plan.input_required_steps == [:human_gate]
+      assert plan.segment_names == [:seg_0, :seg_1, :seg_2]
+
+      compiled_names = Reactor.Info.to_struct!(mod).steps |> Enum.map(& &1.name)
+      assert :__powl_forward_receipt_seg_0 in compiled_names
+      assert :__powl_forward_receipt_seg_1 in compiled_names
+
+      {:ok, store} = Ets.start_link()
+
+      {:ok, run} =
+        AshPPlan.Reactor.Durable.Engine.start(store, %{
+          id: "court-seg-run-#{n}",
+          model: %AshPPlan.Workflow.Model{name: "court_segmented_tau"}
+        })
+
+      assert {:ok, :ok} =
+               Reactor.run(mod, %{}, %{
+                 durable: %{store: store, store_module: Ets, run_id: run.id}
+               })
+
+      checkpoints = Ets.checkpoints(store, run.id)
+      rcpt0 = checkpoints["forward-receipt:seg_0"].output.forward_receipt
+      rcpt1 = checkpoints["forward-receipt:seg_1"].output.forward_receipt
+      assert rcpt0.receipt_kind == "FORWARD"
+      assert rcpt1.receipt_kind == "FORWARD"
+
+      # Virtual clock chaos: +3,600 s forward jump and -3,600 s skewed receipt timestamp
+      _ = Clock.advance(3_600_000)
+      skewed_rcpt0 = Map.put(rcpt0, :issued_at, DateTime.add(t0, -3_600, :second))
+
+      step_comps = %{
+        debit: fn _args ->
+          Agent.update(log, &[{:undo_debit, Clock.now()} | &1])
+          :ok
+        end,
+        reserve: fn _args ->
+          Agent.update(log, &[{:undo_reserve, Clock.now()} | &1])
+          :ok
+        end
+      }
+
+      assert {:ok, unwind_res} =
+               SegmentTauReactor.unwind_segments(mod, :"0xE891",
+                 forward_receipts: %{seg_0: skewed_rcpt0, seg_1: rcpt1},
+                 step_compensators: step_comps
+               )
+
+      assert unwind_res.duplicate_commits == 0
+      assert length(unwind_res.unwound_segments) == 2
+      assert length(unwind_res.compensation_receipts) == 2
+
+      # Replay with already_unwound performs 0 duplicate commits
+      assert {:ok, replay_res} =
+               SegmentTauReactor.unwind_segments(mod, :"0xE891",
+                 forward_receipts: %{seg_0: skewed_rcpt0, seg_1: rcpt1},
+                 step_compensators: step_comps,
+                 already_unwound: MapSet.new(unwind_res.unwound_segments)
+               )
+
+      assert replay_res.unwound_segments == []
+      assert replay_res.duplicate_commits == 0
+
+      events = Agent.get(log, &Enum.reverse(&1))
+      assert Enum.map(events, &elem(&1, 0)) == [:undo_reserve, :undo_debit]
+    end
+
     test "planners 0x0305, 0x0306, 0x031C, 0x031E, 0x031F, 0x0320 execute against real WASM", %{
       pool_name: pool
     } do
@@ -574,10 +710,10 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
   end
 
   # ---------------------------------------------------------------------------
-  # 3. All 14 Mandatory Red Witnesses (RW-APPL-01..14)
+  # 3. All 24 Mandatory Red Witnesses (RW-APPL-01..24)
   # ---------------------------------------------------------------------------
 
-  describe "RW-APPL-01..14 fail-closed Red Witnesses (delta_e = 0, empty admitted delta)" do
+  describe "RW-APPL-01..24 fail-closed Red Witnesses (delta_e = 0, empty admitted delta)" do
     defp assert_g_hex_refusal(refusal, expected_code_int) do
       expected_hex =
         "0x" <>
@@ -588,6 +724,12 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
 
       assert refusal.code_int == expected_code_int
       assert refusal.hex == expected_hex
+      assert refusal.delta_e == 0
+      assert refusal.delta_s == []
+    end
+
+    defp assert_gate_refusal({:refuse, refusal}, expected_code_atom) do
+      assert refusal.code == expected_code_atom
       assert refusal.delta_e == 0
       assert refusal.delta_s == []
     end
@@ -892,17 +1034,364 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
 
       assert_g_hex_refusal(err_cap, 0xE507)
     end
+
+    test "RW-APPL-15: WASM soak page growth guard (0xE90D) and v26.12.18 manifest bounds drift (0xE811)",
+         %{pool_name: pool} do
+      assert {:ok, pages} = Adapter.Wasmex.memory_pages(pool)
+      assert pages == 4 * 169
+
+      soak_guard = fn before_pages, after_pages ->
+        delta = after_pages - before_pages
+
+        if delta == 0,
+          do: :ok,
+          else: Codec.refuse(0xE90D, %{reason: :wasm_soak_page_growth, delta_pages: delta})
+      end
+
+      assert :ok = soak_guard.(pages, pages)
+      assert {:error, err_growth} = soak_guard.(pages, pages + 1)
+      assert_g_hex_refusal(err_growth, 0xE90D)
+
+      base_toml = File.read!(Manifest.default_manifest_path())
+
+      for {needle, repl} <- [
+            {"hot_path_worker_recycle = false", "hot_path_worker_recycle = true"},
+            {"precompile_shared_wasm_module = true", "precompile_shared_wasm_module = false"},
+            {"wasm_soak_max_page_growth = 0", "wasm_soak_max_page_growth = 1"},
+            {"max_bytes = 524288", "max_bytes = 792103"},
+            {"max_initial_pages = 192", "max_initial_pages = 256"}
+          ] do
+        tmp_toml = Path.join(System.tmp_dir!(), "rw15_#{System.unique_integer([:positive])}.toml")
+        File.write!(tmp_toml, String.replace(base_toml, needle, repl))
+
+        try do
+          assert {:error, err} = Manifest.verify(manifest_path: tmp_toml, verify_files: false)
+          assert_g_hex_refusal(err, 0xE811)
+        after
+          File.rm(tmp_toml)
+        end
+      end
+    end
+
+    test "RW-APPL-16: banned legacy crypto algorithms refused fail-closed with 0xE820" do
+      for alg <- ["sha256", "sha384", "blake3", "ml_dsa_65", "rsa", "ecdsa_p256"] do
+        Gate.evaluate(%{algorithms: [alg]})
+        |> assert_gate_refusal(:"0xE820")
+      end
+
+      assert {:error, err} = Codec.refuse(0xE820, %{reason: :banned_crypto_alg})
+      assert_g_hex_refusal(err, 0xE820)
+    end
+
+    test "RW-APPL-17: Turtle blank nodes (0xE880) and DCAT / private HTTP IRIs (0xE881) refused fail-closed" do
+      Gate.evaluate(%{triples: [{"_:b0", "urn:p", "urn:o"}]})
+      |> assert_gate_refusal(:"0xE880")
+
+      Gate.evaluate(%{dcat_enabled: true})
+      |> assert_gate_refusal(:"0xE881")
+
+      Gate.evaluate(%{triples: [{"http://private.example.invalid/s", "urn:p", "urn:o"}]})
+      |> assert_gate_refusal(:"0xE881")
+
+      tmp_toml = Path.join(System.tmp_dir!(), "rw17_#{System.unique_integer([:positive])}.toml")
+      on_exit(fn -> File.rm(tmp_toml) end)
+
+      drifted =
+        Manifest.default_manifest_path()
+        |> File.read!()
+        |> String.replace("blank_nodes = 0", "blank_nodes = 1")
+
+      File.write!(tmp_toml, drifted)
+      assert {:error, err} = Manifest.verify(manifest_path: tmp_toml, verify_files: false)
+      assert_g_hex_refusal(err, 0xE880)
+    end
+
+    test "RW-APPL-18: malformed or 1-char mismatched ni:///sha-512; URI refused fail-closed with 0xE882" do
+      assert {:error, %{code: :"0xE882", reason: :invalid_ni_sha512}} =
+               Planlaw.verify_ni_artifact(expected_ni_sha512: "ni:///sha-512;too_short")
+
+      valid_ni = Planlaw.default_ni_sha512()
+      <<"ni:///sha-512;", first::binary-size(1), rest::binary>> = valid_ni
+      bad_ni = "ni:///sha-512;" <> if(first == "A", do: "B", else: "A") <> rest
+
+      assert {:error, %{code: :"0xE882", reason: :digest_mismatch}} =
+               Planlaw.verify_ni_artifact(expected_ni_sha512: bad_ni)
+
+      Gate.evaluate(%{prior_state_uri: "ni:///sha-512;bad"})
+      |> assert_gate_refusal(:"0xE882")
+
+      tmp_toml = Path.join(System.tmp_dir!(), "rw18_#{System.unique_integer([:positive])}.toml")
+      on_exit(fn -> File.rm(tmp_toml) end)
+
+      bad_uri_toml =
+        Manifest.default_manifest_path()
+        |> File.read!()
+        |> String.replace(
+          ~r/source_graph_sha512 = "ni:\/\/\/sha-512;[^"]+"/,
+          "source_graph_sha512 = \"ni:///sha-512;short\""
+        )
+
+      File.write!(tmp_toml, bad_uri_toml)
+      assert {:error, err} = Manifest.verify(manifest_path: tmp_toml, verify_files: false)
+      assert_g_hex_refusal(err, 0xE882)
+    end
+
+    test "RW-APPL-19: zero-alloc wafer refuses unported opcodes (0x0306, 0x0317) and planlaw_seal with 0xE50E",
+         %{pool_name: pool} do
+      {:ok, stn_payload} =
+        Planner.FixedOd.encode_stn_payload(%{n: 2, constraints: [{0, 1, 10}, {1, 0, 0}]})
+
+      assert {:error, err_stn} = Engine.call_slice(0x0306, stn_payload, pool: pool)
+      assert_g_hex_refusal(err_stn, 0xE50E)
+
+      {:ok, saga_payload} =
+        VerifySagaCompleteness.encode_saga_shapes_payload([
+          %{name: :debit, kind: :compensable, known_compensator: :refund}
+        ])
+
+      assert {:error, err_admit} = Engine.call_slice(0x0317, saga_payload, pool: pool)
+      assert_g_hex_refusal(err_admit, 0xE50E)
+
+      assert {:error, err_seal} =
+               Engine.seal(
+                 %{
+                   subject: "urn:oid:1.3.6.1.4.1.0.20.20261218.20",
+                   domain_nquads: "<urn:s> <urn:p> <urn:o> .\n",
+                   steps: [0x0316]
+                 },
+                 pool: pool
+               )
+
+      assert_g_hex_refusal(err_seal, 0xE50E)
+    end
+
+    test "RW-APPL-20: SegmentTauReactor refuses missing FORWARD receipt (0xE897) and missing step compensator (0xE891)" do
+      n = System.unique_integer([:positive])
+      mod = Module.concat(__MODULE__, "Rw20SegReactor_#{n}")
+      {:ok, log} = Agent.start_link(fn -> [] end)
+
+      on_exit(fn ->
+        if Process.alive?(log), do: Agent.stop(log)
+        :code.purge(mod)
+        :code.delete(mod)
+      end)
+
+      Code.compile_string("""
+      defmodule #{inspect(mod)} do
+        use Reactor, extensions: [Ash.Reactor, AshPPlan.POWL.Extension]
+
+        powl do
+          kind :partial_order
+          reversible? true
+          allow_async? false
+          silent_steps [:tau_gate]
+        end
+
+        step :act_a, {#{inspect(UndoableStep)}, []} do
+          async? false
+        end
+
+        step :tau_gate, {#{inspect(SilentStep)}, []} do
+          async? false
+          wait_for :act_a
+        end
+
+        step :act_b, {#{inspect(UndoableStep)}, []} do
+          async? false
+          wait_for :tau_gate
+        end
+      end
+      """)
+
+      assert {:error, :"0xE897"} =
+               SegmentTauReactor.persist_forward_receipt(:seg_0, fail_persistence?: true)
+
+      assert {:error, :"0xE897"} =
+               SegmentTauReactor.unwind_segments(mod, :"0xE891",
+                 forward_receipts: %{},
+                 step_compensators: %{
+                   act_a: fn _ -> Agent.update(log, &[:should_not_run | &1]) end
+                 }
+               )
+
+      assert Agent.get(log, & &1) == []
+
+      {:ok, rcpt0} = SegmentTauReactor.persist_forward_receipt(:seg_0)
+
+      missing_comp_plan = %{
+        segments: [
+          %{
+            name: :seg_0,
+            forward_receipt_required?: true,
+            known_compensator: :missing_compensator,
+            compensator_payloads: [%{step: :act_a}]
+          }
+        ],
+        known_compensators: %{}
+      }
+
+      assert {:error, :"0xE891"} =
+               SegmentTauReactor.unwind_segments(missing_comp_plan, :"0xE891",
+                 forward_receipts: %{seg_0: rcpt0}
+               )
+
+      assert {:error, :"0xE891"} =
+               SegmentTauReactor.unwind_segments(mod, :"0xE891",
+                 committed_segments: [:unknown_segment],
+                 forward_receipts: %{seg_0: rcpt0}
+               )
+
+      assert {:error, err_897} = Codec.refuse(0xE897, %{reason: :missing_forward_receipt})
+      assert_g_hex_refusal(err_897, 0xE897)
+    end
+
+    test "RW-APPL-21: mutating Ash.Reactor step disguised as :tau (0xE835) and self-compensating saga step (0xE834 / 0xE891) refused" do
+      n = System.unique_integer([:positive])
+      mod = Module.concat(__MODULE__, "Rw21TauLeak_#{n}")
+
+      err =
+        assert_raise Spark.Error.DslError, fn ->
+          Code.compile_string("""
+          defmodule #{inspect(mod)} do
+            use Reactor, extensions: [Ash.Reactor, AshPPlan.POWL.Extension]
+
+            ash do
+              default_domain AshPPlan.ControlPlaneIntegrationDomain
+            end
+
+            powl do
+              kind :partial_order
+              reversible? true
+              silent_steps [:mut_step]
+            end
+
+            create :mut_step, AshPPlan.ControlPlaneIntegrationResource, :create
+          end
+          """)
+        end
+
+      assert Exception.message(err) =~ "0xE835_TAU_STATE_LEAK"
+
+      assert {:error, :"0xE835", _} =
+               VerifySagaCompleteness.verify_pivot_and_saga_chain([
+                 %{name: :bad_tau, kind: :tau, side_effect?: true}
+               ])
+
+      assert {:error, :"0xE891", _} =
+               VerifySagaCompleteness.verify_pivot_and_saga_chain([
+                 %{name: :debit, kind: :compensable, known_compensator: :debit}
+               ])
+
+      assert {:error, err_891} = Codec.refuse(0xE891, %{reason: :self_compensating_step})
+      assert_g_hex_refusal(err_891, 0xE891)
+    end
+
+    test "RW-APPL-22: causal-cone out-of-mask mutation (0xE512) and sheaf support obstruction (0xE513) on Replan 0x031C",
+         %{pool_name: pool} do
+      # Out-of-mask node 2 mutated (99 -> 100) while affected_mask is 0b011
+      tampered_resp =
+        <<0::8, 1::unsigned-little-32, 3::unsigned-little-32, 1::unsigned-little-32,
+          2::unsigned-little-32, 100::unsigned-little-32, 1::unsigned-little-32>>
+
+      spec = %{affected_mask: 0b011, states: [1, 2, 99]}
+
+      assert {:error, err_cone} = Replan.decode_replan_response(tampered_resp, spec)
+      assert_g_hex_refusal(err_cone, 0xE512)
+
+      assert {:error, err_support} =
+               Replan.replan(%{supported_from: [0, 1]}, pool: pool)
+
+      assert_g_hex_refusal(err_support, 0xE513)
+    end
+
+    test "RW-APPL-23: WASM Section-2 host import injection (0xE501) and slice/node ceiling (0xE507)",
+         %{pool_name: pool} do
+      import_payload = <<1, 1, "m", 1, "f", 0x00, 0>>
+
+      wasm_with_import =
+        <<0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, 2, byte_size(import_payload)>> <>
+          import_payload
+
+      ni = Planlaw.compute_ni_sha512(wasm_with_import)
+      tmp_wasm = Path.join(System.tmp_dir!(), "rw23_#{System.unique_integer([:positive])}.wasm")
+      on_exit(fn -> File.rm(tmp_wasm) end)
+      File.write!(tmp_wasm, wasm_with_import)
+
+      assert {:error, %{code: :"0xE501", reason: :forbidden_wasm_imports, import_count: 1}} =
+               Planlaw.verify_ni_artifact(wasm_path: tmp_wasm, expected_ni_sha512: ni)
+
+      assert {:error, err_501} = Codec.refuse(0xE501, %{reason: :forbidden_wasm_imports})
+      assert_g_hex_refusal(err_501, 0xE501)
+
+      assert {:error, err_507} =
+               Replan.replan(%{n_nodes: 65, states: List.duplicate(1, 65)}, pool: pool)
+
+      assert_g_hex_refusal(err_507, 0xE507)
+    end
+
+    test "RW-APPL-24: heuristic upward commit (0xE620), crypto profile mismatch (0xE824), and Clock.system_time quarantine (0xE895)" do
+      Gate.evaluate(%{source_plane: :heuristic, requests_upward_commit: true})
+      |> assert_gate_refusal(:"0xE620")
+
+      tmp_toml = Path.join(System.tmp_dir!(), "rw24_#{System.unique_integer([:positive])}.toml")
+      on_exit(fn -> File.rm(tmp_toml) end)
+
+      bad_profile_toml =
+        Manifest.default_manifest_path()
+        |> File.read!()
+        |> String.replace("urn:oid:1.3.6.1.4.1.0.20.2\"", "urn:oid:1.3.6.1.4.1.0.20.1\"")
+
+      File.write!(tmp_toml, bad_profile_toml)
+      assert {:error, err_824} = Manifest.verify(manifest_path: tmp_toml, verify_files: false)
+      assert_g_hex_refusal(err_824, 0xE824)
+
+      Clock.reset()
+      Clock.set_hermetic_quarantine(true)
+
+      assert_raise RuntimeError, ~r/0xE895/, fn ->
+        Clock.system_time(:millisecond)
+      end
+
+      assert_raise RuntimeError, ~r/0xE895/, fn ->
+        Clock.os_time(:millisecond)
+      end
+
+      Clock.set_hermetic_quarantine(false)
+
+      assert {:error, err_620} = Codec.refuse(0xE620, %{reason: :heuristic_upward_commit})
+      assert_g_hex_refusal(err_620, 0xE620)
+    end
   end
 
   # ---------------------------------------------------------------------------
-  # 4. 2-Pass Un-Aliased Host+WASM Latency Benchmark (n = 2,000 per pass)
+  # 4. 2-Pass Un-Aliased Host+WASM Latency Benchmark & 100,000-Call Zero-Growth Soak
   # ---------------------------------------------------------------------------
 
-  describe "2-pass un-aliased host+WASM latency benchmark" do
+  describe "2-pass un-aliased host+WASM latency benchmark and 100k soak" do
     @tag timeout: 120_000
-    test "n = 2,000 un-aliased calls per pass across 2 passes reports p50/p99/p99.9/max us", %{
-      pool_name: pool
-    } do
+    test "n = 2,000 un-aliased calls per pass across 2 passes holds p50 <= 200 us, p99.9 <= 1.0 ms, <= 1.5x ratio, 0 recycles" do
+      sup_name = :"BenchCourtSup_#{System.unique_integer([:positive])}"
+      pool = :"BenchCourtPool_#{System.unique_integer([:positive])}"
+
+      {:ok, sup} =
+        AshPPlan.Planlaw.Supervisor.start_link(
+          name: sup_name,
+          pool_name: pool,
+          pool_size: 4,
+          max_calls: 512,
+          hot_path_worker_recycle: false
+        )
+
+      Process.unlink(sup)
+
+      on_exit(fn ->
+        try do
+          if Process.alive?(sup), do: Supervisor.stop(sup, :normal, 5_000)
+        catch
+          :exit, _ -> :ok
+        end
+      end)
+
       n = 2_000
 
       {:ok, pages_before} = Adapter.Wasmex.memory_pages(pool)
@@ -922,7 +1411,19 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
           bin
         end
 
+      warm_payload = hd(payloads)
+
+      for _ <- 1..64 do
+        assert {:ok, _} = Engine.call_slice(0x0316, warm_payload, pool: pool)
+      end
+
+      {:ok, warm_stats} = Adapter.Wasmex.pool_stats(pool)
+      pool_pids = [Process.whereis(pool) | Enum.map(warm_stats.workers, & &1.pid)]
+
       run_pass = fn pass_idx ->
+        :erlang.garbage_collect()
+        Enum.each(pool_pids, fn pid -> if is_pid(pid), do: :erlang.garbage_collect(pid) end)
+
         samples_ns =
           Enum.map(payloads, fn payload ->
             t0 = :erlang.monotonic_time(:nanosecond)
@@ -960,10 +1461,82 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
       assert stats_after.precompile_shared_wasm_module == true
       assert stats_after.total_recycles == 0
 
+      ratio_p999 = max(pass1.p99_9_us, pass2.p99_9_us) / min(pass1.p99_9_us, pass2.p99_9_us)
+
+      IO.puts(
+        "BENCH_SUMMARY p1_p50_us=#{Float.round(pass1.p50_us, 2)} p2_p50_us=#{Float.round(pass2.p50_us, 2)} p1_p99_9_us=#{Float.round(pass1.p99_9_us, 2)} p2_p99_9_us=#{Float.round(pass2.p99_9_us, 2)} p99_9_ratio=#{Float.round(ratio_p999, 3)} total_recycles=#{stats_after.total_recycles} delta_pages=#{pages_after - pages_before}"
+      )
+
       assert pass1.n == 2_000
       assert pass2.n == 2_000
-      assert pass1.p50_us > 0.0
-      assert pass2.p50_us > 0.0
+      assert pass1.p50_us > 0.0 and pass1.p50_us <= 200.0
+      assert pass2.p50_us > 0.0 and pass2.p50_us <= 200.0
+      assert pass1.p99_9_us <= 1_000.0
+      assert pass2.p99_9_us <= 1_000.0
+      assert ratio_p999 <= 1.5
+    end
+
+    @tag timeout: 180_000
+    test "100,000-call continuous Wasmex soak maintains delta_pages == 0 and 0 hot-path recycles" do
+      sup_name = :"SoakCourtSup_#{System.unique_integer([:positive])}"
+      pool_name = :"SoakCourtPool_#{System.unique_integer([:positive])}"
+
+      {:ok, sup} =
+        AshPPlan.Planlaw.Supervisor.start_link(
+          name: sup_name,
+          pool_name: pool_name,
+          pool_size: 4,
+          max_calls: 256,
+          hot_path_worker_recycle: false
+        )
+
+      Process.unlink(sup)
+
+      on_exit(fn ->
+        try do
+          if Process.alive?(sup), do: Supervisor.stop(sup, :normal, 5_000)
+        catch
+          :exit, _ -> :ok
+        end
+      end)
+
+      sese_root =
+        POWL.sequence("soak_seq", [
+          POWL.activity("prep"),
+          POWL.tau("tau_wait"),
+          POWL.activity("commit")
+        ])
+
+      {:ok, payload} = VerifySeparability.encode_powl_sese_payload(sese_root, %{"prep" => true})
+
+      assert {:ok, pages_before} = Adapter.Wasmex.memory_pages(pool_name)
+      assert pages_before == 4 * 169
+
+      tasks =
+        for _worker <- 1..4 do
+          Task.async(fn ->
+            Enum.each(1..25_000, fn _i ->
+              {:ok, resp} = Engine.call_slice(0x0316, payload, pool: pool_name)
+              if byte_size(resp) == 0, do: raise("empty 0x0316 soak response")
+            end)
+          end)
+        end
+
+      Task.await_many(tasks, 120_000)
+
+      assert {:ok, pages_after} = Adapter.Wasmex.memory_pages(pool_name)
+      delta_pages = pages_after - pages_before
+      assert delta_pages == 0
+
+      assert {:ok, stats} = Adapter.Wasmex.pool_stats(pool_name)
+      assert stats.total_calls == 100_000
+      assert stats.total_recycles == 0
+      assert stats.hot_path_worker_recycle == false
+      assert stats.precompile_shared_wasm_module == true
+
+      IO.puts(
+        "SOAK_100K total_calls=#{stats.total_calls} pages_before=#{pages_before} pages_after=#{pages_after} delta_pages=#{delta_pages} total_recycles=#{stats.total_recycles}"
+      )
     end
   end
 
