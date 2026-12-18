@@ -17,7 +17,8 @@
   - `scripts/audit_crypto_hygiene.sh`: 0 active banned-crypto hits repo-wide.
 - **Courts & Diataxis documentation**:
   - Added zero-mock court `test/courts/planlaw_integration_court_test.exs` (`RW-APPL-01..14`) and `test/powl/segment_tau_reactor_test.exs`.
-  - Added 4-quadrant Diataxis documentation for Planlaw integration verified by `scripts/verify_diataxis_coverage.py` (`4/4` docs, `32/32` opcodes, `14/14` red witnesses, `0` broken links).
+  - Added 4-quadrant Diataxis documentation for Planlaw integration verified by `scripts/verify_diataxis_coverage.py` (`4/4` docs, `32/32` opcodes, `24/24` red witnesses, `0` broken links).
+  - Markdown sweep (`v26.12.18`): archived dated `docs/{jira,sjira}/`, `docs/{COMBINE-HARDEN-MAP,POST-ARCHIVE-MAP}.md`, `notes/*.md`, `bench/` snapshots, and pre-`v26.12.18` `receipts/*.md`; updated live docs to `v26.12.18`.
 - **Deferred (`HORIZON_2_QUARANTINED`)**: sibling path dependencies (`../ex4pm`, `../ash_ex4pm`, `../pm4exunit`), `~/planlaw` / `~/fmam` cross-repo alignment, and missing local `graphlaw` main CLI.
 
 ## 26.12.1 (2026-12-02)
@@ -342,7 +343,7 @@
   `OutcomeClosure`'s moduledoc claimed "closure under the dependency relation" with no DSL
   referent — the moduledoc was corrected to the real closure property
   (`terminal_outcomes ⊆ outcomes`, enforced by `Model.validate/1`).
-- Coverage index (P7): `docs/jira/coverage-index-2026-10-03.md` — re-scan of the P7 module→test
+- Coverage index (P7): `docs/archive/coverage-index-2026-10-03.md` — re-scan of the P7 module→test
   gap on the post-rename tree (138 lib modules; 43 name-matched, 92 of 95 remainder covered by
   identified courts, 3 uncovered), superseding the map's stale "34 modules" figure.
 - Fuzz courts: `test/hardening/control_plane_fuzz_test.exs` (garbage inputs
@@ -609,3 +610,5 @@
 - Explicit `PersistentContinuation` gap rather than an unsupported durability claim.
 - HDDL project/SDL plan, architecture documentation, producer lock, and Chicago-style manufacture tests.
 - CI gates using both the pinned ggen-ecosystem container and ggen_igniter regeneration.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

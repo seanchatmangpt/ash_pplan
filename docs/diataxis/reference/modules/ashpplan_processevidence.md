@@ -54,3 +54,4 @@ Adapter mapping `AshPPlan.ProcessEvidence.Event` to `Ex4pm.Event` / `Ex4pm.Event
 | `to_event_log(events, opts \\ []) when is_list(events)` | True |
 | `parse(json, opts \\ []) when is_binary(json)` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

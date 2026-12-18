@@ -21,3 +21,4 @@ Typed capability identity: `Family.Name`, e.g. `File.Write`.
 | `valid?(id), do: match?({:ok, _}, parse(id))` | True |
 | `normalize(value)` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

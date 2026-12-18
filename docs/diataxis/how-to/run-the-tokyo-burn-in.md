@@ -131,3 +131,5 @@ refusal can never be mistaken for an authorization.
 
 [explanation/tokyo-depeg-burn-in.md](../explanation/tokyo-depeg-burn-in.md) ·
 [how-to/run-a-durable-run.md](run-a-durable-run.md)
+
+<!-- v26.12.18 audit: 2026-12-18 -->

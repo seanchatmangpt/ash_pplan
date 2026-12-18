@@ -41,3 +41,5 @@ Scaffolded reference skeletons for all 159 lib modules in 29 namespace groups, e
 | `AshPPlan.StateMachine` | 2 | [ashpplan_statemachine.md](./ashpplan_statemachine.md) |
 | `AshPPlan.Workflow` | 24 | [ashpplan_workflow.md](./ashpplan_workflow.md) |
 | Mix.Tasks | 1 | [mix_tasks.md](./mix_tasks.md) |
+
+<!-- v26.12.18 audit: 2026-12-18 -->

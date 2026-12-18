@@ -245,3 +245,4 @@ Bounded graph traces for a FOND policy.
 | `edges(%FOND{} = domain, policy) when is_map(policy)` | False |
 | `shortest_goal_path(%FOND{} = domain, policy, initial) when is_map(policy)` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

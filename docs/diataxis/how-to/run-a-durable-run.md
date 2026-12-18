@@ -140,3 +140,5 @@ assert json =~ "\"events\""
 `LedgerOCEL.events/3` returns `{:error, %{reason: :no_such_run}}` for an
 unknown run (typed refusal). This section mirrors
 `test/durable/ledger_ocel_test.exs`.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

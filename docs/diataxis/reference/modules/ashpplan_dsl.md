@@ -31,3 +31,4 @@ GENERATED compile-time transformer. Lifts entities and section opts declared in 
 | `before?(_), do: false` | False |
 | `transform(dsl_state)` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

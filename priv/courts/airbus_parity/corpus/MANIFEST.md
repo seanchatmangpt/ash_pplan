@@ -1,6 +1,7 @@
 # MANIFEST — airbus_parity corpus
 
 Standing: PASS
+Current as of: `v26.12.18` (historical gate run recorded below).
 
 Source: unified-planning (UP) 1.3.0 bundled test PDDL, Apache-2.0.
 Package path: `unified_planning/test/pddl/<case>/` and `unified_planning/test/contingent_pddl/<case>/`,

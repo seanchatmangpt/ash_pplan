@@ -34,3 +34,5 @@ fleet dashboard, on ash_pplan's real runtime.
   no external billing system), the avatar/step prose layer (not in the TTL,
   kept as module attributes keyed by IRI local name), and the 12-month linear
   burn-down curve (illustrative model, server-side SVG).
+
+<!-- v26.12.18 audit: 2026-12-18 -->

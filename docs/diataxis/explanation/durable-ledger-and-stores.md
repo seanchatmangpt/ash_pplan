@@ -187,3 +187,5 @@ Where to go next: the durable-engine tutorial
 narrative; `docs/diataxis/explanation/standing-receipts-and-the-ladder.md` for
 the three standing layers and the layer-to-broken-term mapping;
 `test/durable/` for the courts.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

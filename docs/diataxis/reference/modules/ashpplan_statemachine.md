@@ -39,3 +39,4 @@ Delegates lifecycle visualization to `AshStateMachine.Charts`.
 | `render(resource, type) when is_atom(resource),` | True |
 | `render(resource, _type), do: {:error, %{reason: :not_an_ash_resource, resource: resource}}` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

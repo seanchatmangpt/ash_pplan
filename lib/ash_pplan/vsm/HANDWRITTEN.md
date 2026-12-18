@@ -11,3 +11,5 @@ contract). Residue reason: no ontology concept/generator for VSM exists yet
   algedonic_interrupt.ex
 - vsm/algedonic_interrupt/mint.ex
 - vsm/reactors/homeostatic_cycle.ex
+
+<!-- v26.12.18 audit: 2026-12-18 -->

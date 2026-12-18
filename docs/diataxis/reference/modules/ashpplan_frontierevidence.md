@@ -15,3 +15,4 @@ Deterministic FrontierEvidence v1 projection for ash_pplan control-plane data.
 | Signature | Doc blocks (@doc) |
 | `from_control_plane(control_plane, fond_validation, opts \\ []) when is_map(control_plane)` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

@@ -659,3 +659,4 @@ Observation step: emits `[:ash_pplan, :observation, name]` telemetry with the st
 | Signature | Doc blocks (@doc) |
 | `run(arguments, _context, options)` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

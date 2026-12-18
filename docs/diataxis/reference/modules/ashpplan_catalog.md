@@ -27,3 +27,4 @@ Source: [lib/ash_pplan/catalog/projection_catalog.ex](../../../../lib/ash_pplan/
 | `fetch(source_iri)` | False |
 | `by_role(role)` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

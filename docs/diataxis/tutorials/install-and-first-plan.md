@@ -276,3 +276,5 @@ repository's test suite (`test/semantic_execution_test.exs`,
 `test/action_run_test.exs`). Whether the snippets above run on *your* machine
 is something you observe by running them — that observation is yours, not
 this document's to claim.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

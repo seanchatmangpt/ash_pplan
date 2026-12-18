@@ -61,3 +61,5 @@ inventory (`ash_a2a/docs/explanation/pplan-seams.md`) links back here.
   boundary statement; carries the same law sentence
 - `/Users/sac/ash_a2a/docs/explanation/pplan-seams.md` — cross-repo seam and
   integration-court inventory
+
+<!-- v26.12.18 audit: 2026-12-18 -->

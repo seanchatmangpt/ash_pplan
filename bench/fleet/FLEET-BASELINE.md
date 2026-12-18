@@ -22,3 +22,5 @@ Generated: 2026-10-04T03:21:56Z. Deltas are bands vs the previous JSON snapshot 
 | ash_r2rml | /Users/sac/ash_r2rml/bench/compilation_and_rendering.exs | see log excerpt in JSON |
 
 Bench timing deltas require benchee-style JSON output per repo; raw logs are under bench/fleet/logs/. Load conditions (parallel lane builds, other processes) are not controlled here — treat sub-10% deltas as noise.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

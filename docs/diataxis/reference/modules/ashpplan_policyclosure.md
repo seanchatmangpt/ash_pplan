@@ -16,3 +16,4 @@ Source: [lib/ash_pplan/policy_closure/authority_ceiling.ex](../../../../lib/ash_
 | `admit(x) when x in [:observe, :select, :construct], do: {:ok, x}` | False |
 | `admit(_), do: {:error, :authority_ceiling}` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

@@ -1,6 +1,6 @@
 # CHRONON-FIBO-RFC-0001: Discrete Temporal Governance, Bitmask Schedules, and Statutory Clocks
 
-- **Status:** Standards Track (`v1.0.0`, 2026-12-16)
+- **Status:** Standards Track (`v1.0.0`, 2026-12-16; audited current for `v26.12.18` on 2026-12-18, normative body preserved)
 - **Constitutional Anchor:** `GENESIS.ttl` (`urn:oid:1.3.6.1.4.1.0.20.0`)
 - **Digest Canon:** `ni:///sha-512;od6LOOvr_0tYyu95IBo04FmFiiq1_GfHoDwHCjROzhZ7nXktIGHeiMjqbpKMYri5UudFMmPuncOqowviHjGDUw`
 - **IPR Posture:** BCP 79 (RFC 8179) royalty-free, non-assert open specification.
@@ -96,3 +96,5 @@ Statutory evaluators SHALL use exact integer arithmetic and pinned business-cent
 | `0xE880`–`0xE882` | Blank node, private HTTP IRI, or non-canonical SHA-512 digest |
 | `0xE883`–`0xE88F` | Statutory, Article 14, IXDTF, bitmask, DST, TZif, UTC, MITL, TFD, stratification, or horizon violation |
 | `0xE892`–`0xE895` | Kappa Gate overflow, FIBO/ACTUS drift, OCEL round-trip mismatch, or burst-passivity / ambient-clock violation |
+
+<!-- v26.12.18 audit: 2026-12-18 -->

@@ -16,3 +16,5 @@ You grade work; you never build or edit what you audit.
 - Mutant anchor absent verbatim from the target file, or no mapped killing court.
 - Refusal path returns 500 or mutates state.
 Report severity, file:line, concrete scenario. Say UNVERIFIED for anything not observed by reading.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

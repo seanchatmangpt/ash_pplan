@@ -21,3 +21,4 @@ PROV-style observation of one semantic plan execution.
 | `observe(plan_iri, run_id, outcome, started_at, started_mono, opts \\ [])` | True |
 | `validate_identity(%__MODULE__{} = r)` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

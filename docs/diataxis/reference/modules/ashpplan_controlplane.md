@@ -18,3 +18,4 @@ Composes Ash, AshStateMachine and Reactor capability surfaces.
 | `action_catalog(resource) when is_atom(resource)` | True |
 | `action_catalog(_resource), do: []` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

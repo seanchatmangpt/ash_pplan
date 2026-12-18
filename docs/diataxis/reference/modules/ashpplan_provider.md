@@ -13,3 +13,4 @@ Source: [lib/ash_pplan/provider.ex](../../../../lib/ash_pplan/provider.ex) · co
 The single provider contract: a qualified realization of capabilities.
 
 
+<!-- v26.12.18 audit: 2026-12-18 -->

@@ -18,3 +18,4 @@ Single source of truth for the ggen_igniter manufacture manifest.
 | `providers` | True |
 | `generated_dirs` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

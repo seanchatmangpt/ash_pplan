@@ -9,3 +9,5 @@ The native durable engine `AshPPlan.Reactor.Durable.*` has a design derived from
 - Not depended on: ash_pplan has no dependency on magma, Oban or Postgres.
 
 Each derived module carries the line "Design derived from mbuhot/magma (MIT per its mix.exs)".
+
+<!-- v26.12.18 audit: 2026-12-18 -->

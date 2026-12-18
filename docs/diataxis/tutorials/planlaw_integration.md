@@ -212,3 +212,5 @@ python3 scripts/verify_diataxis_coverage.py
 
 Clean up the test clock (`AshPPlan.Reactor.Durable.Clock.reset/0`) and stop the
 tutorial supervisor when finished.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

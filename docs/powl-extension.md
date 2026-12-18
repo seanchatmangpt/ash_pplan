@@ -210,3 +210,5 @@ and `transitions`.
 - `lib/ash_pplan/powl/verifiers/verify_saga_completeness.ex`
 - `lib/ash_pplan/steps/reversible_handler.ex`
 - `lib/ash_pplan/compiler.ex`
+
+<!-- v26.12.18 audit: 2026-12-18 -->

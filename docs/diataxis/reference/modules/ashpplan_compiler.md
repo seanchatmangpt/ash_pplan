@@ -27,3 +27,4 @@ Source: [lib/ash_pplan/compiler/error.ex](../../../../lib/ash_pplan/compiler/err
 | Signature | Doc blocks (@doc) |
 | `message(%__MODULE__{reason: reason, details: details})` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

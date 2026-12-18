@@ -179,3 +179,5 @@ against your checkout:
 ```sh
 mix test test/fond_test.exs test/state_machine_test.exs test/fond_synthesis_test.exs
 ```
+
+<!-- v26.12.18 audit: 2026-12-18 -->

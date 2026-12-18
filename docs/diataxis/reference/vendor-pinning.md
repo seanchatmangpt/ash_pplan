@@ -130,3 +130,5 @@ courts.
   first-time adoption recipe this pinning model grew out of.
 - [Run the ggen gates](../how-to/run-the-ggen-gates.md) — the fail-closed
   verification surface these courts belong to.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

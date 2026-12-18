@@ -307,3 +307,4 @@ Source: [lib/ash_pplan/workflow/task.ex](../../../../lib/ash_pplan/workflow/task
 A workflow task: a capability requirement with ordering, outcomes and properties.
 
 
+<!-- v26.12.18 audit: 2026-12-18 -->

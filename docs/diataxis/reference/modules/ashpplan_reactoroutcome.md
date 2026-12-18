@@ -24,3 +24,4 @@ Classifies Reactor's public execution results into planner observations.
 | `observe({:error, reason}), do: %{state: :failed, reason: reason}` | True |
 | `observe(other), do: %{state: :unknown, outcome: other}` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

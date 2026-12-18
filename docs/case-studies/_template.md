@@ -69,3 +69,5 @@ bin/demonstrate
 
 Each command's expected evidence line: `<<exit code + last-line digest or
 test-count summary>>`.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

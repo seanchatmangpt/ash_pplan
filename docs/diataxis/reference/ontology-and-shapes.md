@@ -369,3 +369,5 @@ and are SHA-256 pinned in `./bin/conform`.
 - `bb_reactor`, `ash_durable_reactor`, `ash_oban` are admitted adapter values
   (`ontology/shapes.ttl:302`) with no realization using them in the shipped
   ontology or the example graph observed.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

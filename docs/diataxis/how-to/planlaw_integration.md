@@ -216,3 +216,5 @@ guarantee zero duplicate commits on retry.
    ```bash
    python3 scripts/verify_diataxis_coverage.py
    ```
+
+<!-- v26.12.18 audit: 2026-12-18 -->

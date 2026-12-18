@@ -66,3 +66,14 @@ Command: `/opt/homebrew/bin/python3.13 -m venv ~/.ap_tmp/pyv && ~/.ap_tmp/pyv/bi
 tests.test_aod_quarantine`. Expected result: rc 0. Rollback: delete `~/.ap_tmp/pyv`.
 
 - [ ] operator ran the command above
+
+## v26.12.18 Live Blocked / External Status (2026-12-18)
+
+1. **`mix hex.audit` advisories (explicit non-goal for `v26.12.18`)**: exit `1` — `32` OSV/EEF advisories across `10` resolved Hex packages (`mint 1.11.0`, `ash 3.39.1`, `phoenix 1.8.17`, `ash_admin 1.5.0`, `phoenix_live_view 1.2.15`, `nimble_csv 1.3.0`, `hpax 1.1.0`, `yaml_elixir 2.12.2`, `ash_phoenix 2.3.26`, `decimal 3.2.0`); `0` retired deps.
+2. **Empty `test/courts/providers/` dry-run drift**: all 19 generated `lib/` and `priv/ggen/generated/protocol-court/` files are unchanged (`planned: skip`), while `MANUFACTURE_DRY_RUN=1 ./bin/manufacture` reports `planned: write` for 12 `test/courts/providers/*_provider_court_test.exs` files.
+3. **Absent `tla2tools.jar` 1.7.4**: `~/.cache/autofde-lab/tla2tools/1.7.4/tla2tools.jar` is not present locally (`49` TLC tests loudly excluded via `:external_oracle`; native `tla-rs` court runs and passes).
+4. **Absent `graphlaw` main CLI**: local `graphlaw` CLI is unavailable (documented as deferred in `CHANGELOG.md`).
+5. **External `gcp-marketplace-saas-pack` template mismatch** (`B-26121-01` still open): `gates/030_codegen.rq` uses 0-row violation polarity while `templates/gcp_validation.ex.eex:16` calls `hd()`; that single external-pack sync test in `test/marketplace_sim/gcp_contract_court_test.exs:208` is tagged `:external_oracle`.
+6. **Airbus single-file transpiler CLI** (`B-26121-02` partially resolved): differential court `test/courts/airbus_fond_differential_test.exs` passes `8/8` via `.venv-airbus/bin/python` auto-spawn; `test/courts/airbus_corpus_parity_test.exs:29` is loudly excluded via `:external_oracle` because `.venv-airbus` lacks `rdflib` and `scripts/airbus_to_pplan.py` has no single-file `.fond.pddl` -> Turtle stdout CLI mode.
+
+<!-- v26.12.18 audit: 2026-12-18 — updated live v26.12.18 blocked/external oracle status. -->

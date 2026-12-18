@@ -14,3 +14,5 @@ This tutorial runs the `GALL.ttl` checkpoint `C0` vertical slice offline in unde
 3. Run the `RW-GALL-C0` negative control with an overseer inside a declared circadian sleep interval.
 4. Confirm that the gate returns `PARTIAL` and refuses forced coercion with `0xE892`.
 5. Confirm that all seven `GALL.ttl` legs seal before checkpoint `C1` starts (`0xE871`, `0xE872`).
+
+<!-- v26.12.18 audit: 2026-12-18 -->

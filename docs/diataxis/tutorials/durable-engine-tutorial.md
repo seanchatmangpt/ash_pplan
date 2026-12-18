@@ -297,3 +297,5 @@ are the same lesson with the process killed at each phase boundary.
 Where to go next: `AGENTS.md` ("Durable store fence") for the law; `test/durable/` for
 the courts; `bin/manufacture-store-conformance` for what a new backend must survive;
 `bin/manufacture-durable-chaos` and `bin/durable-stateright` for the model-level checks.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

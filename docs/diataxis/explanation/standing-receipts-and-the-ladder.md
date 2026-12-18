@@ -73,3 +73,5 @@ byte-identical receipt. Two consequences for performance:
   (external) — the xaas actuation/receipt contract that consumes this
   durable store through its pplan bridge
   (`Xaas.Bridges.PPlan`, `lib/xaas/bridges/pplan.ex`).
+
+<!-- v26.12.18 audit: 2026-12-18 -->

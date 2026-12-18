@@ -17,3 +17,4 @@ Ash generic-action implementation for executing a dynamically compiled P-PLAN.
 | `run(action_input, opts, context) when is_map(action_input) and is_list(opts)` | False |
 | `run(_action_input, _opts, _context)` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

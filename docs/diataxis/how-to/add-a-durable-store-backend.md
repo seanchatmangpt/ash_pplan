@@ -150,3 +150,5 @@ weak gate. Per `AGENTS.md` (Durable store fence): the backend must pass this sui
     `lib/ash_pplan/workflow/`, and
   `lib/ash_pplan/providers/` plus `test/support/durable/store_conformance.ex` are projections
     (`AGENTS.md`, Manufacture).
+
+<!-- v26.12.18 audit: 2026-12-18 -->

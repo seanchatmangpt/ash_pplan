@@ -74,10 +74,10 @@ Two disk-grounded durability results:
    cancels and signal consumes; every committed row present and `:completed`
    after each reopen, seq strictly monotonic across kills. Full DETS suite
    (crash court + reopen retry + read-no-sync + burn-in): **12 tests, 0
-   failures** (`receipts/dets-repair-reverify-2026-10-03.md`). The witnessed
+   failures** (`receipts/archive/dets-repair-reverify-2026-10-03.md`). The witnessed
    "DETS hang" was a missing test-loop cycle guard, not a lib defect; fixed,
    12/12 on the canonical build (CHANGELOG).
-2. **Tokyo-Depeg burn-in soak** (`receipts/tokyo-burn-in-2026-10-03.md`):
+2. **Tokyo-Depeg burn-in soak** (`receipts/archive/tokyo-burn-in-2026-10-03.md`):
    8 cycles x 32 concurrent order flows = 256 flows through the real stack
    (JCS canonical identity → dup fence → compile → ex4pm alignment → standing
    verdict → OCEL export), store hard-killed between cycles. All five
@@ -195,7 +195,7 @@ MIX_BUILD_ROOT=_build-tdb-b2 MIX_ENV=dev mix run bench/tokyo_stage_costs.exs out
 | receipt 327–355 / 5,917–6,111 / 419,803–448,094 µs; digest ~44–46%, verdicts ~47–52% | `bench/BASELINES-CANONICAL.md` §5 (`bench/STANDING-CLOSURE-BASELINE-2026-10-03.md`) |
 | receipt cache 188.9x / 1,655 ns; 14.6–29.1x; 256/256 storm; 28 tests | `bench/BASELINES-CANONICAL.md` §5a; CHANGELOG 26.10.3 |
 | ladder 10 rungs, rung stops depth 3/6/10, STL_unknown_state | `lib/ash_pplan/standing/ladder.ex`; `bench/BASELINES-CANONICAL.md` §5 |
-| DETS burn-in 8 cycles x 12 runs, zero loss; 12 tests 0 failures | `test/stress/dets_burn_in_test.exs` (`@restarts 8`, `@runs_per_cycle 12`); `receipts/dets-repair-reverify-2026-10-03.md` |
-| Tokyo soak 8 cycles x 32 = 256 flows, F1–F5 GREEN, zero lost runs, memory flat | `receipts/tokyo-burn-in-2026-10-03.md` |
+| DETS burn-in 8 cycles x 12 runs, zero loss; 12 tests 0 failures | `test/stress/dets_burn_in_test.exs` (`@restarts 8`, `@runs_per_cycle 12`); `receipts/archive/dets-repair-reverify-2026-10-03.md` |
+| Tokyo soak 8 cycles x 32 = 256 flows, F1–F5 GREEN, zero lost runs, memory flat | `receipts/archive/tokyo-burn-in-2026-10-03.md` |
 | ~70 wedges/run → 0; ≤750 ms reopen retry | `CHANGELOG.md` 26.10.3; `test/stress/checkpoint_burst_kill_test.exs`; `test/hardening/dets_read_no_sync_test.exs` |
 | per-stage costs (23.2 µs … 269 µs) | `bench/BASELINES-CANONICAL.md` §7a (`bench/TDB-BASELINE-2026-10-03.md` appendix) |

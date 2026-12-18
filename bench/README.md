@@ -43,5 +43,12 @@ Benchmark scripts for ash_pplan. Run them through `bin/bench`, never a bare
   ```
 
   Output `bench/claims_raw.json` is the evidence cited by
-  `CLAIMS-BASELINE-2026-11-07.md`. Failed runs are recorded and excluded
+  `archive/CLAIMS-BASELINE-2026-11-07.md`. Failed runs are recorded and excluded
   from stats.
+
+## v26.12.18 Live Ledger & Archives
+
+- **Live canonical baselines (incl. Planlaw `0x0316` 2-pass + `100k` soak ledger pointer)**: [BASELINES-CANONICAL.md](BASELINES-CANONICAL.md).
+- **Archived dated snapshots** (`2026-10-03`, `2026-11-07`, `fleet/FLEET-BASELINE.md`): moved to `bench/archive/`.
+
+<!-- v26.12.18 audit: 2026-12-18 — noted bench/archive/ move and Planlaw 0x0316 2-pass ledger pointer. -->

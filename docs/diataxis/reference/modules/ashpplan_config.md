@@ -19,3 +19,4 @@ Single seam for runtime Application-environment reads of `:ash_pplan`.
 | `durable_store_module,` | True |
 | `durable_halt_timeout,` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

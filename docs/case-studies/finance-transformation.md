@@ -129,3 +129,5 @@ per-event work, banded DETS) are the transferable claims.
 
 `docs/case-studies/comparison.md` · `bench/BASELINES-CANONICAL.md` ·
 `bench/STANDING-CLOSURE-BASELINE-2026-10-03.md`
+
+<!-- v26.12.18 audit: 2026-12-18 -->

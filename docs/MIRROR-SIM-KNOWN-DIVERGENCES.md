@@ -100,3 +100,5 @@ Surface cell forms: `Mod.fun/arity`, `Mod.*` (whole module), comma-separated.
 
 - `scripts/mirror_sim/coverage.exs`
 - `test/mirror_sim/coverage_test.exs`
+
+<!-- v26.12.18 audit: 2026-12-18 -->

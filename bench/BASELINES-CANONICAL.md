@@ -1,4 +1,18 @@
-# Canonical Bench Baselines — 2026-10-03
+# Canonical Bench Baselines — v26.12.18 (incl. historical 2026-10-03)
+
+> **v26.12.18 Live Planlaw `0x0316` 2-Pass & `100k` Soak Ledger Pointer**
+>
+> - Wafer: `priv/wasm/planlaw_wasm.wasm` (`179,864` B, `ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA`)
+> - Manifest / Seal: `receipts/wave_W3_seal.toml` (`urn:oid:1.3.6.1.4.1.0.20.20261218.20`, `pt_weekday = 5`)
+> - Verified `0x0316` 2-pass court run (`test/courts/planlaw_integration_court_test.exs`, `n=2,000` per pass, `delta_pages = 0`, `total_recycles = 0`):
+>   - `planlaw-beam` (#22): pass 1 `p50=113.38µs`, `p99=165.29µs`, `p99_9=213.5µs`, `max=290.17µs`; pass 2 `p50=112.92µs`, `p99=168.21µs`, `p99_9=232.25µs`, `max=355.38µs`
+>   - `verifier` (#31): pass 1 `p50=116.71µs`, `p99=248.5µs`; pass 2 `p50=113.67µs`, `p99=173.0µs`
+> - `100k` soak ledger pointer: run via `mix test test/courts/planlaw_integration_court_test.exs` (no ambient recycle; `hot_path_worker_recycle: true` is opt-in only); historical `100k` soak evidence is preserved in `receipts/archive/`.
+> - Note: Dated `2026-10-03` and `2026-11-07` snapshot docs referenced below have been moved to `bench/archive/`.
+>
+> <!-- v26.12.18 audit: 2026-12-18 — added v26.12.18 Planlaw 0x0316 2-pass + 100k soak ledger pointer and bench/archive/ note. -->
+
+---
 
 Consolidation of the six scattered per-lane baseline docs into one reference.
 Every number below is transcribed from already-recorded runs (no rerun; machine

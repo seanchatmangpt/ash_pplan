@@ -56,3 +56,4 @@ Source: [lib/ash_pplan/runtime_contract/replay.ex](../../../../lib/ash_pplan/run
 | Signature | Doc blocks (@doc) |
 | `replay(receipt, fun) when is_function(fun, 1)` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

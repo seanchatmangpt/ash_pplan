@@ -20,3 +20,4 @@ Content-addressed evidence about one exact release head.
 | `sources, do: Map.new(@observed_sources)` | True |
 | `to_json(%__MODULE__{} = receipt)` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

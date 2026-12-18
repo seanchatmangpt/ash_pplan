@@ -395,3 +395,5 @@ order. Two structural differences remain and are explicit in the scripts:
   (chaos, TLA/Stateright, durable sub-courts) that CI does not run as such;
   it states on its own output that it is never run for the CI receipt
   (`bin/demonstrate:198-199`).
+
+<!-- v26.12.18 audit: 2026-12-18 -->

@@ -98,3 +98,5 @@ inventions. Canonical P-PLAN 1.3 and PROV-O are vendored under `priv/vendor/`
 `owl:imports` of the canonical namespaces, and every `p-plan:`/`prov:` term
 used is court-verified as upstream-declared by
 `test/courts/pplan_upstream_court_test.exs` — a private term is a refusal.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

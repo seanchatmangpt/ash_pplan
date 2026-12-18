@@ -19,3 +19,4 @@ Scaffolds a P-PLAN workflow module for ash_pplan and, with `--add-provider`, sem
 | `providers, do: @providers` | False |
 | `selection, do: @selection` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

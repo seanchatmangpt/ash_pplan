@@ -1,5 +1,7 @@
 # Vendored Canonical Ontologies
 
+Current as of: `v26.12.18` (upstream fetch dates preserved below).
+
 ash_pplan does NOT maintain a private P-PLAN. The projection ontology
 (`ontology.ttl`) imports the canonical upstream vocabularies and this court
 (`test/courts/pplan_upstream_court_test.exs`) refuses private terms.

@@ -23,7 +23,7 @@ mix format lib/ash_pplan/catalog/projection_catalog.ex lib/ash_pplan/catalog/pla
 # the vendored ash-pplan-protocol-court-pack -> priv/ggen/generated/protocol-court/.
 bin/manufacture-protocol-court
 
-# ECO-ASHEXT-ADDITION (ADOPT-SAFE verdict docs/jira/ECO-ASHEXT-ADDITION-VERDICT.md):
+# ECO-ASHEXT-ADDITION (ADOPT-SAFE verdict docs/archive/jira/ECO-ASHEXT-ADDITION-VERDICT.md):
 # the vendored ash-extension-core-pack -> the ash_reactor_extended adapter.
 PACK_AEXT="priv/ggen/vendor/ash-extension-core-pack"
 mf_sync ash_reactor_extended_adapter -- \

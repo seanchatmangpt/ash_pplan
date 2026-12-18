@@ -37,3 +37,5 @@ mutation is a FAIL.
 ## See Also
 
 `/tmp/mirror_contract.md` (lane contract), `receipts/`.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

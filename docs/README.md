@@ -1,4 +1,4 @@
-# ash_pplan documentation index (v26.12.1)
+# ash_pplan documentation index (v26.12.18)
 
 The primary entry point for documentation is the Diátaxis map:
 [docs/diataxis/README.md](diataxis/README.md) — tutorials (learn),
@@ -10,27 +10,16 @@ Start there; the quadrants link every documentation page. Pages are also wired i
 
 ---
 
-## Current Release: v26.12.1
+## Current Release: v26.12.18
 
-- **Stateright Differential Retirement**: [docs/jira/v26.12.1/stateright-differential-retired.md](jira/v26.12.1/stateright-differential-retired.md)
-- **Code Alignment Snapshot**: [docs/jira/v26.11.17/code-alignment.md](jira/v26.11.17/code-alignment.md)
-
-### Prior Release Baseline (v26.11.10)
-
-- **Release Epic**: [docs/jira/v26.11.10/EPIC-RELEASE-v26.11.10.md](jira/v26.11.10/EPIC-RELEASE-v26.11.10.md) — milestone scope, closed work items, and acceptance criteria.
-- **Swarm Review Synthesis**: [docs/jira/v26.11.10/SWARM-REVIEW-SYNTHESIS.md](jira/v26.11.10/SWARM-REVIEW-SYNTHESIS.md) — cross-perspective architectural synthesis across 10 expert evaluations (Score: 196.0/200.0, 98% approval).
-- **Hex Release Court**: [docs/jira/v26.11.10/HEX-RELEASE-COURT-RECEIPT.md](jira/v26.11.10/HEX-RELEASE-COURT-RECEIPT.md) (`hex-release-court.receipt.json`) — packaging gate verification and release receipt (status: `ADMITTED`).
-- **Domain Expert Evaluations** ([docs/jira/v26.11.10/evaluations/](jira/v26.11.10/evaluations/)):
-  1. [EVAL-01-ZACH-DANIEL.md](jira/v26.11.10/evaluations/EVAL-01-ZACH-DANIEL.md) — Ash Framework architecture & Spark DSL boundaries.
-  2. [EVAL-02-JOE-ARMSTRONG.md](jira/v26.11.10/evaluations/EVAL-02-JOE-ARMSTRONG.md) — Level-triggered scheduling, failure isolation & concurrency.
-  3. [EVAL-03-JOSE-VALIM.md](jira/v26.11.10/evaluations/EVAL-03-JOSE-VALIM.md) — Elixir idioms, behaviour contracts & Hex packaging.
-  4. [EVAL-04-CHRIS-MCCORD.md](jira/v26.11.10/evaluations/EVAL-04-CHRIS-MCCORD.md) — Telemetry, OCEL 2.0 emissions & real-time observability.
-  5. [EVAL-05-PRAGMATIC-PROGRAMMERS.md](jira/v26.11.10/evaluations/EVAL-05-PRAGMATIC-PROGRAMMERS.md) — Andy Hunt & Dave Thomas: orthogonal design & pragmatic mechanics.
-  6. [EVAL-06-FRANCESCO-CESARINI.md](jira/v26.11.10/evaluations/EVAL-06-FRANCESCO-CESARINI.md) — Supervision tree design, FSM correctness & release gate rigor.
-  7. [EVAL-07-MIKE-WILLIAMS.md](jira/v26.11.10/evaluations/EVAL-07-MIKE-WILLIAMS.md) — Hardware fault boundaries, durable storage & memory footprint.
-  8. [EVAL-08-ROBERT-VIRDING.md](jira/v26.11.10/evaluations/EVAL-08-ROBERT-VIRDING.md) — Language purity, macro hygiene & semantic compilation.
-  9. [EVAL-09-FRED-HEBERT.md](jira/v26.11.10/evaluations/EVAL-09-FRED-HEBERT.md) — Operability, failure modes & property-based resilience.
-  10. [EVAL-10-RICH-HICKEY.md](jira/v26.11.10/evaluations/EVAL-10-RICH-HICKEY.md) — Value-oriented programming, data-first ontology & time-model decoupling.
+- **Planlaw Ring-0/1 Integration (Diátaxis 4-quadrant)**:
+  - [Tutorial](diataxis/tutorials/planlaw_integration.md)
+  - [How-to](diataxis/how-to/planlaw_integration.md)
+  - [Reference](diataxis/reference/planlaw_integration.md)
+  - [Explanation](diataxis/explanation/planlaw_integration.md)
+- **Wave Seals (TOML)**: live `v26.12.18` receipts live in `receipts/wave_W0_seal.toml` through `receipts/wave_W4_seal.toml` (indexed in `receipts/README.md`).
+- **Benchmarks**: live Planlaw `0x0316` 2-pass & canonical baseline ledger in `bench/BASELINES-CANONICAL.md`.
+- **Operations & Status**: `ops/BACKLOG-26121.md` and `ops/BLOCKED.md`.
 
 ---
 
@@ -41,13 +30,33 @@ Start there; the quadrants link every documentation page. Pages are also wired i
 - [industrial-deliberation-and-durable-execution-subsystem-prd-ard.md](industrial-deliberation-and-durable-execution-subsystem-prd-ard.md) — Deliberation and durable execution PRD/ARD specification.
 - [semantic-execution.md](semantic-execution.md) — Semantic projection and execution lifecycle.
 - [ontology-only-authoring.md](ontology-only-authoring.md) — Graph-first authoring discipline.
+- [powl-extension.md](powl-extension.md) — POWL 2.0 Spark extension and `:tau` AST segmentation.
+- [demonstration.md](demonstration.md) — Runnable demonstrations.
+- [gcp-lifecycle-simulation.md](gcp-lifecycle-simulation.md) — In-process GCP Marketplace lifecycle simulation.
+- [journal-replay-differential-court.md](journal-replay-differential-court.md) — Journal replay differential court.
+- [MIRROR-SIM.md](MIRROR-SIM.md) / [MIRROR-SIM-KNOWN-DIVERGENCES.md](MIRROR-SIM-KNOWN-DIVERGENCES.md) — Mirror simulation and known divergences.
+- [TEST_TIERS.md](TEST_TIERS.md) — Fast vs full test tiers and `:external_oracle` exclusions.
 - [NOTICE.md](NOTICE.md) — Upstream derivations and licensing attribution.
 
 ---
 
-## Roadmap & Historical Archives
+## Explanations, How-Tos & Tutorials
 
-- [POST-ARCHIVE-MAP.md](POST-ARCHIVE-MAP.md) — Post-archive roadmap and completed P1–P9 item closeouts through `v26.11.10`.
-- [COMBINE-HARDEN-MAP.md](COMBINE-HARDEN-MAP.md) — Historical hardening and combine roadmap (archived).
-- [archive/](archive/) — Directory of point-in-time documents, historical audits, and prior milestone snapshots.
+- [explanation/lgc_chronon_architecture.md](explanation/lgc_chronon_architecture.md)
+- [explanation/segmented_reactor_and_pivot_sagas.md](explanation/segmented_reactor_and_pivot_sagas.md)
+- [how_to/bind_a2a_mcp_skill_to_powl2.md](how_to/bind_a2a_mcp_skill_to_powl2.md)
+- [how_to/pin_rfc9636_tzif_and_fibo_slices.md](how_to/pin_rfc9636_tzif_and_fibo_slices.md)
+- [how-to/powl-engine-demo.md](how-to/powl-engine-demo.md)
+- [tutorials/c0_art14_oversight_seed.md](tutorials/c0_art14_oversight_seed.md)
 
+---
+
+## Archived Documentation (`v26.12.18` sweep)
+
+- [archive/](archive/) — Directory of point-in-time documents, historical audits, and prior milestone snapshots (see [archive/README.md](archive/README.md)).
+- [archive/jira/](archive/jira/) — Archived release epics, evaluations, and receipts (`v26.11.10`, `v26.11.17`, `v26.12.1`).
+- [archive/sjira/](archive/sjira/) — Archived sjira milestone manifests and records.
+- [archive/POST-ARCHIVE-MAP.md](archive/POST-ARCHIVE-MAP.md) — Post-archive roadmap and completed P1–P9 item closeouts through `v26.11.10`.
+- [archive/COMBINE-HARDEN-MAP.md](archive/COMBINE-HARDEN-MAP.md) — Historical hardening and combine roadmap (archived).
+
+<!-- v26.12.18 audit: 2026-12-18 — updated index for archived docs/archive/{jira,sjira,COMBINE-HARDEN-MAP,POST-ARCHIVE-MAP}.md. -->

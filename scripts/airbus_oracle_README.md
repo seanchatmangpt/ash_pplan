@@ -139,3 +139,5 @@ instead of `AnyEngine` — UP 26.x has no `shortcuts.AnyEngine`; (2) the
 bundled-example fallback is an inline STRIPS pair because no UP-bundled PDDL
 example is pyperplan-compatible; (3) venv at repo root instead of --user
 install (PEP 668).
+
+<!-- v26.12.18 audit: 2026-12-18 -->

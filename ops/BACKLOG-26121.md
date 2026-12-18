@@ -78,3 +78,13 @@ Still open with no Wave 5 lane: row 37 (`AshPPlan.Capability.normalize/1` regist
   failed in ap_full8 (kill-9 cycle; soak `GenServer.call` EXIT killed); not re-run in isolation.
 - [x] `CMP-04-missing-handlers-admitted` mutant anchor re-pinned to the post-X1 compiler clause;
   `mutants_core_test.exs` passes.
+
+## v26.12.18 Status Refresh (2026-12-18)
+
+- **Repo test gate (`mix check`)**: GREEN (`2913` passed, `0` failed, `0` skipped, `51` `:external_oracle` excluded: `49` TLC `tla2tools.jar`, `1` Airbus single-file transpiler CLI, `1` external `gcp-marketplace-saas-pack` sync).
+- **Non-goal / deferred external items (tracked in `ops/BLOCKED.md`)**:
+  - `mix hex.audit`: exit `1` — `32` OSV/EEF advisories across `10` resolved Hex packages (`0` retired deps); `mix.lock` intentionally untouched for `v26.12.18`.
+  - `test/courts/providers/` empty on disk — `MANUFACTURE_DRY_RUN=1 ./bin/manufacture` reports `planned: write` for 12 `*_provider_court_test.exs` files while all 19 generated `lib/` and `priv/ggen/generated/protocol-court/` files are unchanged.
+  - Missing local `tla2tools.jar` 1.7.4 (`~/.cache/autofde-lab/tla2tools/1.7.4/tla2tools.jar`) and `graphlaw` main CLI.
+
+<!-- v26.12.18 audit: 2026-12-18 — refreshed backlog status with live v26.12.18 observations. -->

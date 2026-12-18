@@ -33,3 +33,4 @@ The A2A-provider facade over the durable engine: the surface a remote-agent cons
 | `fetch(store, key, opts \\ [])` | True |
 | `waiters(store, key, opts \\ [])` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

@@ -400,3 +400,5 @@ Every operational step executes under one of four explicit autonomy tiers:
 - W3C PROV-O semantic execution graph builder.
 - Content-addressed execution receipt issuer bound to repository release SHAs.
 - Forensic time-travel scrubber supporting frame-by-frame state inspection.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

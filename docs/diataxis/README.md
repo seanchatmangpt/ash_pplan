@@ -94,3 +94,5 @@ Discourse about design rationale: why the package is shaped the way it is.
   evidence format, DfCM v2 as the R vocabulary), and why
   `lib/ash_pplan/sa2a/` is an adapter, not a fork; verdicts from the
   2026-10-03 fleet audits.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

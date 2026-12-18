@@ -1,5 +1,7 @@
 # ash-pplan-durable-chaos-pack — manifest
 
+Current as of: `v26.12.18` (historical manufacture witness recorded below).
+
 Manufacturing source of `test/durable/chaos/*_test.exs` (6 invariant
 suites + 4 kill suites, byte-identical replay witnessed 2026-10-04,
 ggen_igniter 26.10.2, engine `oxigraph`).

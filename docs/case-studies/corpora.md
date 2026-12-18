@@ -115,3 +115,5 @@ pattern.
 - Confirm per-corpus license on the 4TU / ocel-standard.org page at download time; the
   license figures above are recorded from the dataset landing pages and must be re-verified
   against the live page before redistribution.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

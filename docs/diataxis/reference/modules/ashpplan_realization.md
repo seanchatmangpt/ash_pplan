@@ -20,3 +20,4 @@ A provider's description of how a capability is realized, independent of any Rea
 | `from_map(%{provider: provider} = map, capability)` | True |
 | `new(map, capability)` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

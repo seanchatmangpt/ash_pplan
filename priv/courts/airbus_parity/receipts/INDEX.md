@@ -1,5 +1,7 @@
 # Airbus Parity Verification Receipts Index
 
+Current as of: `v26.12.18`.
+
 This directory stores cryptographic verification receipts demonstrating mathematical and behavioral parity between the Airbus deliberation stack (`scikit-decide`, `unified-planning`, `PRP`) and native `ash_pplan` control plane execution.
 
 ## Corpus Verification Matrix

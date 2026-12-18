@@ -66,3 +66,5 @@ adds the OCEL 2.0 JSON sha256 of the run's process evidence plus the guarded
 ex4pm validation status, and the receipt's `standing` field anchors itself to
 the ledger digest — see
 [Standing, receipts, and the ladder](standing-receipts-and-the-ladder.md).
+
+<!-- v26.12.18 audit: 2026-12-18 -->

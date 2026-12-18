@@ -142,4 +142,6 @@ $ MIX_BUILD_ROOT=_build-ch3 MIX_ENV=test mix run
 
 It exits 0 only if every stage's falsifier fired (each refusal path has a
 sabotage mutant that is caught) and zero unexplained deviations appear on
-honest traffic. Receipt: `receipts/tokyo-burn-in-2026-10-03.md`.
+honest traffic. Receipt: `receipts/archive/tokyo-burn-in-2026-10-03.md`.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

@@ -77,3 +77,5 @@ steps — no script-side re-annotation.
 - `lib/ash_pplan/powl/verifier.ex`
 - `lib/ash_pplan/powl/project.ex`
 - `test/workflow/durable_runtime_test.exs`
+
+<!-- v26.12.18 audit: 2026-12-18 -->

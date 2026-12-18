@@ -9,3 +9,5 @@ This guide pins offline timezone files and financial business-center holiday cal
 3. Record the bundle digest in `priv/ontology/time.ttl` and `CHRONON_SAGA_BUNDLE.ttl`.
 4. Project `ontology_pins.toml`, `chronon_dispatch.toml`, and `test_policy.toml` without manual edits (`0xE811`).
 5. Run the 10,000,000-vector cross-DST parity court to prove bit-exact agreement across runtimes (`0xE88A`).
+
+<!-- v26.12.18 audit: 2026-12-18 -->

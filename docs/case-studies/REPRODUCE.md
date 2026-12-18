@@ -77,3 +77,5 @@ receipt is produced by the run that wrote it and will differ on the next run,
 on another machine, or under different load. This document and the receipt are
 a local evidence record, not a CI attestation; no claim here survives its
 subject changing.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

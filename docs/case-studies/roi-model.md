@@ -138,3 +138,5 @@ against the optimized miss path — the honest comparable is 0.49 s → 18.5 ms,
 7. Cached-hit framing (26x vs optimized miss) is the honest comparable; the 2100x vs
    the pre-optimization path is not claimable as steady-state caching benefit [labeling
    choice, conservative]
+
+<!-- v26.12.18 audit: 2026-12-18 -->

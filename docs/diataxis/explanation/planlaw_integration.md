@@ -125,3 +125,5 @@ items (`GAP-APPL-01`, `GAP-APPL-05`, `GAP-APPL-08`, `GAP-APPL-12`, `GAP-APPL-13`
 are resolved, `v26.12.18` achieves `ALIVE_PHASE0` standing inside `~/ash_pplan`
 while keeping `receipt_phase = "SHA-512-CHAIN-PHASE0"` and `ga_eligible = false`,
 preserving strict `Standing` discipline versus premature GA `ALIVE`.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

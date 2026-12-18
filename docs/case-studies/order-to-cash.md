@@ -136,3 +136,5 @@ mix test test/conformance_test.exs
   ash_pplan export is admitted through the ex4pm pipeline (ingest/parse/validate all
   `1` per soak cycle), but the 5-dimensional conformance vector itself is ex4pm's
   fixture measurement.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

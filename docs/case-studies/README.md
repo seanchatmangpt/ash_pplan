@@ -73,3 +73,5 @@ export artifact, digest line).
 
 Status is LANDED only when the study cites a run receipt under
 `receipts/`; else RUN-FIRST-PENDING.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

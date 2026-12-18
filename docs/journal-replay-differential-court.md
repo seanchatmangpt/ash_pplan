@@ -49,3 +49,5 @@ the violation is detected (anti-vacuity: the check carries bits).
 
 See Also: `test/burn_in/dets_refusal_restart_court_test.exs` ·
 `test/durable/store_differential_test.exs`
+
+<!-- v26.12.18 audit: 2026-12-18 -->

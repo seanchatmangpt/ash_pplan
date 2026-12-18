@@ -71,3 +71,4 @@ Exact caller-subject preservation for owner-side SA2A planner candidates.
 | `preserve(subject, %{subject: subject} = candidate), do: {:ok, candidate}` | False |
 | `preserve(subject, candidate) when is_map(candidate),` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

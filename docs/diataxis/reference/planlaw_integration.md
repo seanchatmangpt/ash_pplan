@@ -156,3 +156,5 @@ against real `priv/wasm/planlaw_wasm.wasm` via `AshPPlan.Planlaw.Engine.call_sli
 
 - **`100,000`-call continuous Wasmex soak (`0x0316`, `pool_size = 4`, `hot_path_worker_recycle = false`)**:
   `total_calls = 100,000`, `pages_before = 676` (`4 * 169`), `pages_after = 676`, `delta_pages = 0` (`0xE90D` guard), `total_recycles = 0`.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

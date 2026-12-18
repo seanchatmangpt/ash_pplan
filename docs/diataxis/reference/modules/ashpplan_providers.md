@@ -224,3 +224,4 @@ Generated provider `scheduling`: describes how capabilities are realized (adapte
 | `qualify(requirement, context)` | False |
 | `realize(requirement, context)` | False |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

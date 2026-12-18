@@ -183,3 +183,5 @@ contract-first-then-move in the same change and cite
 re-home plus the both-way witnesses after every sync (vendoring drops them —
 the 2026-10-04 wipe), and retires stale `gates/` copies once their verify
 twin exists.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

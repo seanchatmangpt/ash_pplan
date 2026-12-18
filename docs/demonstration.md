@@ -53,3 +53,5 @@ OVERALL: FAIL — 20 PASS, 5 FAIL, 0 SKIP.
 - Concurrency: `MIX_BUILD_ROOT` defaults to `_build-dem` and
   `MANUFACTURE_MANIFEST_ROOT` to a per-process `tmp/mf-dem-<pid>`; override
   both to run alongside other build roots.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

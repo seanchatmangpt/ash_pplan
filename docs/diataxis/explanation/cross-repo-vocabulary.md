@@ -5,11 +5,11 @@ receipts. Three audits (2026-10-03) asked whether the fleet speaks one
 vocabulary or four; this page records the verdicts and what they mean for
 ash_pplan. The full inventories are the sources for every claim here:
 
-- `notes/ocel-vocabulary-audit-2026-10-03.md` — 4-repo OCEL surface inventory
+- `notes/archive/2026-q4/ocel-vocabulary-audit-2026-10-03.md` — 4-repo OCEL surface inventory
   (sha256 `0df8c7360f6e…a83f`, re-pinned 2026-11-07)
-- `notes/receipt-schema-diff-2026-10-03.md` — receipt schema diff, ggen
+- `notes/archive/2026-q4/receipt-schema-diff-2026-10-03.md` — receipt schema diff, ggen
   family vs ash_pplan vs DfCM v2 (sha256 `261e5cdf07ed…f669`, re-pinned 2026-11-07)
-- `notes/sa2a-adapter-verdict-2026-10-03.md` — sa2a adapter-vs-fork verdict
+- `notes/archive/2026-q4/sa2a-adapter-verdict-2026-10-03.md` — sa2a adapter-vs-fork verdict
   (sha256 `620162452d3b…a90c`, re-pinned 2026-11-07)
 
 ## OCEL: four dialects, xaas owns the kernel
@@ -151,3 +151,5 @@ needed: the adapter is at the correct altitude.
   portable envelope as the evidence shape when emitting cross-repo receipts.
 - SA2A: no action beyond watching the duplicated `supports?/1` formalism
   list.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

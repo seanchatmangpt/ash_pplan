@@ -82,3 +82,5 @@ ring", "bit-for-bit determinism") are not asserted anywhere in these docs
 without a benchmark or V5 citation.
 
 See Also: `docs/diataxis/explanation/durable-ledger-and-stores.md`
+
+<!-- v26.12.18 audit: 2026-12-18 -->

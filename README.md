@@ -1,7 +1,7 @@
 # ash_pplan
 
 **P-PLAN/PROV-O control plane over Ash, AshStateMachine and Reactor** (see the `description` in
-`mix.exs`, package `:ash_pplan` v26.12.1, MIT). `ash_pplan` is an Elixir library that owns the
+`mix.exs`, package `:ash_pplan` v26.12.18, MIT). `ash_pplan` is an Elixir library that owns the
 semantic/control-plane layer between the Ash-process runtimes: hierarchical process representation,
 FOND policy validation, compile-checked extension introspection, capability composition, Reactor
 outcome observations, content-addressed execution evidence, and a native durable run ledger
@@ -126,7 +126,7 @@ AshPPlan.Reactor.Durable.Store.Dets.get_run(restarted, "rel-1")  #=> the run is 
   stage calls the real landed modules with no mocks.
 - **CSCB benchmark** (cross-repo, `ggen-marketplace`): `docs/how-to/run-a-cscb-benchmark.md` there.
 
-## Contract (v26.12.1)
+## Contract (v26.12.18)
 
 1. `ontology.ttl` remains the semantic source of truth.
 2. `priv/ggen/ash-pplan-pack/ontology.ttl` is a regular file (real-file copy; the pack-digest court
@@ -542,7 +542,7 @@ plan is `test/support/marketplace_sim/lifecycle_plan.ttl`. See `docs/gcp-lifecyc
   grep -cE '^priv/ash-pplan-runtime-overlay/queries/.*\.rq$'`); runner `bin/runtime-contract-courts`,
   also `test/durable/runtime_contract_court_test.exs`.
 - P-PLAN upstream court: `test/courts/pplan_upstream_court_test.exs`.
-- Claims benchmark: `bench/claims_bench.exs`, baseline `bench/CLAIMS-BASELINE-2026-11-07.md`.
+- Claims benchmark: `bench/claims_bench.exs`, archived baseline `bench/archive/CLAIMS-BASELINE-2026-11-07.md`; live v26.12.18 Planlaw `0x0316` 2-pass summary in `bench/BASELINES-CANONICAL.md`.
 - Chaos courts: `test/durable/chaos/replay_fence_test.exs` and `test/durable/store_triod_test.exs`.
 
 ## Repository status
@@ -555,4 +555,6 @@ plan is `test/support/marketplace_sim/lifecycle_plan.ttl`. See `docs/gcp-lifecyc
 | Source files (`lib/` + `test/`) | `417` `.ex` + `275` `.exs` | `find lib test -name '*.ex'`, `find lib test -name '*.exs'` |
 | Test modules | `269` `*_test.exs` files | `find test -name '*_test.exs' \| wc -l` |
 | Turtle ontologies | `147` `.ttl` files (`0` blank nodes) | `./scripts/audit_blank_nodes.sh` (`0xE880`) |
-| Last updated | `2026-12-18` | `v26.12.18` `ALIVE_PHASE0` closeout |
+| Last updated | `2026-12-18` | `v26.12.18` `ALIVE_PHASE0` closeout (verified green: `mix check` 2913 passed, 0 failed, 51 `:external_oracle` excluded) |
+
+<!-- v26.12.18 audit: 2026-12-18 -->

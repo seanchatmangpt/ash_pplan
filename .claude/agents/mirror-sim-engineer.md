@@ -22,3 +22,5 @@ Only the files named in the dispatch, under `test/support/mirror_sim/`, `test/mi
 2. Read the mirrored lib modules; write the area module (`surfaces/0`, Plug routes, typed 422 refusals).
 3. Write the court against the real listening socket; add a parity differential vs direct calls.
 4. Receipt: first line `Standing: <closed vocabulary>`, files, signatures relied on, UNVERIFIED for unrun work.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

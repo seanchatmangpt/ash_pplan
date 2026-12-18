@@ -111,3 +111,4 @@ Bridge from the closed sj standing vocabulary (the 9 receipt standing bases) to 
 | `map(value, opts) when is_binary(value) and is_list(opts)` | True |
 | `map(value, run, opts) when is_binary(value) and is_map(run) and is_list(opts)` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

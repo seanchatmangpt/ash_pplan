@@ -81,3 +81,5 @@ jobs, and the two typed refusals, plus the moduledoc doctest.
 
 - [Execute a plan](execute-a-plan.md)
 - [Durable engine tutorial](../tutorials/durable-engine-tutorial.md)
+
+<!-- v26.12.18 audit: 2026-12-18 -->

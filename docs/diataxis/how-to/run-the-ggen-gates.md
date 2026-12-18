@@ -135,7 +135,9 @@ disagreement, `2` the ggen_igniter dep does not register `graphlaw` yet
 
 ## Invocation evidence
 
-Background and feature coverage: `notes/ggen-igniter-feature-audit.md`.
+Background and feature coverage: `notes/archive/2026-q4/ggen-igniter-feature-audit.md`.
 The wrappers are exercised in CI and by the adoption lanes; every failure mode
 described here is the one implemented in the script on disk — no flag or exit
 code is documented that the script does not implement.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

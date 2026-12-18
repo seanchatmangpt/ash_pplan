@@ -21,3 +21,5 @@ The standing-falsifier mutation lives at `test/workflow/standing_falsifier_mutat
 
 Chicago discipline: no mocks anywhere — every case runs the real store, real engine, real FOND
 synthesis, and the real (mutated-copy) module compiled from the production source.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

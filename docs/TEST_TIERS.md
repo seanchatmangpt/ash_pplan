@@ -89,3 +89,5 @@ against the moved `~/ggen-marketplace` HEAD.
 
 `test/test_helper.exs` · `test/support/ggen_sync.ex` · `mix.exs` (aliases) ·
 `~/.claude/rules/no-sleep-testing.md` · `~/.claude/rules/testing-chicago-style.md`
+
+<!-- v26.12.18 audit: 2026-12-18 -->

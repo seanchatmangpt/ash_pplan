@@ -54,3 +54,4 @@ P-PLAN/PROV-O semantic projection into the existing Ash process stack.
 | `workflow_validate(workflow), do: WorkflowRuntime.validate(workflow)` | True |
 | `workflow_project(workflow, kind, opts \\ []),` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

@@ -107,3 +107,5 @@ The facade's own falsifier list (`facade.ex:48-60`, courts
 or moves a terminal state, a deadline-parked run reported
 `:input_required`, or `to_state/1` mapping an unknown atom instead of
 refusing typed.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

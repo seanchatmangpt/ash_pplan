@@ -12,13 +12,13 @@
           "path": "tokyo-depeg-burn-in-pack/ontology.ttl",
           "source_path": "packs/tokyo-depeg-burn-in-pack/ontology.ttl",
           "patched": false,
-          "sha256": "da42de6e7b78374cd96d83ee7e993afb3313d1d5a46e6d24a10494120127870a"
+          "sha256": "a69e783da2c4d6068bc43716463e829bc93da3251f460d012157cb9529d31e71"
         },
         {
           "path": "tokyo-depeg-burn-in-pack/pack.toml",
           "source_path": "packs/tokyo-depeg-burn-in-pack/pack.toml",
           "patched": false,
-          "sha256": "b9ee2504421863c6644bbb9388264e25922f96536f8d966a679cc6f0e02f672f"
+          "sha256": "1965b0e278bf1c1f31b79ee99f103de4423888dc85aea4a759f6df7732e0c9f0"
         },
         {
           "path": "tokyo-depeg-burn-in-pack/gates/005_consumer.rq",

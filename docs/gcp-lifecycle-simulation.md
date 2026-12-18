@@ -119,3 +119,5 @@ The same honesty pattern as the beam4pm-pro-entitlement-pack README: only
 properties testable without the external provider are claimed; MP3-style
 entitlement reconciliation and MP6-style metering/billing reconciliation are
 the ones exercised here.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

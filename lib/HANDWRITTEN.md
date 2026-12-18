@@ -469,3 +469,5 @@ status.ex to GENERATED.
   on the R4b falsifier (receipts/r4b-state-transition-falsifier-2026-10-04.md)
   with named residue. No verdict changed, no candidate row reopened.
   Receipt: receipts/ra4-no-reopen-2026-10-04.md.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

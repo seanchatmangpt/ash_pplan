@@ -20,3 +20,4 @@ A named bundle of capability declarations contributed by a provider package.
 | `validate(%__MODULE__{} = p)` | True |
 | `validate(_), do: {:error, %{reason: :invalid_pack, detail: :not_a_pack}}` | True |
 
+<!-- v26.12.18 audit: 2026-12-18 -->

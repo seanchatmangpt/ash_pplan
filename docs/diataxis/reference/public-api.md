@@ -608,7 +608,7 @@ execution or resume (`lib/ash_pplan/frontier_evidence.ex`).
 ## First-class catalog, provider and workflow modules (post-archive)
 
 These modules were formerly generated under `lib/ash_pplan/generated/` (historical) and are
-now first-class source (see `docs/POST-ARCHIVE-MAP.md`, P7/P8 cleanup trail).
+now first-class source (see `docs/archive/POST-ARCHIVE-MAP.md`, P7/P8 cleanup trail).
 
 | Module | File | Accessors |
 |---|---|---|
@@ -673,3 +673,5 @@ Stable enough to read, unstable as contracts; changes without notice.
   `AshPPlan.Standing.receipt/2` evidence.
 - `AshPPlan.Reactor.Step.ReturnTerminals` — `@doc false` compiler return collector.
 - `AshPPlan.ExecutionReceipt.observe/5` — `@doc false`; invoked by `AshPPlan.execute/5`.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

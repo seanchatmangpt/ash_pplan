@@ -220,3 +220,5 @@ executor, queue or state machine — and why its standing vocabulary
 capability (`UNSUPPORTED`) and from refusal (`REFUSED_*`): a claim about this
 package's behavior is only as good as the observation behind it, which is the
 same fence applied to the package's own documentation.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

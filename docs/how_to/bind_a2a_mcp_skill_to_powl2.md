@@ -9,3 +9,5 @@ This guide binds an exposed mutating skill to a verified POWL 2.0 step under `PP
 3. Keep `legacy_compat? false` and `wire_profile :v27_clean_room` so legacy shims fail compilation (`0xE864`, `0xE898`).
 4. Compile the resource and verify that unbound mutating skills fail with `0xE898`.
 5. Supply a fresh 86-character `ni:///sha-512;` idempotency key on every external call (`0xE896`).
+
+<!-- v26.12.18 audit: 2026-12-18 -->

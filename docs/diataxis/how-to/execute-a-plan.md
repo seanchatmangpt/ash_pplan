@@ -211,3 +211,5 @@ predecessor bindings (`lib/ash_pplan/compiler.ex`, `add_step/4`).
 - Durable (ledger-backed) runs: `AshPPlan.Reactor.Durable.*` and the
   `durable:` option of the workflow runtime — see `AGENTS.md` "Durable store
   fence" before relying on a store backend.
+
+<!-- v26.12.18 audit: 2026-12-18 -->

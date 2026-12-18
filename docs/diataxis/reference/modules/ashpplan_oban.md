@@ -44,3 +44,5 @@ supervision owns restarts. Callers needing restart-survival record the continuat
 ## See Also
 
 [Module reference index](./README.md)
+
+<!-- v26.12.18 audit: 2026-12-18 -->

@@ -39,3 +39,5 @@ Connectors, ingestion at scale, ML actions, and dashboards are absent here and p
 - `ex4pm/test/conformance_test.exs` (lines 95–96, 111–145) — fitness 1.0 / precision >= 0.9 assertions; attribution: ex4pm.
 - `ex4pm/lib/ex4pm_engine/inductive_miner.ex` (plus `ex4pm/lib/ex4pm/engine/discovery/inductive_miner.ex`) — inductive miner process discovery; attribution: ex4pm.
 - `lib/ash_pplan/standing.ex` (lines 43–66) — three-layer verdict (`verdict/3`, `verdicts/1`) and receipt production.
+
+<!-- v26.12.18 audit: 2026-12-18 -->
