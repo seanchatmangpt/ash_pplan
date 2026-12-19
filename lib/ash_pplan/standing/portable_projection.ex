@@ -39,14 +39,13 @@ defmodule AshPPlan.Standing.PortableProjection do
   """
 
   @ggen_schema "https://ggen.dev/receipt/pack/v1"
-  @hex40 ~r/^[0-9a-f]{40}$/
-  @hex64 ~r/^[0-9a-f]{64}$/
-  @refused_payload ~r/^[A-Z0-9_]+$/
+  @hex40 ~r/\A[0-9a-f]{40}\z/
+  @hex64 ~r/\A[0-9a-f]{64}\z/
+  @refused_payload ~r/\A[A-Z0-9_]+\z/
 
   @direct ~w(ALIVE PARTIAL_ALIVE BLOCKED BUILD_BROKEN UNSUPPORTED)
   @no_counterpart ~w(COMPENSATED COMPENSATION_FAILED UNKNOWN)
 
-  @type disposition :: :no_ggen_counterpart | {:no_ggen_counterpart, atom()} | {:error, map()}
   @type standing_projection ::
           {:ok, String.t()} | {:no_ggen_counterpart, atom()} | {:error, map()}
 

@@ -16,7 +16,7 @@ defmodule AshPPlan.ProcessEvidence.Ex4pm do
 
   @unsupported {:error, %{reason: :unsupported, detail: :ex4pm_not_available}}
 
-  @doc "True when Ex4pm structs and reader are loadable."
+  @doc "True when Ex4pm structs, reader, and OCEL writer are loadable."
   def available? do
     Enum.all?(
       [
@@ -25,10 +25,11 @@ defmodule AshPPlan.ProcessEvidence.Ex4pm do
         Ex4pm.EventRelationship,
         Ex4pm.ObjectRef,
         Ex4pm.Subject,
-        Ex4pm.OCEL
+        Ex4pm.OCEL,
+        Ex4pm.OCEL.Writer
       ],
       &Code.ensure_loaded?/1
-    )
+    ) and function_exported?(Ex4pm.OCEL.Writer, :encode, 1)
   end
 
   defp ok?(opts), do: Keyword.get_lazy(opts, :available?, &available?/0)
@@ -115,55 +116,94 @@ defmodule AshPPlan.ProcessEvidence.Ex4pm do
   """
   @spec verify_powl_ocel_roundtrip(AshPPlan.POWL.Node.t(), [map()]) :: :ok | {:error, atom()}
   def verify_powl_ocel_roundtrip(%AshPPlan.POWL.Node{} = root, events) when is_list(events) do
-    alphabet = collect_powl_activities(root)
+    id_map = collect_powl_activity_map(root)
     order_edges = collect_powl_order_edges(root)
+    has_activities? = map_size(id_map) > 0
 
-    seen_indices =
-      events
-      |> Enum.with_index()
-      |> Enum.reduce(%{}, fn {ev, idx}, acc ->
-        act = to_string(Map.get(ev, :activity) || Map.get(ev, "activity") || "")
-        Map.put_new(acc, act, idx)
-      end)
-
-    unknown_activity? =
-      Enum.any?(Map.keys(seen_indices), fn act ->
-        act == "" or not MapSet.member?(alphabet, act)
-      end)
-
-    order_violated? =
-      Enum.any?(order_edges, fn {pred, succ} ->
-        case {Map.get(seen_indices, pred), Map.get(seen_indices, succ)} do
-          {nil, nil} -> false
-          {nil, _s_idx} -> true
-          {p_idx, s_idx} when is_integer(s_idx) -> p_idx > s_idx
-          _ -> false
-        end
-      end)
-
-    if unknown_activity? or order_violated? do
+    if events == [] and has_activities? do
       {:error, :"0xE894"}
     else
-      :ok
+      occurrences =
+        events
+        |> Enum.with_index()
+        |> Enum.reduce_while([], fn {ev, idx}, acc ->
+          raw_act = to_string(Map.get(ev, :activity) || Map.get(ev, "activity") || "")
+
+          case Map.fetch(id_map, raw_act) do
+            {:ok, canonical_id} -> {:cont, [{canonical_id, idx} | acc]}
+            :error -> {:halt, :unknown}
+          end
+        end)
+
+      case occurrences do
+        :unknown ->
+          {:error, :"0xE894"}
+
+        occ_list ->
+          by_id = Enum.group_by(occ_list, &elem(&1, 0), &elem(&1, 1))
+
+          order_violated? =
+            Enum.any?(order_edges, fn {pred, succ} ->
+              preds = Map.get(by_id, pred, [])
+              succs = Map.get(by_id, succ, [])
+
+              cond do
+                preds == [] and succs == [] ->
+                  false
+
+                preds == [] and succs != [] ->
+                  true
+
+                preds != [] and succs != [] ->
+                  Enum.min(preds) > Enum.min(succs) or Enum.max(preds) > Enum.min(succs)
+
+                true ->
+                  false
+              end
+            end)
+
+          if order_violated?, do: {:error, :"0xE894"}, else: :ok
+      end
     end
   end
 
-  defp collect_powl_activities(%AshPPlan.POWL.Node{operator: :activity, id: id, label: label}) do
-    MapSet.new(Enum.reject([id, label], &is_nil/1))
+  defp collect_powl_activity_map(%AshPPlan.POWL.Node{operator: :activity, id: id, label: label}) do
+    [id, label]
+    |> Enum.reject(&is_nil/1)
+    |> Map.new(&{to_string(&1), to_string(id)})
   end
 
-  defp collect_powl_activities(%AshPPlan.POWL.Node{children: children}) do
-    Enum.reduce(children, MapSet.new(), fn c, acc ->
-      MapSet.union(acc, collect_powl_activities(c))
+  defp collect_powl_activity_map(%AshPPlan.POWL.Node{children: children}) do
+    Enum.reduce(children, %{}, fn c, acc ->
+      Map.merge(acc, collect_powl_activity_map(c))
     end)
   end
+
+  defp collect_powl_entry_ids(%AshPPlan.POWL.Node{operator: :activity, id: id}),
+    do: [to_string(id)]
+
+  defp collect_powl_entry_ids(%AshPPlan.POWL.Node{operator: :sequence, children: [first | _]}),
+    do: collect_powl_entry_ids(first)
+
+  defp collect_powl_entry_ids(%AshPPlan.POWL.Node{children: children}),
+    do: Enum.flat_map(children, &collect_powl_entry_ids/1)
+
+  defp collect_powl_exit_ids(%AshPPlan.POWL.Node{operator: :activity, id: id}),
+    do: [to_string(id)]
+
+  defp collect_powl_exit_ids(%AshPPlan.POWL.Node{operator: :sequence, children: children})
+       when children != [],
+       do: children |> List.last() |> collect_powl_exit_ids()
+
+  defp collect_powl_exit_ids(%AshPPlan.POWL.Node{children: children}),
+    do: Enum.flat_map(children, &collect_powl_exit_ids/1)
 
   defp collect_powl_order_edges(%AshPPlan.POWL.Node{operator: :sequence, children: children}) do
     seq_edges =
       children
       |> Enum.chunk_every(2, 1, :discard)
       |> Enum.flat_map(fn [a, b] ->
-        if a.operator == :activity and b.operator == :activity, do: [{a.id, b.id}], else: []
+        for pred <- collect_powl_exit_ids(a), succ <- collect_powl_entry_ids(b), do: {pred, succ}
       end)
 
     seq_edges ++ Enum.flat_map(children, &collect_powl_order_edges/1)
@@ -174,7 +214,8 @@ defmodule AshPPlan.ProcessEvidence.Ex4pm do
          order_edges: edges,
          children: children
        }) do
-    edges ++ Enum.flat_map(children, &collect_powl_order_edges/1)
+    norm_edges = Enum.map(edges, fn {p, s} -> {to_string(p), to_string(s)} end)
+    norm_edges ++ Enum.flat_map(children, &collect_powl_order_edges/1)
   end
 
   defp collect_powl_order_edges(%AshPPlan.POWL.Node{children: children}) do

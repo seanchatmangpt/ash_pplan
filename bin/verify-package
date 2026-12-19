@@ -16,6 +16,7 @@ mix compile >/dev/null
 VERSION="$(mix run --no-start -e 'IO.write("\n" <> AshPPlan.version())' | tail -n 1)"
 TARBALL="ash_pplan-${VERSION}.tar"
 
+rm -f "$TARBALL"
 mix hex.build
 
 WORKDIR="$(mktemp -d)"

@@ -20,11 +20,11 @@ defmodule AshPPlan.Reactor.Steps.DomainAction do
     end
   end
 
-  # Only `true` (or absent) is lawful; any other value would bypass Ash policies.
+  # Only `true` (or absent) is lawful; any other value (including duplicate keys) would bypass Ash policies.
   defp check_authorize(options) do
-    case Keyword.get(options, :authorize?, true) do
-      true -> :ok
-      other -> {:error, {:authorize_bypass_refused, other}}
+    case options |> Keyword.get_values(:authorize?) |> Enum.reject(&(&1 === true)) do
+      [] -> :ok
+      [other | _] -> {:error, {:authorize_bypass_refused, other}}
     end
   end
 
@@ -33,10 +33,8 @@ defmodule AshPPlan.Reactor.Steps.DomainAction do
     action = Keyword.fetch!(options, :action)
     kind = Keyword.fetch!(options, :kind)
     input = map_get(arguments, :input) || %{}
-    actor = map_get(arguments, :actor) || map_get(context, :actor) || Keyword.get(options, :actor)
-
-    tenant =
-      map_get(arguments, :tenant) || map_get(context, :tenant) || Keyword.get(options, :tenant)
+    actor = resolve_identity_key(arguments, context, options, :actor)
+    tenant = resolve_identity_key(arguments, context, options, :tenant)
 
     opts =
       [actor: actor, authorize?: true]
@@ -46,27 +44,35 @@ defmodule AshPPlan.Reactor.Steps.DomainAction do
   end
 
   defp do_run(:create, resource, action, input, _record, opts) do
-    resource |> Ash.Changeset.for_create(action, input, opts) |> Ash.create(action_opts(opts))
+    resource |> Ash.Changeset.for_create(action, input, opts) |> Ash.create(opts)
   end
 
   defp do_run(:read, resource, action, input, _record, opts) do
-    resource |> Ash.Query.for_read(action, input, opts) |> Ash.read(action_opts(opts))
+    resource |> Ash.Query.for_read(action, input, opts) |> Ash.read(opts)
   end
 
-  defp do_run(:update, _resource, action, input, record, opts) when not is_nil(record) do
-    record |> Ash.Changeset.for_update(action, input, opts) |> Ash.update(action_opts(opts))
+  defp do_run(:update, resource, action, input, record, opts)
+       when is_struct(record) and record.__struct__ == resource do
+    record |> Ash.Changeset.for_update(action, input, opts) |> Ash.update(opts)
   end
 
-  defp do_run(:destroy, _resource, action, input, record, opts) when not is_nil(record) do
+  defp do_run(:destroy, resource, action, input, record, opts)
+       when is_struct(record) and record.__struct__ == resource do
     record
     |> Ash.Changeset.for_destroy(action, input, opts)
-    |> Ash.destroy([return_destroyed?: true] ++ action_opts(opts))
+    |> Ash.destroy([return_destroyed?: true] ++ opts)
+  end
+
+  defp do_run(kind, resource, _action, _input, record, _opts)
+       when kind in [:update, :destroy] and not is_nil(record) do
+    got = if is_struct(record), do: record.__struct__, else: record
+    {:error, {:resource_mismatch, %{kind: kind, expected: resource, got: got}}}
   end
 
   defp do_run(:action, resource, action, input, _record, opts) do
     resource
     |> Ash.ActionInput.for_action(action, input, opts)
-    |> Ash.run_action(action_opts(opts))
+    |> Ash.run_action(opts)
     |> case do
       :ok -> {:ok, :ok}
       other -> other
@@ -77,11 +83,17 @@ defmodule AshPPlan.Reactor.Steps.DomainAction do
     {:error, %{reason: :invalid_domain_step, kind: kind}}
   end
 
-  defp action_opts(opts), do: Keyword.take(opts, [:actor, :tenant, :authorize?])
-
   defp maybe_put(opts, _key, nil), do: opts
   defp maybe_put(opts, key, value), do: Keyword.put(opts, key, value)
 
   defp map_get(map, key) when is_map(map), do: Map.get(map, key)
   defp map_get(_other, _key), do: nil
+
+  defp resolve_identity_key(arguments, context, options, key) do
+    cond do
+      is_map(arguments) and Map.has_key?(arguments, key) -> Map.get(arguments, key)
+      is_map(context) and Map.has_key?(context, key) -> Map.get(context, key)
+      true -> Keyword.get(options, key)
+    end
+  end
 end

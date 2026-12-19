@@ -1,26 +1,9 @@
 defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
   @moduledoc """
-  Pack court for `priv/ggen/ash-pplan-durable-chaos-pack/`, following the
-  `pack_chaos_court_test.exs` pattern (real ggen_igniter sync runs). The
-  in-tree `dc:` pack is the manufacturing source for `test/durable/chaos/`
-  (the C4 MANIFEST documents the vendor `acp:` pack relationship), so its
-  templates are rendered the same way the chaos court renders the vendored
-  `acp:` pack.
-
-    1. RENDER — both templates (`invariant_property.exs.eex`, for_each over
-       dc:Invariant rows; `kill_matrix.exs.eex`, for_each over dc:KillPhase
-       rows) render via a real `mix ggen_igniter.sync` into a run-unique
-       scratch under `tmp/`: 6 invariant suites + 4 kill suites, every file
-       non-empty and a parseable Elixir AST.
-    2. DETERMINISM — a second full render is byte-identical.
-    3. GATES — both gates fire with exact row counts (6 / 4) via
-       `GgenIgniter.Query.Oxigraph`.
-    4. ANTI-VACUITY — a corrupt copy of the pack (one dc:Invariant individual
-       stripped of its class membership) drops gate 010 to 5 rows and the
-       re-render loses that invariant's suite file. A court that admits its
-       own corruption is vacuous.
-
-  Select-only court: no DO authority.
+  Pack court for `priv/ggen/ash-pplan-durable-chaos-pack/`:
+  verifies render (6 invariant + 4 kill suites, parseable Elixir with provenance
+  headers), byte-identical determinism, exact oxigraph gate row counts (6/4),
+  and mutation anti-vacuity against a corrupted temp pack copy.
   """
 
   use ExUnit.Case, async: false
@@ -33,23 +16,16 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
   @pack "priv/ggen/ash-pplan-durable-chaos-pack"
   @invariant_template "templates/invariant_property.exs.eex"
   @kill_template "templates/kill_matrix.exs.eex"
-
   @gates [
     {"gates/010_invariants.rq", 6},
     {"gates/020_kill_phases.rq", 4}
   ]
 
-  # ---------------------------------------------------------------------------
-  # Helpers
-  # ---------------------------------------------------------------------------
-
-  # name "shared" is cleaned by the module-level setup_all, not per test.
   defp scratch(name) do
     dir =
       Path.join(@repo, "tmp/court-5courts-dchaos-#{name}-#{System.unique_integer([:positive])}")
 
     File.mkdir_p!(dir)
-
     if name != "shared", do: ExUnit.Callbacks.on_exit(fn -> File.rm_rf!(dir) end)
     dir
   end
@@ -72,56 +48,10 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
     }
   end
 
-  # Both templates render concurrently in ONE in-process call.
   defp render_dir(name, pack_dir \\ nil) do
     dir = scratch(name)
     pack = pack_dir || Path.join(@repo, @pack)
     GgenSync.render_jobs!([invariant_job(pack), kill_job(pack)], dir)
-  end
-
-  defp rendered_files(dir), do: Path.wildcard(Path.join(dir, "**/*.exs")) |> Enum.sort()
-
-  defp snapshot(dir) do
-    Map.new(rendered_files(dir), fn path ->
-      {Path.relative_to(path, dir), File.read!(path)}
-    end)
-  end
-
-  defp parse_check!(path) do
-    case Code.string_to_quoted(File.read!(path)) do
-      {:ok, ast} ->
-        ast
-
-      {:error, reason} ->
-        flunk("rendered file does not parse as Elixir: #{path}\n#{inspect(reason)}")
-    end
-  end
-
-  defp ontology_graph(pack_dir), do: RDF.Turtle.read_file!(Path.join(pack_dir, "ontology.ttl"))
-
-  defp gate_rows(graph, gate_rel, pack_dir \\ nil) do
-    path =
-      if pack_dir, do: Path.join(pack_dir, gate_rel), else: Path.join([@repo, @pack, gate_rel])
-
-    length(GgenIgniter.Query.Oxigraph.run(graph, File.read!(path)))
-  end
-
-  # ---------------------------------------------------------------------------
-  # Court 1: render
-  # ---------------------------------------------------------------------------
-
-  # One real render shared by the render, determinism and anti-vacuity courts
-  # (each previously paid for its own full mix subprocess renders).
-  # Rendered lazily by the first slow court (so the fast tier, which excludes
-  # :slow, never pays for it); cleanup is registered here, cheaply.
-  setup_all do
-    key = {__MODULE__, :shared, System.unique_integer([:positive])}
-
-    on_exit(fn ->
-      with dir when is_binary(dir) <- :persistent_term.get(key, nil), do: File.rm_rf!(dir)
-    end)
-
-    {:ok, shared_key: key}
   end
 
   defp shared_dir(key) do
@@ -136,31 +66,62 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
     end
   end
 
+  defp rendered_files(dir), do: dir |> Path.join("**/*.exs") |> Path.wildcard() |> Enum.sort()
+
+  defp snapshot(dir) do
+    Map.new(rendered_files(dir), &{Path.relative_to(&1, dir), File.read!(&1)})
+  end
+
+  defp parse_check!(path) do
+    case Code.string_to_quoted(File.read!(path)) do
+      {:ok, ast} -> ast
+      {:error, reason} -> flunk("rendered file does not parse: #{path}\n#{inspect(reason)}")
+    end
+  end
+
+  defp ontology_graph(pack_dir), do: RDF.Turtle.read_file!(Path.join(pack_dir, "ontology.ttl"))
+
+  defp gate_rows(graph, gate_rel, pack_dir \\ nil) do
+    path =
+      if pack_dir, do: Path.join(pack_dir, gate_rel), else: Path.join([@repo, @pack, gate_rel])
+
+    length(GgenIgniter.Query.Oxigraph.run(graph, File.read!(path)))
+  end
+
+  setup_all do
+    key = {__MODULE__, :shared, System.unique_integer([:positive])}
+
+    on_exit(fn ->
+      case :persistent_term.get(key, nil) do
+        dir when is_binary(dir) ->
+          File.rm_rf!(dir)
+          :persistent_term.erase(key)
+
+        _ ->
+          :ok
+      end
+    end)
+
+    {:ok, shared_key: key}
+  end
+
   @tag :slow
   @tag timeout: 600_000
-  test "render: 6 invariant suites + 4 kill suites, non-empty, parseable Elixir", %{
-    shared_key: key
-  } do
+  test "render: 6 invariant + 4 kill suites, non-empty, parseable Elixir", %{shared_key: key} do
     dir = shared_dir(key)
     files = rendered_files(dir)
 
-    assert length(files) == 10,
-           "expected 6 invariant + 4 kill suites, got #{length(files)}: #{inspect(files)}"
-
+    assert length(files) == 10
     assert length(Path.wildcard(Path.join(dir, "*_property_test.exs"))) == 6
     assert length(Path.wildcard(Path.join(dir, "kill_*_test.exs"))) == 4
 
     for file <- files do
       content = File.read!(file)
-      assert content != "" and String.trim(content) != "", "empty render: #{file}"
+      assert String.trim(content) != "", "empty render: #{file}"
       assert content =~ "# GENERATED by ggen_igniter", "missing provenance header: #{file}"
       parse_check!(file)
     end
   end
-
-  # ---------------------------------------------------------------------------
-  # Court 2: determinism
-  # ---------------------------------------------------------------------------
 
   @tag :slow
   @tag timeout: 600_000
@@ -169,32 +130,21 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
     b = snapshot(render_dir("render-b"))
 
     assert map_size(a) == 10
-    assert a == b, "two renders of the same pack diverged — generation is not deterministic"
+    assert a == b
   end
 
-  # ---------------------------------------------------------------------------
-  # Court 3: gates (read-only, exact row counts)
-  # ---------------------------------------------------------------------------
-
-  test "gates: both fire with exact row counts via oxigraph" do
+  test "gates: both fire exact row counts via oxigraph" do
     graph = ontology_graph(Path.join(@repo, @pack))
 
     for {gate, expected} <- @gates do
-      rows = gate_rows(graph, gate)
-      assert rows == expected, "gate #{gate}: expected #{expected} rows, got #{rows}"
+      assert gate_rows(graph, gate) == expected, "gate #{gate}: expected #{expected}"
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Court 4: anti-vacuity mutation (tmp pack copy only)
-  # ---------------------------------------------------------------------------
-
   @tag :slow
   @tag timeout: 600_000
-  test "anti-vacuity: corrupting one Invariant in a tmp pack copy changes gate + render output",
-       %{shared_key: key} do
+  test "anti-vacuity: corrupting one Invariant changes gate + render output", %{shared_key: key} do
     baseline = snapshot(shared_dir(key))
-
     corrupt = scratch("mutation-corrupt-pack")
     corrupt_pack = Path.join(corrupt, "pack")
     File.cp_r!(Path.join(@repo, @pack), corrupt_pack)
@@ -202,31 +152,298 @@ defmodule AshPPlan.Courts.PackDurableChaosCourtTest do
     ontology_path = Path.join(corrupt_pack, "ontology.ttl")
     ttl = File.read!(ontology_path)
     needle = "dc:at_most_once a dc:Invariant ;"
-
-    assert ttl =~ needle, "corruption target triple not found in pack ontology"
+    assert ttl =~ needle
 
     corrupted = String.replace(ttl, needle, "dc:at_most_once a dc:NotAnInvariant ;", count: 1)
-    assert corrupted != ttl, "corruption changed nothing"
+    assert corrupted != ttl
     File.write!(ontology_path, corrupted)
 
-    # (a) GATE SENSITIVITY: 010_invariants drops 6 -> 5 on the corrupted graph.
-    graph = ontology_graph(corrupt_pack)
+    assert gate_rows(ontology_graph(corrupt_pack), "gates/010_invariants.rq", corrupt_pack) == 5
 
-    assert gate_rows(graph, "gates/010_invariants.rq", corrupt_pack) == 5,
-           "gate 010_invariants did not see the corruption (vacuous)"
-
-    # (b) RENDER SENSITIVITY: re-render from the corrupted pack copy; the
-    # invariant file set must lose at_most_once and never gain the killed row.
     GgenSync.render_jobs!([invariant_job(corrupt_pack)], corrupt)
-
-    mutated_files = Path.wildcard(Path.join(corrupt, "*_property_test.exs")) |> Enum.sort()
+    mutated_files = corrupt |> Path.join("*_property_test.exs") |> Path.wildcard() |> Enum.sort()
 
     baseline_files =
       baseline |> Map.keys() |> Enum.filter(&String.ends_with?(&1, "_property_test.exs"))
 
-    refute "at_most_once_property_test.exs" in Enum.map(mutated_files, &Path.basename/1),
-           "corrupted render still produced the stripped invariant's suite (render is vacuous)"
-
+    refute "at_most_once_property_test.exs" in Enum.map(mutated_files, &Path.basename/1)
     assert length(mutated_files) == length(baseline_files) - 1
+  end
+end
+
+defmodule AshPPlan.Courts.PackGateMutationCourtTest do
+  @moduledoc """
+  Court: pack gates are mutation-sensitive, not vacuous pass-machines.
+  Verifies positive firing on real pack ontologies, emptiness after deleting
+  one required triple pattern in memory, tautology rejection, and read-only
+  integrity of on-disk fixtures.
+  """
+
+  use ExUnit.Case, async: true
+
+  @moduletag :slow
+
+  @root Path.expand("../..", __DIR__)
+  @gates [
+    %{
+      id: "ash-pplan-pack/010_projections",
+      pack: "priv/ggen/ash-pplan-pack/ontology.ttl",
+      gate: "priv/ggen/ash-pplan-pack/gates/010_projections.rq",
+      mutate: {RDF.iri("https://w3id.org/ash-pplan#status"), :any_object}
+    },
+    %{
+      id: "ash-pplan-runtime-overlay/06-receipt",
+      pack: "priv/ggen/ash-pplan-runtime-overlay/ontology.ttl",
+      gate: "priv/ggen/ash-pplan-runtime-overlay/gates/06-receipt.rq",
+      mutate:
+        {RDF.iri("http://www.w3.org/1999/02/22-rdf-syntax-ns#type"),
+         RDF.iri("https://ggen.dev/ontology/runtime-integration#Integration")}
+    },
+    %{
+      id: "ash-pplan-standing-pack/030_standings",
+      pack: "priv/ggen/ash-pplan-standing-pack/ontology.ttl",
+      gate: "priv/ggen/ash-pplan-standing-pack/gates/030_standings.rq",
+      mutate: {RDF.iri("https://w3id.org/ash-pplan/standing#standingName"), :any_object}
+    }
+  ]
+
+  @tautological_gate """
+  PREFIX ap: <https://w3id.org/ash-pplan#>
+  SELECT ?s ?p ?o WHERE { ?s ?p ?o }
+  """
+
+  defp fixture_path!(rel) do
+    abs = Path.join(@root, rel)
+    unless File.exists?(abs), do: flunk("fixture missing: #{abs}")
+    abs
+  end
+
+  defp read_graph(rel), do: rel |> fixture_path!() |> RDF.Turtle.read_file!()
+  defp read_gate(rel), do: rel |> fixture_path!() |> File.read!()
+
+  defp run_gate(graph, gate_text) do
+    case SPARQL.execute_query(graph, gate_text) do
+      %SPARQL.Query.Result{results: results} -> results
+      other -> flunk("SPARQL execution failed: #{inspect(other)}")
+    end
+  end
+
+  defp mutate_drop_pattern(graph, {pred_iri, object}) do
+    pred = RDF.iri(pred_iri)
+    obj = if object == :any_object, do: :any, else: object
+    triples = Enum.filter(graph, fn {_s, p, o} -> p == pred and (obj == :any or o == obj) end)
+
+    case triples do
+      [] -> flunk("mutation target not found in fixture: #{pred} / #{inspect(object)}")
+      _ -> RDF.Graph.delete(graph, triples)
+    end
+  end
+
+  defp mutation_sensitive?(graph, gate_text, pattern) do
+    original = run_gate(graph, gate_text)
+    mutated = run_gate(mutate_drop_pattern(graph, pattern), gate_text)
+
+    %{
+      original_rows: length(original),
+      mutated_rows: length(mutated),
+      sensitive?: original != [] and mutated == []
+    }
+  end
+
+  setup_all do
+    %{
+      fixtures:
+        Map.new(Enum.with_index(@gates), fn {spec, idx} -> {idx, read_graph(spec.pack)} end)
+    }
+  end
+
+  test "every sampled gate fires on its real pack ontology and drops to empty on mutation", %{
+    fixtures: fixtures
+  } do
+    for {spec, idx} <- Enum.with_index(@gates) do
+      report = mutation_sensitive?(fixtures[idx], read_gate(spec.gate), spec.mutate)
+
+      assert report.original_rows > 0,
+             "gate #{spec.id} fired zero rows against #{spec.pack}"
+
+      assert report.mutated_rows == 0,
+             "gate #{spec.id} still fired #{report.mutated_rows} row(s) after deleting #{inspect(spec.mutate)}"
+    end
+  end
+
+  test "anti-vacuity: a tautological gate fails the mutation-sensitivity check" do
+    graph = read_graph("priv/ggen/ash-pplan-pack/ontology.ttl")
+
+    report =
+      mutation_sensitive?(
+        graph,
+        @tautological_gate,
+        {RDF.iri("https://w3id.org/ash-pplan#status"), :any_object}
+      )
+
+    refute report.sensitive?
+    assert report.original_rows > 0 and report.mutated_rows > 0
+  end
+
+  test "mutation check corrupts the graph in memory only" do
+    rel = "priv/ggen/ash-pplan-pack/ontology.ttl"
+    original_text = File.read!(fixture_path!(rel))
+    graph = read_graph(rel)
+
+    mutated =
+      mutate_drop_pattern(
+        graph,
+        {RDF.iri("https://w3id.org/ash-pplan#status"), :any_object}
+      )
+
+    assert RDF.Graph.triple_count(graph) > RDF.Graph.triple_count(mutated)
+    assert File.read!(fixture_path!(rel)) == original_text
+  end
+end
+
+defmodule AshPPlan.Reactor.RealizationAdapterCourtTest do
+  @moduledoc """
+  Guard court for adapter-binding drift: every `ap:Realization` (adapter, op)
+  pair in the workflow pack ontology must be declared in `adapter.ops/0` and
+  resolve to a validated `Reactor.Step` through `adapter.step/2`.
+  """
+
+  use ExUnit.Case, async: false
+
+  @moduletag :slow
+
+  @ontology_path "priv/ggen/ash-pplan-workflow-pack/ontology.ttl"
+  @min_pairs 25
+
+  defp ontology_pairs do
+    body = File.read!(@ontology_path)
+
+    ~r/ap:Realization.*ap:adapter\s+"([^"]+)"\s*;\s*ap:operation\s+"([^"]+)"/
+    |> Regex.scan(body, capture: :all_but_first)
+    |> Enum.map(fn [adapter, op] -> {String.to_atom(adapter), String.to_atom(op)} end)
+    |> Enum.uniq()
+    |> Enum.sort()
+  end
+
+  test "every ontology (adapter, op) pair is implemented and resolves via adapter.step/2" do
+    pairs = ontology_pairs()
+
+    assert length(pairs) >= @min_pairs,
+           "ontology shrank below #{@min_pairs} realizations (got #{length(pairs)})"
+
+    adapters = AshPPlan.Reactor.adapters()
+
+    for {adapter_id, op} <- pairs do
+      module = Map.fetch!(adapters, adapter_id)
+
+      assert op in module.ops(),
+             "ontology declares unbound realization: #{inspect({adapter_id, op})}"
+
+      assert {:ok, {step, opts}} = module.step(op, [])
+      assert Code.ensure_loaded?(step)
+      assert :ok = AshPPlan.Reactor.validate_step(step)
+      assert Keyword.keyword?(opts)
+    end
+  end
+
+  test "anti-vacuity: an unimplemented op is a typed unsupported refusal" do
+    for {adapter, mod} <- [
+          local: AshPPlan.Reactor.Adapters.Local,
+          durable: AshPPlan.Reactor.Adapters.Durable
+        ] do
+      assert {:error, %{reason: :unsupported, adapter: ^adapter, detail: {:unknown_op, :nope}}} =
+               mod.step(:nope, [])
+    end
+  end
+
+  test "the two historically drifting pairs resolve end to end" do
+    for op <- [:durability_checkpoint, :scheduling_wakeup] do
+      r = %AshPPlan.Realization{
+        capability: "Court.Fixture",
+        provider: :court,
+        binding: %{adapter: :local, op: op}
+      }
+
+      assert {:ok, {step, _opts}} = AshPPlan.Reactor.step_for(r)
+      assert :ok = AshPPlan.Reactor.validate_step(step)
+    end
+  end
+end
+
+# Zach-Daniel-style court for the ap:Provider/ap:Realization semantics of
+# ontology.ttl: providers realize capabilities via adapters, authority never
+# exceeds :construct, and "qualification refuses any authority above
+# :construct; availability is not authority".
+defmodule AshPPlan.Courts.SemanticProviderCourtTest do
+  use ExUnit.Case, async: true
+  @moduletag :slow
+
+  alias AshPPlan.Providers.{Order, Payment, PaymentBackup, Registry}
+
+  # Ontology lane invariant: the provider pool is real and non-empty before any
+  # qualify/resolve assertion runs (anti-vacuity gate).
+  test "generated provider pool is non-empty" do
+    providers = Registry.new([Order, Payment, PaymentBackup]) |> Registry.providers()
+    assert providers != []
+    assert length(providers) == 3
+  end
+
+  test "generated provider qualifies a real requirement within ceiling" do
+    requirement = %{capability: "Order.Admit", authority: :plan}
+    assert :ok == Order.qualify(requirement, %{})
+
+    assert {:ok, realization} = Order.realize(requirement, %{})
+    assert realization.capability == "Order.Admit"
+    assert realization.provider == :order
+    assert realization.binding.adapter == :qf_ledger
+    assert realization.binding.op == :order_admit
+  end
+
+  test "refuses a requirement needing authority above the provider's declared authorities" do
+    # Provider declares ceiling :construct; :do is outside every declared authority.
+    assert {:error,
+            %{reason: :no_qualified_provider, rejected: [], detail: {:authority_refused, :do}}} =
+             Registry.new([Order])
+             |> Registry.resolve(%{capability: "Order.Admit", authority: :do}, %{})
+
+    # Context ceiling below what the requirement wants is likewise refused
+    # before any provider is consulted: availability is not authority.
+    assert {:error,
+            %{
+              reason: :no_qualified_provider,
+              detail: {:authority_exceeds_ceiling, :plan, :observe}
+            }} =
+             Registry.new([Order])
+             |> Registry.resolve(%{capability: "Order.Admit", authority: :plan}, %{
+               ceiling: :observe
+             })
+
+    # Direct qualification at the provider surface also refuses above-ceiling
+    # authority, typed, never crashing.
+    assert {:error, {:authority_exceeds_ceiling, :do}} =
+             Order.qualify(%{capability: "Order.Admit", authority: :do}, %{})
+  end
+
+  test "registry resolution picks the lowest-cost qualified provider" do
+    requirement = %{capability: "Payment.Authorize"}
+
+    assert {:ok, %{provider: provider, reason: reason}} =
+             Registry.new([PaymentBackup, Payment])
+             |> Registry.resolve(requirement, %{})
+
+    assert provider == Payment
+    assert reason =~ "lowest cost"
+  end
+
+  test "a capability with no qualified provider returns a typed no_qualified_provider error" do
+    assert {:error, %{reason: :no_qualified_provider, rejected: rejected}} =
+             Registry.new([Payment, PaymentBackup])
+             |> Registry.resolve(%{capability: "Order.Admit"}, %{})
+
+    assert length(rejected) == 2
+
+    assert Enum.all?(rejected, fn {mod, reason} ->
+             mod in [Payment, PaymentBackup] and reason == :capability_unsupported
+           end)
   end
 end

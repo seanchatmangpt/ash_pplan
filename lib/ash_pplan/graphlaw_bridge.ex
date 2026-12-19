@@ -198,6 +198,7 @@ defmodule AshPPlan.GraphLawBridge do
     str
     |> String.replace("\\", "\\\\")
     |> String.replace("\"", "\\\"")
+    |> String.replace("\r", "\\r")
     |> String.replace("\n", "\\n")
   end
 end

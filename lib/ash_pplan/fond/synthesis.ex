@@ -4,7 +4,7 @@ defmodule AshPPlan.FOND.Synthesis do
   `AshPPlan.FOND` domain.
 
   `AshPPlan.FOND.validate_policy/4` checks a candidate policy. This module
-  constructs one, using the classic fixpoint characterisations of the two
+  constructs one, using the classic fixpoint characterisations of the three
   solution classes (Cimatti, Pistore, Roveri and Traverso, "Weak, strong, and
   strong cyclic planning via symbolic model checking", AIJ 2003), evaluated
   explicitly over the finite transition relation:
@@ -136,7 +136,7 @@ defmodule AshPPlan.FOND.Synthesis do
 
   # -- winning regions -------------------------------------------------------
   #
-  # Both regions are computed with worklists over a predecessor index of
+  # All three regions are computed with worklists over a predecessor index of
   # `{state, action}` edges built once per domain, so a layer only touches the
   # edges into the states that joined the previous layer. The layer semantics
   # (and therefore the chosen actions) are exactly those of the naive
@@ -350,7 +350,7 @@ defmodule AshPPlan.FOND.Synthesis do
   end
 
   # An unsolvable `initial` is never a goal (goals lie inside the winning set
-  # in both modes), and `walk/5` records every visited non-goal state, so
+  # in all three modes), and `walk/5` records every visited non-goal state, so
   # `initial` is always among the keys. The court asserts `initial in witness`.
   defp witness_states(domain, winning, initial) do
     domain

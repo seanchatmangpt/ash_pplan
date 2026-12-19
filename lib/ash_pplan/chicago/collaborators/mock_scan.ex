@@ -92,7 +92,11 @@ defmodule AshPPlan.Chicago.Collaborators.MockScan do
       files: length(files),
       violations: violations,
       unparseable: unparseable,
-      outcome: if(violations == [] and unparseable == [], do: :clean, else: :violations)
+      outcome:
+        if(missing == [] and files != [] and violations == [] and unparseable == [],
+          do: :clean,
+          else: :violations
+        )
     }
   end
 

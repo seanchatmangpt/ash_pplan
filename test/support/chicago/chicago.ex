@@ -52,10 +52,10 @@ defmodule AshPPlan.Test.Chicago do
 
     Code.compile_string(mutated)
 
-    # Module atoms carry BEAM's "Elixir." prefix; a bare String.to_atom of an
-    # alias-looking string produces a DIFFERENT atom and the module is
-    # unreachable through it.
-    String.to_atom("Elixir." <> as)
+    # Module atoms carry BEAM's "Elixir." prefix; a bare String.to_existing_atom
+    # of an alias-looking string produces a DIFFERENT atom and the module is
+    # unreachable through it. Code.compile_string/1 above already interned it.
+    String.to_existing_atom("Elixir." <> as)
   end
 
   @doc """

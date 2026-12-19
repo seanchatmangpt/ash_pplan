@@ -20,7 +20,7 @@ defmodule AshPPlan.Reactor.Durable.CounterfactualTest do
 
   alias AshPPlan.Realization
   alias AshPPlan.Reactor.Durable.{Clock, Counterfactual, Engine}
-  alias AshPPlan.Reactor.Durable.Store.Ets
+  alias AshPPlan.Reactor.Durable.Store.{Dets, Ets}
   alias AshPPlan.Test.{DurableFx, Effects}
 
   defmodule AltEffect do
@@ -205,6 +205,83 @@ defmodule AshPPlan.Reactor.Durable.CounterfactualTest do
              Counterfactual.replay(store, "missing", change: %{})
   end
 
+  test "attempts: 0 runs zero scratch attempts and leaves the scratch run pending", %{
+    store: store,
+    effects: effects
+  } do
+    id = complete(store, effects, "cf-zero-attempts")
+    before = Counterfactual.ledger_digest(store, id)
+
+    assert {:ok, r} = Counterfactual.replay(store, id, change: %{}, attempts: 0)
+    assert r.untouched?
+    assert Counterfactual.ledger_digest(store, id) == before
+    assert r.counterfactual.status == :pending
+    assert r.diff.outcome == %{before: :completed, after: :pending, changed?: true}
+    assert r.diff.standing == %{before: :standing, after: :not_standing, changed?: true}
+    assert r.diff.tasks_reexecuted == []
+  end
+
+  test "replays a non-ETS (Dets) source store with default Ets scratch and explicit scratch_store_module",
+       %{effects: effects} do
+    dets = start_dets_store()
+    id = "cf-dets-src"
+
+    {:ok, _} = Engine.start(dets, DurableFx.attrs(id, effects: effects), store_module: Dets)
+    assert {:parked, _} = Engine.attempt(dets, id, store_module: Dets)
+
+    {:ok, _} =
+      Engine.signal(dets, id, DurableFx.signal_name(), %{released: true}, store_module: Dets)
+
+    assert {:completed, _} = Engine.attempt(dets, id, store_module: Dets)
+    before = Counterfactual.ledger_digest(dets, id, store_module: Dets)
+
+    assert {:ok, default_replay} =
+             Counterfactual.replay(dets, id, store_module: Dets, change: %{})
+
+    assert default_replay.untouched?
+    assert default_replay.diff.empty?
+    assert default_replay.counterfactual.status == :completed
+    assert Counterfactual.ledger_digest(dets, id, store_module: Dets) == before
+
+    {:ok, scratch_ets} = Ets.start_link()
+    on_exit(fn -> if Process.alive?(scratch_ets), do: GenServer.stop(scratch_ets) end)
+
+    assert {:ok, explicit_replay} =
+             Counterfactual.replay(dets, id,
+               store_module: Dets,
+               scratch: scratch_ets,
+               scratch_store_module: Ets,
+               change: %{provider: %{commit_shipment: alt_binding()}}
+             )
+
+    assert explicit_replay.untouched?
+    assert explicit_replay.diff.tasks_reexecuted == [:commit_shipment]
+    assert Ets.get_run(scratch_ets, id).status == :completed
+    assert Counterfactual.ledger_digest(dets, id, store_module: Dets) == before
+  end
+
+  defp start_dets_store do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "ash_pplan_cf_#{System.unique_integer([:positive, :monotonic])}.dets"
+      )
+
+    {:ok, dets} = Dets.start_link(path: path)
+
+    on_exit(fn ->
+      try do
+        if Process.alive?(dets), do: GenServer.stop(dets)
+      catch
+        :exit, _ -> :ok
+      end
+
+      File.rm(path)
+    end)
+
+    dets
+  end
+
   defp flatten(term) when is_tuple(term),
     do: [term | term |> Tuple.to_list() |> Enum.flat_map(&flatten/1)]
 
@@ -253,9 +330,8 @@ defmodule AshPPlan.Reactor.Durable.CounterfactualTest do
       Application.put_env(:ash_pplan, :digest_module, TestOnlyDigest)
       injected_digest = Counterfactual.ledger_digest(store, run_id, [])
 
-      assert is_binary(injected_digest)
+      assert <<_::binary-size(64)>> = injected_digest
       refute injected_digest == default_digest
-      assert byte_size(injected_digest) == 64
     end
   end
 end

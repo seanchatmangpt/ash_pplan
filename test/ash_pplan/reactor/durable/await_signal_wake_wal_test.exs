@@ -236,6 +236,18 @@ defmodule AshPPlan.Reactor.Durable.AwaitSignalWakeWalTest do
     end
   end
 
+  defp reopen_wal!(wal, path, holder) do
+    :ok = Wal.close(wal)
+    assert {:ok, %Wal{} = wal2} = Wal.open(path)
+    Agent.update(holder, fn _ -> wal2 end)
+    wal2
+  end
+
+  defp assert_not_runnable(wal, run_id) do
+    refute Engine.runnable?(wal, Wal.get_run(wal, run_id), Clock.now(), @wal)
+    refute run_id in Engine.runnable(wal, Clock.now(), @wal)
+  end
+
   defp gate_iri, do: Project.Reactor.step_iri(model(), :gate)
   defp dispatch_iri, do: Project.Reactor.step_iri(model(), :dispatch)
 
@@ -266,29 +278,21 @@ defmodule AshPPlan.Reactor.Durable.AwaitSignalWakeWalTest do
 
     # -- 2. no process is held for the parked run -------------------------------------------
     assert processes_held_by_run(wal) == []
-    # and the run is not runnable: level-triggered scheduling has nothing to do until a signal
-    refute Engine.runnable?(wal, parked, Clock.now(), @wal)
-    refute run_id in Engine.runnable(wal, Clock.now(), @wal)
+    assert_not_runnable(wal, run_id)
 
     # -- 3. non-vacuity: a wrong signal name is stored but is NOT a wake --------------------
     assert {:ok, _} = Engine.signal(wal, run_id, @wrong_signal, %{reason: :noise}, @wal)
-    refute Engine.runnable?(wal, Wal.get_run(wal, run_id), Clock.now(), @wal)
-    refute run_id in Engine.runnable(wal, Clock.now(), @wal)
-    # wake/3 answers :ok (parked, not terminal) and leaves the label honest: still :waiting
+    assert_not_runnable(wal, run_id)
     assert :ok = Engine.wake(wal, run_id, @wal)
     assert Wal.get_run(wal, run_id).status == :waiting
-    # a forced attempt (attempt/3 is not gated by runnable?) re-parks on the same waiter
     assert {:parked, :waiting} = Engine.attempt(wal, run_id, @wal)
     assert Testing.waiting_on(wal, run_id, @wal) == [@signal]
     assert Effects.count(fx, :dispatch) == 0
     assert recorded(wal, run_id, gate_iri()) == nil
-    # the wrong-name signal is still unconsumed (nobody waits on it)
     assert [%{name: @wrong_signal, consumed_at: nil}] = Wal.signals(wal, run_id)
 
     # -- 4. restart twin: close the store, reopen the WAL from disk ---------------------------
-    :ok = Wal.close(wal)
-    assert {:ok, %Wal{} = wal2} = Wal.open(path)
-    Agent.update(holder, fn _ -> wal2 end)
+    wal2 = reopen_wal!(wal, path, holder)
 
     rehydrated = Wal.get_run(wal2, run_id)
     assert rehydrated.status == :waiting
@@ -386,7 +390,8 @@ defmodule AshPPlan.Reactor.Durable.AwaitSignalWakeWalTest do
     assert await_event.attributes.undone == false
 
     assert await_event.attributes.output_digest ==
-             AshPPlan.Digest.hash(:erlang.term_to_binary(@payload)) |> AshPPlan.Digest.hex()
+             AshPPlan.Digest.hash(:erlang.term_to_binary(@payload, [:deterministic]))
+             |> AshPPlan.Digest.hex()
 
     assert Enum.any?(
              events,
@@ -399,9 +404,7 @@ defmodule AshPPlan.Reactor.Durable.AwaitSignalWakeWalTest do
     assert json =~ "\"events\"" and json =~ "#step-gate" and json =~ "run_ended"
 
     # -- 8. the completed ledger is durable: a second reopen reads the same standing --------
-    :ok = Wal.close(wal2)
-    assert {:ok, %Wal{} = wal3} = Wal.open(path)
-    Agent.update(holder, fn _ -> wal3 end)
+    wal3 = reopen_wal!(wal2, path, holder)
     assert Wal.get_run(wal3, run_id).status == :completed
     assert recorded(wal3, run_id, gate_iri()) == @payload
     assert {:ok, events3} = LedgerOCEL.events(wal3, run_id, @wal)
@@ -414,20 +417,13 @@ defmodule AshPPlan.Reactor.Durable.AwaitSignalWakeWalTest do
     assert {:ok, _} = Engine.start(wal, attrs(run_id, fx), @wal)
     assert {:parked, :waiting} = Engine.attempt(wal, run_id, @wal)
 
-    :ok = Wal.close(wal)
-    assert {:ok, %Wal{} = wal2} = Wal.open(path)
-    Agent.update(holder, fn _ -> wal2 end)
+    wal2 = reopen_wal!(wal, path, holder)
 
-    # Name-matched wake law (S02-M5): a wrong-name unconsumed signal is NOT a wake. The run is
-    # not runnable, so a scheduler draining `Engine.runnable/3` never spins on it.
     assert {:ok, _} = Engine.signal(wal2, run_id, @wrong_signal, @payload, @wal)
-    refute Engine.runnable?(wal2, Wal.get_run(wal2, run_id), Clock.now(), @wal)
-    refute run_id in Engine.runnable(wal2, Clock.now(), @wal)
+    assert_not_runnable(wal2, run_id)
     assert :ok = Engine.wake(wal2, run_id, @wal)
     assert Wal.get_run(wal2, run_id).status == :waiting
 
-    # A forced attempt (attempt/3 is not gated by runnable?) re-parks on the same waiter; the
-    # wrong-name signal is left stored, unconsumed, for a later waiter of that name.
     assert {:parked, :waiting} = Engine.attempt(wal2, run_id, @wal)
     assert Wal.get_run(wal2, run_id).status == :waiting
     assert Testing.waiting_on(wal2, run_id, @wal) == [@signal]
@@ -439,15 +435,11 @@ defmodule AshPPlan.Reactor.Durable.AwaitSignalWakeWalTest do
     assert processes_held_by_run(wal2) == []
     refute run_id in Engine.runnable(wal2, Clock.now(), @wal)
 
-    # no run_ended event while parked
     assert {:ok, events} = LedgerOCEL.events(wal2, run_id, @wal)
     refute Enum.any?(events, &(&1.activity == "run_ended"))
     refute Enum.any?(events, &(&1.attributes[:task] && &1.attributes.task =~ "#step-gate"))
 
-    # The not-runnable state survives a second restart (the law reads rows, not memory).
-    :ok = Wal.close(wal2)
-    assert {:ok, %Wal{} = wal3} = Wal.open(path)
-    Agent.update(holder, fn _ -> wal3 end)
+    wal3 = reopen_wal!(wal2, path, holder)
     refute run_id in Engine.runnable(wal3, Clock.now(), @wal)
     assert [%{name: @wrong_signal, consumed_at: nil}] = Wal.signals(wal3, run_id)
 
@@ -464,5 +456,161 @@ defmodule AshPPlan.Reactor.Durable.AwaitSignalWakeWalTest do
     assert %{consumed_at: %DateTime{}} = Enum.find(sigs, &(&1.name == @signal))
     assert %{consumed_at: nil} = Enum.find(sigs, &(&1.name == @wrong_signal))
     assert Wal.waiters(wal3, run_id) == []
+  end
+end
+
+defmodule AshPPlan.Reactor.Durable.DetsTerminateLockReleaseTest do
+  @moduledoc """
+  A failing `:dets.sync` in terminate/2 must not crash the server's shutdown: before the change
+  terminate/2 raised, so `GenServer.stop/2` exited. After it, stop returns and the same path
+  reopens.
+  """
+  use ExUnit.Case, async: true
+  @moduletag :slow
+
+  alias AshPPlan.Reactor.Durable.Store.Dets
+
+  test "terminate does not raise when sync fails, and the path reopens" do
+    path =
+      Path.join(System.tmp_dir!(), "dets_term_#{System.unique_integer([:positive])}.dets")
+
+    on_exit(fn -> File.rm(path) end)
+
+    Process.flag(:trap_exit, true)
+    {:ok, pid} = Dets.start_link(path: path)
+
+    # close the table inside the owning server so :dets.sync/1 raises ArgumentError in terminate/2
+    :sys.replace_state(pid, fn %{tab: tab} = st ->
+      :ok = :dets.close(tab)
+      st
+    end)
+
+    GenServer.stop(pid, :normal)
+    refute Process.alive?(pid)
+
+    assert {:ok, pid2} = Dets.start_link(path: path)
+    GenServer.stop(pid2, :normal)
+  end
+end
+
+defmodule AshPPlan.Reactor.Durable.UnwindUndoableRaiseTest do
+  @moduledoc """
+  An `undoable?` check that raises leaves the checkpoint unresolved and logged, not silently skipped.
+  """
+  use ExUnit.Case, async: true
+  @moduletag :slow
+
+  import ExUnit.CaptureLog
+
+  alias AshPPlan.Reactor.Durable.{Key, Unwind}
+  alias AshPPlan.Reactor.Durable.Store.Ets
+
+  defmodule BadCan do
+    @moduledoc false
+    def can?(_step, _capability), do: raise(ArgumentError, "boom")
+  end
+
+  defmodule UndoOk do
+    @moduledoc false
+    use Reactor.Step
+    @impl true
+    def run(_args, _ctx, _opts), do: {:ok, :done}
+    @impl true
+    def undo(_value, _args, _ctx, _opts), do: :ok
+  end
+
+  defmodule MarkUndoneFailStore do
+    @moduledoc false
+    defdelegate get_run(store, run_id), to: Ets
+    defdelegate checkpoints(store, run_id), to: Ets
+    defdelegate standing(store, run_id), to: Ets
+    defdelegate claim_undo(store, run_id, step_key, now), to: Ets
+    defdelegate release_undo(store, run_id, step_key), to: Ets
+    def mark_undone(_store, _run_id, _step_key, _now), do: {:error, :mark_boom}
+  end
+
+  test "raising can?/2 reports the checkpoint unresolved and logs the class" do
+    {:ok, store} = Ets.start_link()
+
+    {:ok, _} =
+      Ets.start_run(store, %{
+        id: "ur1",
+        context: %{
+          AshPPlan.Reactor.context_key() => %{subject: "ni:///sha-512;court", workflow: :court}
+        }
+      })
+
+    {:ok, _} =
+      Ets.record(store, "ur1", Key.for_name(:a), Key.label(:a), :out, %{
+        impl: {BadCan, []},
+        args: %{},
+        name: :a
+      })
+
+    log =
+      capture_log(fn ->
+        assert {:ok, [label]} = Unwind.run(store, "ur1", store_module: Ets)
+        assert label == Key.label(:a)
+      end)
+
+    assert log =~ "ArgumentError"
+  end
+
+  test "missing or invalid compensator escalates algedonically without marking segment unwound" do
+    fwd_uri =
+      "ni:///sha-512;" <> Base.url_encode64(:crypto.hash(:sha512, "seg-missing"), padding: false)
+
+    segments = [
+      %{
+        segment_name: "missing_comp",
+        forward_receipt: %{receipt_kind: "FORWARD", envelope_digest_ni: fwd_uri}
+      },
+      %{
+        segment_name: "invalid_comp",
+        compensator: :not_a_compensator,
+        forward_receipt: %{receipt_kind: "FORWARD", envelope_digest_ni: fwd_uri}
+      }
+    ]
+
+    log =
+      capture_log(fn ->
+        assert {:ok,
+                %{unwound_segments: [], compensation_receipts: receipts, duplicate_commits: 0}} =
+                 Unwind.unwind_segments(segments, :"0xE897")
+
+        assert length(receipts) == 2
+        assert Enum.all?(receipts, &(&1.receipt_kind == "ALGEDONIC_ESCALATION"))
+        assert Enum.all?(receipts, &(&1.compensates_receipt_uri == fwd_uri))
+      end)
+
+    assert log =~ "missing_or_invalid_compensator"
+  end
+
+  test "mark_undone failure reports mark_undone_failed, leaves checkpoint standing, and releases undo claim" do
+    {:ok, store} = Ets.start_link()
+
+    {:ok, _} =
+      Ets.start_run(store, %{
+        id: "um1",
+        context: %{
+          AshPPlan.Reactor.context_key() => %{subject: "ni:///sha-512;court", workflow: :court}
+        }
+      })
+
+    key = Key.for_name(:a)
+    label = Key.label(:a)
+
+    {:ok, _} =
+      Ets.record(store, "um1", key, label, :out, %{
+        impl: {UndoOk, []},
+        args: %{},
+        name: :a
+      })
+
+    assert {:error, [{:mark_undone_failed, ^label, :mark_boom}]} =
+             Unwind.run(store, "um1", store_module: MarkUndoneFailStore)
+
+    assert Enum.any?(Ets.standing(store, "um1"), &(&1.step_key == key))
+    assert {:ok, _} = Ets.claim_undo(store, "um1", key, DateTime.utc_now())
   end
 end

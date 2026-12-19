@@ -2,9 +2,9 @@ defmodule AshPPlan.ReleaseReceipt do
   @moduledoc """
   Content-addressed evidence about one exact release head.
 
-  `planning/archive/ship_v26_9_6.hddl` makes `observed` and `receipted` release goals,
-  and `AGENTS.md` requires CI against an exact head before a release may claim
-  `ALIVE` standing.
+  The archived `planning/archive/ship_v26_9_6.hddl` (v26.9.6) makes `observed`
+  and `receipted` release goals, and `AGENTS.md` requires CI against an exact
+  head before a release may claim `ALIVE` standing.
 
   The receipt binds the Git commit identity to every semantic/manufactured
   input the release gate depends on. Source digests are captured at compile
@@ -113,19 +113,35 @@ defmodule AshPPlan.ReleaseReceipt do
       receipt.sources
       |> Enum.sort()
       |> Enum.map_join(",\n", fn {name, source_digest} ->
-        ~s(    "#{name}": "#{source_digest}")
+        ~s(    "#{json_escape(name)}": "#{json_escape(source_digest)}")
       end)
 
     """
     {
-      "release": "#{receipt.release}",
-      "head": "#{receipt.head}",
-      "digest": "#{receipt.digest}",
+      "release": "#{json_escape(receipt.release)}",
+      "head": "#{json_escape(receipt.head)}",
+      "digest": "#{json_escape(receipt.digest)}",
       "sources": {
     #{sources}
       }
     }
     """
+  end
+
+  defp json_escape(str) when is_binary(str) do
+    for <<c::utf8 <- str>>, into: "" do
+      case c do
+        ?" -> "\\\""
+        ?\\ -> "\\\\"
+        ?\b -> "\\b"
+        ?\f -> "\\f"
+        ?\n -> "\\n"
+        ?\r -> "\\r"
+        ?\t -> "\\t"
+        c when c < 0x20 -> "\\u" <> (c |> Integer.to_string(16) |> String.pad_leading(4, "0"))
+        c -> <<c::utf8>>
+      end
+    end
   end
 
   defp validate_head!(head_sha) do

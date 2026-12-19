@@ -115,15 +115,16 @@ defmodule AshPPlan.Reactor.DomainActionTenantCourtTest do
 
       assert still_a.body == "alpha-v2"
 
-      # Anti-vacuity: cross-tenant destroy from tenant-b against tenant-a's record leaves it intact.
-      _ =
-        DomainAction.run(
-          %{record: updated_a},
-          ctx_b,
-          resource: TenantNote,
-          action: :destroy,
-          kind: :destroy
-        )
+      # Anti-vacuity: cross-tenant destroy from tenant-b against tenant-a's record fails closed
+      # and leaves tenant-a's record intact.
+      assert {:error, _} =
+               DomainAction.run(
+                 %{record: updated_a},
+                 ctx_b,
+                 resource: TenantNote,
+                 action: :destroy,
+                 kind: :destroy
+               )
 
       assert {:ok, [still_there]} =
                DomainAction.run(%{}, ctx_a, resource: TenantNote, action: :read, kind: :read)
@@ -267,6 +268,53 @@ defmodule AshPPlan.Reactor.DomainActionTenantCourtTest do
 
       assert record.body == "via-action-run"
       assert record.tenant_id == "tenant-gateway"
+    end
+  end
+end
+
+defmodule AshPPlan.Reactor.GenericActionBridgeCourtTest do
+  @moduledoc """
+  Chicago court for the generated Reactor-as-generic-action bridge: a real
+  Ash resource with a real generic action whose `run` is a real Reactor
+  module, executed through `Ash.run_action/1`. No mocks.
+  """
+
+  use ExUnit.Case, async: false
+
+  @moduletag :slow
+
+  alias AshPPlan.Reactor.GenericActionBridge
+
+  test "runs the bound Reactor through the real Ash generic action" do
+    assert :ok = GenericActionBridge.check_input_mapping()
+
+    assert {:ok, %{bridged: %{value: 21}}} =
+             GenericActionBridge
+             |> Ash.ActionInput.for_action(:run_reactor, %{value: 21})
+             |> Ash.run_action()
+  end
+
+  test "accepts actor and tenant options on ActionInput and returns bridged arguments" do
+    # Note: the upstream generated GenericActionBridge.Workflow currently discards
+    # `_context` and defines no policy authorizer, so this asserts only that
+    # passing actor/tenant through Ash.run_action/1 succeeds with the mapped input.
+    assert {:ok, %{bridged: %{value: 2}}} =
+             GenericActionBridge
+             |> Ash.ActionInput.for_action(:run_reactor, %{value: 2},
+               actor: %{id: "a-1"},
+               tenant: "t-1"
+             )
+             |> Ash.run_action()
+  end
+
+  test "missing or non-integer required argument is refused by Ash before the Reactor runs" do
+    for params <- [%{}, %{value: "not-an-int"}] do
+      assert {:error, error} =
+               GenericActionBridge
+               |> Ash.ActionInput.for_action(:run_reactor, params)
+               |> Ash.run_action()
+
+      assert Exception.message(error) =~ "value"
     end
   end
 end

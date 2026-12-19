@@ -395,7 +395,7 @@ defmodule AshPPlan.Cron.FondPolicy do
   defp declared_k_max_law(policy, k_max) do
     case Lease.declared_k_max(policy) do
       {:ok, declared} ->
-        if k_max == declared do
+        if is_integer(k_max) and k_max === declared do
           :ok
         else
           {:error,

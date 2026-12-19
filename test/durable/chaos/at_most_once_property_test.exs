@@ -13,12 +13,12 @@ defmodule AshPPlan.Chaos.AtMostOncePropertyTest do
   feeds the check an observation corrupted to violate the invariant and requires it to fail.
   """
   use ExUnit.Case, async: false
-  @moduletag :slow
   use ExUnitProperties
 
   alias AshPPlan.Test.Chaos.{Generators, Harness, Invariants}
 
   @moduletag :chaos
+  @moduletag :slow
   @moduletag timeout: 300_000
 
   setup do
@@ -36,7 +36,7 @@ defmodule AshPPlan.Chaos.AtMostOncePropertyTest do
     good = Harness.run(%{tasks: [%{kind: :count, deps: [], k: 0}], ops: [:attempt]})
     assert :ok == Invariants.check(:at_most_once, good)
 
-    assert {:error, _} =
+    assert {:error, {:effect_repeated, [{{:t, 0}, 2}]}} =
              Invariants.check(
                :at_most_once,
                AshPPlan.Test.Chaos.Sabotage.violate(:at_most_once, good)

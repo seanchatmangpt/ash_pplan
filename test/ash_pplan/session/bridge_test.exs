@@ -42,7 +42,9 @@ defmodule AshPPlan.Session.BridgeTest do
     assert {:error, :not_parked} = Bridge.signal(store, "sess-2", "step_up", %{}, @opts)
     assert {:error, :no_such_run} = Bridge.signal(store, "ghost", "step_up", %{}, @opts)
 
-    assert :erlang.term_to_binary(Dets.get_run(store, "sess-2")) == :erlang.term_to_binary(before)
+    assert :erlang.term_to_binary(Dets.get_run(store, "sess-2"), [:deterministic]) ==
+             :erlang.term_to_binary(before, [:deterministic])
+
     assert Dets.signals(store, "sess-2") == before_sigs
   end
 

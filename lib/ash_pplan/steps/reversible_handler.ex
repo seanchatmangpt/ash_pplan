@@ -43,11 +43,24 @@ defmodule AshPPlan.Steps.ReversibleHandler do
   # absent inverse makes `undo/4` fail closed anyway). `:compensate` stays true.
   @impl true
   def can?(%{impl: {_mod, options}}, :undo) when is_list(options),
-    do: Keyword.get(options, :inverse) != nil
+    do: valid_handler?(Keyword.get(options, :inverse))
 
   def can?(_step, :undo), do: false
   def can?(_step, :compensate), do: true
   def can?(_step, _capability), do: false
+
+  defp valid_handler?(h) when is_function(h, 2), do: true
+
+  defp valid_handler?({mod, opts})
+       when is_atom(mod) and not is_boolean(mod) and not is_nil(mod) and is_list(opts),
+       do: true
+
+  defp valid_handler?({mod, fun})
+       when is_atom(mod) and not is_boolean(mod) and not is_nil(mod) and is_atom(fun),
+       do: true
+
+  defp valid_handler?(mod) when is_atom(mod) and not is_boolean(mod) and not is_nil(mod), do: true
+  defp valid_handler?(_), do: false
 
   # Retry bound: `:retry` is returned only while `context.current_try` (injected by
   # Reactor's step runner, 0 on first attempt) is below the optional `:max_retries`
@@ -65,13 +78,19 @@ defmodule AshPPlan.Steps.ReversibleHandler do
   end
 
   defp retries_allowed?(context, options) do
-    case Keyword.get(options, :max_retries) do
-      max when is_integer(max) and max >= 0 ->
+    case Keyword.fetch(options, :max_retries) do
+      :error ->
+        true
+
+      {:ok, nil} ->
+        true
+
+      {:ok, max} when is_integer(max) and max >= 0 ->
         current = if is_map(context), do: Map.get(context, :current_try, 0), else: 0
         is_integer(current) and current < max
 
-      _ ->
-        true
+      {:ok, _invalid} ->
+        false
     end
   end
 
@@ -92,16 +111,19 @@ defmodule AshPPlan.Steps.ReversibleHandler do
     end
   end
 
-  defp invoke(nil, _arguments, _context), do: {:error, {:invalid_handler, nil}}
+  defp invoke(handler, _arguments, _context) when is_boolean(handler) or is_nil(handler),
+    do: {:error, {:invalid_handler, handler}}
 
   defp invoke(handler, arguments, context) when is_function(handler, 2),
     do: handler.(arguments, context)
 
-  defp invoke({mod, opts}, arguments, context) when is_atom(mod) and is_list(opts),
-    do: mod.run(arguments, context, opts)
+  defp invoke({mod, opts}, arguments, context)
+       when is_atom(mod) and not is_boolean(mod) and not is_nil(mod) and is_list(opts),
+       do: mod.run(arguments, context, opts)
 
-  defp invoke({mod, fun}, arguments, context) when is_atom(mod) and is_atom(fun),
-    do: apply(mod, fun, [arguments, context])
+  defp invoke({mod, fun}, arguments, context)
+       when is_atom(mod) and not is_boolean(mod) and not is_nil(mod) and is_atom(fun),
+       do: apply(mod, fun, [arguments, context])
 
   defp invoke(mod, arguments, context) when is_atom(mod),
     do: mod.run(arguments, context, [])
@@ -122,8 +144,13 @@ defmodule AshPPlan.Steps.ReversibleHandler do
     end
   end
 
-  defp step_module({mod, opts}) when is_atom(mod) and is_list(opts), do: {mod, opts}
-  defp step_module(mod) when is_atom(mod) and not is_nil(mod), do: {mod, []}
+  defp step_module({mod, opts})
+       when is_atom(mod) and not is_boolean(mod) and not is_nil(mod) and is_list(opts),
+       do: {mod, opts}
+
+  defp step_module(mod) when is_atom(mod) and not is_boolean(mod) and not is_nil(mod),
+    do: {mod, []}
+
   defp step_module(_), do: nil
 
   defp normalize_undo(:ok), do: :ok

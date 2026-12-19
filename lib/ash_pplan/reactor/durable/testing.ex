@@ -16,8 +16,6 @@ defmodule AshPPlan.Reactor.Durable.Testing do
 
   alias AshPPlan.Reactor.Durable.{Clock, Engine, Key, Status}
 
-  @default_store_module AshPPlan.Reactor.Durable.Store.Ets
-
   @type store :: pid() | atom()
 
   @doc """
@@ -34,7 +32,9 @@ defmodule AshPPlan.Reactor.Durable.Testing do
   defp drain(_store, _opts, 0, acc), do: Enum.reverse(acc)
 
   defp drain(store, opts, rounds, acc) do
-    case Engine.runnable(store, Clock.now()) do
+    runnable_opts = Keyword.take(opts, [:store_module])
+
+    case Engine.runnable(store, Clock.now(), runnable_opts) do
       [] ->
         if opts[:advance] == :next_deadline and advance_to_next_deadline(store, opts) do
           drain(store, opts, rounds - 1, acc)
@@ -81,8 +81,8 @@ defmodule AshPPlan.Reactor.Durable.Testing do
   def recorded(store, run_id, name) do
     key = Key.for_name(name)
 
-    case Enum.find(Engine.steps(store, run_id), &(&1.step_key == key)) do
-      nil -> nil
+    case Enum.find(Engine.steps(store, run_id), :__missing__, &(&1.step_key == key)) do
+      :__missing__ -> nil
       cp -> cp.output
     end
   end
@@ -92,7 +92,6 @@ defmodule AshPPlan.Reactor.Durable.Testing do
   def status(store, run_id) do
     case Engine.fetch(store, run_id) do
       %{status: status} -> status
-      {:ok, %{status: status}} -> status
       _ -> nil
     end
   end
@@ -124,5 +123,5 @@ defmodule AshPPlan.Reactor.Durable.Testing do
   def waiting_on(store, run_id, opts \\ []),
     do: store_module(opts).waiters(store, run_id) |> Enum.map(& &1.name)
 
-  defp store_module(opts), do: Keyword.get(opts, :store_module, @default_store_module)
+  defp store_module(opts), do: AshPPlan.Reactor.Durable.Run.store_module(opts)
 end

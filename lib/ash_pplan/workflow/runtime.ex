@@ -224,8 +224,7 @@ defmodule AshPPlan.Workflow.Runtime do
   # ---- durable path: thin over Durable.Engine ----
 
   defp start_durable(state, store, inputs, opts) do
-    run_id =
-      Keyword.get_lazy(opts, :run_id, fn -> "wf-run-#{System.unique_integer([:positive])}" end)
+    run_id = run_id(opts)
 
     attrs = %{
       id: run_id,
@@ -236,11 +235,15 @@ defmodule AshPPlan.Workflow.Runtime do
       parent: Keyword.get(opts, :parent)
     }
 
-    {:ok, _record} = Engine.start(store, attrs, engine_opts(opts))
+    case Engine.start(store, attrs, engine_opts(opts)) do
+      {:ok, nil} ->
+        {:error, %{reason: :run_not_found, run_id: run_id}}
 
-    state
-    |> Map.merge(%{store: store, run_id: run_id, inputs: inputs})
-    |> attempt_durable(opts)
+      {:ok, _record} ->
+        state
+        |> Map.merge(%{store: store, run_id: run_id, inputs: inputs})
+        |> attempt_durable(opts)
+    end
   end
 
   defp attempt_durable(%{store: store, run_id: run_id} = state, opts) do
@@ -320,8 +323,7 @@ defmodule AshPPlan.Workflow.Runtime do
   def cancel(_state, _opts), do: {:error, %{reason: :not_a_durable_run}}
 
   defp execute(state, reactor, inputs, opts) do
-    run_id =
-      Keyword.get_lazy(opts, :run_id, fn -> "wf-run-#{System.unique_integer([:positive])}" end)
+    run_id = run_id(opts)
 
     context = opts |> Keyword.get(:context, %{}) |> Map.put(:run_id, run_id)
     started_at = AshPPlan.Reactor.Durable.Clock.now()
@@ -336,6 +338,9 @@ defmodule AshPPlan.Workflow.Runtime do
       started_mono: started_mono
     )
   end
+
+  defp run_id(opts),
+    do: Keyword.get_lazy(opts, :run_id, fn -> "wf-run-#{System.unique_integer([:positive])}" end)
 
   defp wrap_input(%{input: _} = inputs), do: inputs
   defp wrap_input(inputs), do: %{input: inputs}
@@ -407,7 +412,7 @@ defmodule AshPPlan.Workflow.Runtime do
          %{provider: mod} <- Map.get(state.resolutions, task) do
       {Registry.seal(state.registry, mod, {:failed, task}), mod, task}
     else
-      _ -> {state.registry, nil, task}
+      nil -> {state.registry, nil, task}
     end
   end
 
@@ -415,7 +420,14 @@ defmodule AshPPlan.Workflow.Runtime do
   defp failed_step(reason, ids) do
     names = reason |> collect_names([]) |> Enum.reverse()
 
-    Enum.find_value(names, fn n -> Enum.find(ids, &step_matches?(n, &1)) end)
+    case Enum.find_value(names, fn n ->
+           Enum.find_value(ids, fn id ->
+             if step_matches?(n, id), do: {:found, id}
+           end)
+         end) do
+      {:found, id} -> id
+      nil -> nil
+    end
   end
 
   defp step_matches?(name, id) do
@@ -442,11 +454,15 @@ defmodule AshPPlan.Workflow.Runtime do
 
   def resume(%{store: store, run_id: run_id, observation: %{state: :halted}} = state, opts) do
     case Keyword.get(opts, :signal) do
-      {name, payload} -> {:ok, _} = Engine.signal(store, run_id, name, payload, engine_opts(opts))
-      _ -> :ok
-    end
+      {name, payload} ->
+        case Engine.signal(store, run_id, name, payload, engine_opts(opts)) do
+          {:ok, _} -> attempt_durable(state, opts)
+          {:error, reason} -> {:error, %{reason: reason, run_id: run_id}}
+        end
 
-    attempt_durable(state, opts)
+      _ ->
+        attempt_durable(state, opts)
+    end
   end
 
   def resume(%{store: store, observation: %{state: :failed}} = state, opts) do
@@ -477,7 +493,9 @@ defmodule AshPPlan.Workflow.Runtime do
     with task when not is_nil(task) <- task,
          %{} = t <- Map.get(by_id, task),
          {:ok, r} <-
-           failover_resolve(state.registry, t, Keyword.get(opts, :ceiling, :construct)) do
+           Registry.resolve(state.registry, requirement(t), %{
+             ceiling: Keyword.get(opts, :ceiling, :construct)
+           }) do
       attempt = state.attempt + 1
 
       next =
@@ -496,13 +514,10 @@ defmodule AshPPlan.Workflow.Runtime do
         {:error,
          %{reason: :no_qualified_provider, task: state.observation.failed_task, detail: detail}}
 
-      _ ->
+      nil ->
         {:error, %{reason: :not_resumable, state: :failed, detail: :unknown_failed_task}}
     end
   end
-
-  defp failover_resolve(registry, task, ceiling),
-    do: Registry.resolve(registry, requirement(task), %{ceiling: ceiling})
 
   @doc "Compact structural view of a workflow."
   @spec inspect(term()) :: {:ok, map()} | {:error, map()}

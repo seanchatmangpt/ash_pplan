@@ -2,13 +2,13 @@ defmodule AshPPlan.ProcessEvidenceTest do
   use ExUnit.Case, async: true
   @moduletag :slow
 
+  alias AshPPlan.Examples.UltraCode.Steps
   alias AshPPlan.ProcessEvidence
   alias AshPPlan.Workflow.Runtime
-  alias AshPPlan.Examples.UltraCode.Steps
 
   @frontier [%{id: :a, status: :open, deps: []}, %{id: :b, status: :open, deps: [:a]}]
 
-  test "real run receipt becomes attempted/succeeded pairs exported as OCEL 2 JSON" do
+  test "real run receipt exports OCEL 2 JSON with zero undeclared attributes" do
     {:ok, s} = Runtime.run(Steps.workflow(), %{frontier: @frontier}, providers: [Steps.Local])
     assert s.observation.state == :succeeded
     reals = Map.new(s.resolutions, fn {k, v} -> {k, inspect(v.provider)} end)
@@ -33,7 +33,20 @@ defmodule AshPPlan.ProcessEvidenceTest do
              "WorkflowRun"
            ]
 
-    assert Enum.all?(doc["events"], fn e -> length(e["relationships"]) == 3 end)
+    assert Enum.all?(doc["events"], &(length(&1["relationships"]) == 3))
+
+    declared =
+      Map.new(doc["eventTypes"], fn t ->
+        {t["name"], MapSet.new(t["attributes"], & &1["name"])}
+      end)
+
+    undeclared =
+      for e <- doc["events"],
+          a <- e["attributes"] || [],
+          not MapSet.member?(Map.get(declared, e["type"], MapSet.new()), a["name"]),
+          do: {e["id"], a["name"]}
+
+    assert undeclared == []
   end
 
   test "failed run emits failed event and stops" do
@@ -50,11 +63,9 @@ defmodule AshPPlan.ProcessEvidenceTest do
     refute Enum.any?(evs, &(&1.activity == "task_succeeded" and &1.attributes.task == "execute"))
   end
 
-  test "unsupported format is a typed refusal" do
+  test "unsupported format and nil timestamp return typed refusals" do
     assert {:error, %{reason: :unsupported_format}} = ProcessEvidence.export([], :xes)
-  end
 
-  test "nil timestamp is a typed refusal, not a raise" do
     ev = %ProcessEvidence.Event{
       id: "e1",
       activity: "task_attempted",
@@ -66,35 +77,11 @@ defmodule AshPPlan.ProcessEvidenceTest do
 
     assert {:error, %{reason: :invalid_timestamp, event: "e1"}} =
              ProcessEvidence.export([ev], :ocel2_json)
-  end
 
-  test "export declares every emitted event attribute (zero undeclared)" do
-    {:ok, s} = Runtime.run(Steps.workflow(), %{frontier: @frontier}, providers: [Steps.Local])
-    reals = Map.new(s.resolutions, fn {k, v} -> {k, inspect(v.provider)} end)
+    assert {:error, %{reason: :malformed_event, event: nil}} =
+             ProcessEvidence.export([nil], :ocel2_json)
 
-    evs =
-      ProcessEvidence.events_from_receipt(s.evidence.receipt, s.subject,
-        tasks: s.model.tasks,
-        realizations: reals
-      )
-
-    assert {:ok, json} = ProcessEvidence.export(evs, :ocel2_json)
-    doc = Jason.decode!(json)
-
-    declared =
-      Map.new(doc["eventTypes"], fn t ->
-        {t["name"], MapSet.new(t["attributes"], & &1["name"])}
-      end)
-
-    undeclared =
-      Enum.flat_map(doc["events"], fn e ->
-        declared_names = MapSet.new(Map.get(declared, e["type"], []))
-
-        for a <- e["attributes"] || [],
-            not MapSet.member?(declared_names, a["name"]),
-            do: {e["id"], a["name"]}
-      end)
-
-    assert undeclared == [], inspect(undeclared)
+    assert {:error, %{reason: :malformed_event, event: false}} =
+             ProcessEvidence.export([false], :ocel2_json)
   end
 end

@@ -191,27 +191,41 @@ defmodule AshPPlan.Standing do
       when is_list(events) and is_map(model) and is_list(model.tasks) and is_map(selection) do
     tasks = Map.new(model.tasks, &{to_string(&1.id), &1})
     ordered = ordered(events)
-    # Hoisted out of the dependency scan: recomputing the O(n) position map per
-    # event made plan_correct O(n^2); per-event lookups are unchanged.
-    pos = position(ordered)
 
-    cond do
-      bad = Enum.find(ordered, &(not is_map(&1.attributes))) ->
+    case Enum.find(
+           ordered,
+           :__missing__,
+           &(not is_map(&1.attributes) or not Map.has_key?(&1.attributes, :task))
+         ) do
+      :__missing__ ->
+        # Hoisted out of the dependency scan: recomputing the O(n) position map per
+        # event made plan_correct O(n^2); first occurrence wins for retries.
+        pos = position(ordered)
+
+        case Enum.find(ordered, :__missing__, &(not Map.has_key?(tasks, &1.attributes.task))) do
+          :__missing__ ->
+            case Enum.find(ordered, :__missing__, &wrong_provider?(&1, selection, tasks)) do
+              :__missing__ ->
+                case Enum.find(ordered, :__missing__, &dependency_after?(&1, tasks, pos)) do
+                  :__missing__ ->
+                    fond_admissible(ordered, Map.get(run, :fond_gates, []))
+
+                  bad ->
+                    {:error, {:dependency_order, bad.attributes.task}}
+                end
+
+              bad ->
+                {:error,
+                 {:provider_not_selected, bad.attributes.task, bad.attributes.provider,
+                  selected(selection, bad.attributes.task)}}
+            end
+
+          bad ->
+            {:error, {:task_outside_model, bad.attributes.task}}
+        end
+
+      bad ->
         {:error, {:malformed_event, bad}}
-
-      bad = Enum.find(ordered, &(not Map.has_key?(tasks, &1.attributes.task))) ->
-        {:error, {:task_outside_model, bad.attributes.task}}
-
-      bad = Enum.find(ordered, &wrong_provider?(&1, selection, tasks)) ->
-        {:error,
-         {:provider_not_selected, bad.attributes.task, bad.attributes.provider,
-          selected(selection, bad.attributes.task)}}
-
-      bad = Enum.find(ordered, &dependency_after?(&1, tasks, pos)) ->
-        {:error, {:dependency_order, bad.attributes.task}}
-
-      true ->
-        fond_admissible(ordered, Map.get(run, :fond_gates, []))
     end
   end
 
@@ -236,10 +250,11 @@ defmodule AshPPlan.Standing do
 
   defp event_shape_ok?(_), do: false
 
-  defp position(ordered) when is_list(ordered),
-    do: ordered |> Enum.with_index() |> Map.new(fn {e, i} -> {e.attributes.task, i} end)
-
-  defp position(_), do: %{}
+  defp position(ordered) when is_list(ordered) do
+    ordered
+    |> Enum.with_index()
+    |> Enum.reduce(%{}, fn {e, i}, acc -> Map.put_new(acc, e.attributes.task, i) end)
+  end
 
   defp run_events(%{events: events}) when is_list(events), do: events
   defp run_events(_), do: []
@@ -295,11 +310,11 @@ defmodule AshPPlan.Standing do
     Enum.find_value(gates, :ok, fn
       %{task: task, admit: admit, successors: successors}
       when is_list(admit) and is_list(successors) ->
-        gate = Enum.find(events, &(&1.attributes.task == to_string(task)))
+        gate = Enum.find(events, :__missing__, &(&1.attributes.task == to_string(task)))
         admit = Enum.map(admit, &to_string/1)
         successors = Enum.map(successors, &to_string/1)
 
-        if gate != nil and gate.attributes.outcome not in admit and
+        if gate != :__missing__ and gate.attributes.outcome not in admit and
              Enum.any?(events, &(&1.attributes.task in successors)) do
           {:error, {:inadmissible_path, task_atom(task), gate.attributes.outcome}}
         end
@@ -329,8 +344,18 @@ defmodule AshPPlan.Standing do
   def observed_consequence_correct(%{consequence: checks}),
     do: observed_consequence_correct(checks)
 
+  def observed_consequence_correct([]), do: {:error, :consequence_evidence_missing}
+
   def observed_consequence_correct(checks) when is_list(checks) do
-    case for({name, false} <- checks, do: name) do
+    failed =
+      Enum.reduce(checks, [], fn
+        {_name, true}, acc -> acc
+        {name, _other}, acc -> [name | acc]
+        other, acc -> [other | acc]
+      end)
+      |> Enum.reverse()
+
+    case failed do
       [] -> :ok
       failed -> {:error, failed}
     end
@@ -451,15 +476,24 @@ defmodule AshPPlan.Standing do
     subject = to_string(subject_id(run, events) || "")
     final = if result == :alive, do: "ALIVE", else: "REFUSED"
 
-    pairs =
+    triples =
       Enum.map(events, fn e ->
-        {e |> event_id() |> to_string(), e |> attr(:task) |> to_string()}
+        event_standing =
+          case attr(e, :standing) do
+            s when is_binary(s) -> s
+            _ -> final
+          end
+
+        {e |> event_id() |> to_string(), e |> attr(:task) |> to_string(), event_standing}
       end)
 
-    with {:ok, chain} <- Chain.build_sealed(pairs, "seal", final, subject) do
-      {Chain.head(chain), events != [] and Chain.verify(chain)}
-    else
-      _ -> {nil, false}
+    case Chain.build_sealed(triples, "seal", final, subject) do
+      {:ok, chain} ->
+        {Chain.head(chain), events != [] and Chain.verify(chain)}
+
+      {:error, reason} ->
+        Logger.warning("standing ledger_digest failed: #{inspect(reason)}")
+        {nil, false}
     end
   end
 

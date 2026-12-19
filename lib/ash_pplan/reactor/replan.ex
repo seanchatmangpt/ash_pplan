@@ -101,6 +101,18 @@ defmodule AshPPlan.Reactor.Replan do
       not is_integer(gamma_cbf_bps) or gamma_cbf_bps < 0 or gamma_cbf_bps > 10_000 ->
         refuse(0xE502, %{detail: :invalid_gamma_cbf_bps, gamma_cbf_bps: gamma_cbf_bps})
 
+      not u64?(affected_mask) ->
+        refuse(0xE502, %{detail: :invalid_affected_mask, affected_mask: affected_mask})
+
+      not i64?(safety_h) or not i64?(best_delta_h) ->
+        refuse(0xE502, %{detail: :invalid_replan_scalars})
+
+      not Enum.all?(states, &u32?/1) ->
+        refuse(0xE502, %{detail: :invalid_replan_state_values})
+
+      not Enum.all?(edges, fn {s, d} -> u32?(s) and u32?(d) end) ->
+        refuse(0xE502, %{detail: :invalid_replan_edge_values})
+
       true ->
         bin =
           IO.iodata_to_binary([
@@ -161,20 +173,28 @@ defmodule AshPPlan.Reactor.Replan do
     do: refuse(0xE503, %{reason_detail: :outside_exploit_seal_range, opcode: op})
 
   defp check_no_vault_leak(spec) do
-    case VerifyPowl2ActionBinding.verify_binding(Map.put(spec, :external_agent?, false)) do
+    case VerifyPowl2ActionBinding.verify_binding(spec) do
       {:ok, _} -> :ok
-      {:error, :"0xE549", msg} -> refuse(0xE549, %{message: msg})
-      {:error, _code, msg} -> refuse(0xE549, %{message: msg})
+      {:error, code, msg} -> refuse(code, %{message: msg})
     end
   end
 
+  defp u8?(v), do: is_integer(v) and v in 0..0xFF
+  defp u32?(v), do: is_integer(v) and v in 0..0xFFFF_FFFF
+  defp u64?(v), do: is_integer(v) and v in 0..0xFFFF_FFFF_FFFF_FFFF
+  defp i64?(v), do: is_integer(v) and v in -0x8000_0000_0000_0000..0x7FFF_FFFF_FFFF_FFFF
+
   defp encode_exploit_payload(@opcode_escalate, %{tag: tag, words: words})
        when is_integer(tag) and is_list(words) do
-    {:ok,
-     IO.iodata_to_binary([
-       <<tag::unsigned-little-32, length(words)::unsigned-little-32>>,
-       for(w <- words, do: <<w::unsigned-little-32>>)
-     ])}
+    if u32?(tag) and Enum.all?(words, &u32?/1) do
+      {:ok,
+       IO.iodata_to_binary([
+         <<tag::unsigned-little-32, length(words)::unsigned-little-32>>,
+         for(w <- words, do: <<w::unsigned-little-32>>)
+       ])}
+    else
+      refuse(0xE502, %{detail: :invalid_escalate_bounds})
+    end
   end
 
   defp encode_exploit_payload(@opcode_moulin, %{
@@ -184,12 +204,16 @@ defmodule AshPPlan.Reactor.Replan do
          phantoms: phantoms
        })
        when is_integer(nv) and is_integer(na) and is_list(prefs) and is_list(phantoms) do
-    {:ok,
-     IO.iodata_to_binary([
-       <<nv::unsigned-little-32, na::unsigned-little-32>>,
-       for(p <- prefs, do: <<p::unsigned-little-32>>),
-       for(ph <- phantoms, do: <<ph::unsigned-little-32>>)
-     ])}
+    if u32?(nv) and u32?(na) and Enum.all?(prefs, &u32?/1) and Enum.all?(phantoms, &u32?/1) do
+      {:ok,
+       IO.iodata_to_binary([
+         <<nv::unsigned-little-32, na::unsigned-little-32>>,
+         for(p <- prefs, do: <<p::unsigned-little-32>>),
+         for(ph <- phantoms, do: <<ph::unsigned-little-32>>)
+       ])}
+    else
+      refuse(0xE502, %{detail: :invalid_moulin_bounds})
+    end
   end
 
   defp encode_exploit_payload(
@@ -206,13 +230,18 @@ defmodule AshPPlan.Reactor.Replan do
     n_markets = Map.get(spec, :n_markets, length(x))
     prev_lyapunov = Map.get(spec, :prev_lyapunov, -1)
 
-    {:ok,
-     IO.iodata_to_binary([
-       <<n_markets::unsigned-little-32, rho_bps::signed-little-64, cap_l::signed-little-64,
-         prev_lyapunov::signed-little-64>>,
-       for(xi <- x, do: <<xi::signed-little-64>>),
-       for(li <- lambda, do: <<li::signed-little-64>>)
-     ])}
+    if u32?(n_markets) and n_markets == length(x) and i64?(rho_bps) and i64?(cap_l) and
+         i64?(prev_lyapunov) and Enum.all?(x, &i64?/1) and Enum.all?(lambda, &i64?/1) do
+      {:ok,
+       IO.iodata_to_binary([
+         <<n_markets::unsigned-little-32, rho_bps::signed-little-64, cap_l::signed-little-64,
+           prev_lyapunov::signed-little-64>>,
+         for(xi <- x, do: <<xi::signed-little-64>>),
+         for(li <- lambda, do: <<li::signed-little-64>>)
+       ])}
+    else
+      refuse(0xE502, %{detail: :invalid_admm_bounds})
+    end
   end
 
   defp encode_exploit_payload(@opcode_replan, spec), do: encode_replan_payload(spec)
@@ -228,22 +257,31 @@ defmodule AshPPlan.Reactor.Replan do
        })
        when is_integer(tai) and is_integer(veto) and is_integer(instr) and is_integer(q_mask) and
               is_integer(req_mask) and is_integer(n_parties) and is_list(obligations) do
-    {:ok,
-     IO.iodata_to_binary([
-       <<
-         tai::unsigned-little-32,
-         veto::unsigned-8,
-         instr::unsigned-8,
-         q_mask::unsigned-little-64,
-         req_mask::unsigned-little-64,
-         n_parties::unsigned-little-32,
-         length(obligations)::unsigned-little-32
-       >>,
-       for(
-         {from, to, amt} <- obligations,
-         do: <<from::unsigned-little-32, to::unsigned-little-32, amt::signed-little-64>>
-       )
-     ])}
+    if u32?(tai) and u8?(veto) and u8?(instr) and u64?(q_mask) and u64?(req_mask) and
+         u32?(n_parties) and
+         Enum.all?(obligations, fn
+           {from, to, amt} -> u32?(from) and u32?(to) and i64?(amt)
+           _ -> false
+         end) do
+      {:ok,
+       IO.iodata_to_binary([
+         <<
+           tai::unsigned-little-32,
+           veto::unsigned-8,
+           instr::unsigned-8,
+           q_mask::unsigned-little-64,
+           req_mask::unsigned-little-64,
+           n_parties::unsigned-little-32,
+           length(obligations)::unsigned-little-32
+         >>,
+         for(
+           {from, to, amt} <- obligations,
+           do: <<from::unsigned-little-32, to::unsigned-little-32, amt::signed-little-64>>
+         )
+       ])}
+    else
+      refuse(0xE502, %{detail: :invalid_escrow_bounds})
+    end
   end
 
   defp encode_exploit_payload(op, _),
@@ -319,30 +357,41 @@ defmodule AshPPlan.Reactor.Replan do
   defp decode_exploit_response(op, _spec, _bin),
     do: refuse(0xE502, %{detail: :invalid_exploit_response, opcode: op})
 
-  defp verify_causal_cone_isolation(%{states: old_states, affected_mask: mask}, new_states)
-       when length(old_states) == length(new_states) do
-    violated =
-      old_states
-      |> Enum.zip(new_states)
-      |> Enum.with_index()
-      |> Enum.find(fn {{old_s, new_s}, idx} ->
-        (mask >>> idx &&& 1) == 0 and old_s != new_s
-      end)
+  defp verify_causal_cone_isolation(%{states: old_states} = spec, new_states)
+       when is_list(old_states) and is_list(new_states) do
+    if length(old_states) != length(new_states) do
+      refuse(0xE512, %{
+        detail: :causal_cone_length_mismatch,
+        expected: length(old_states),
+        got: length(new_states)
+      })
+    else
+      mask = Map.get(spec, :affected_mask, 0)
 
-    case violated do
-      nil ->
-        :ok
+      violated =
+        old_states
+        |> Enum.zip(new_states)
+        |> Enum.with_index()
+        |> Enum.find(:not_found, fn {{old_s, new_s}, idx} ->
+          (mask >>> idx &&& 1) == 0 and old_s != new_s
+        end)
 
-      {{old_s, new_s}, idx} ->
-        refuse(0xE512, %{detail: :causal_cone_violation, node: idx, old: old_s, new: new_s})
+      case violated do
+        :not_found ->
+          :ok
+
+        {{old_s, new_s}, idx} ->
+          refuse(0xE512, %{detail: :causal_cone_violation, node: idx, old: old_s, new: new_s})
+      end
     end
   end
 
-  defp verify_causal_cone_isolation(_, _), do: :ok
+  defp verify_causal_cone_isolation(_, _),
+    do: refuse(0xE502, %{detail: :missing_causal_cone_baseline})
 
   defp seal_exploit_receipt(opcode, payload, decoded, opts) do
     now = Clock.now()
-    prev = Keyword.get(opts, :prev_digest_ni, ni_sha512("genesis"))
+    prev = Keyword.get(opts, :prev_digest_ni) || ni_sha512("genesis")
     req_digest = ni_sha512(payload)
     out_digest = ni_sha512(:erlang.term_to_binary(decoded, [:deterministic]))
 
@@ -370,8 +419,7 @@ defmodule AshPPlan.Reactor.Replan do
     if Code.ensure_loaded?(engine) do
       engine_opts = Keyword.drop(opts, [:engine, :prev_digest_ni])
 
-      if apply(engine, :available?, [engine_opts]) or Keyword.has_key?(opts, :adapter) or
-           Keyword.has_key?(opts, :engine) do
+      if function_exported?(engine, :available?, 1) and apply(engine, :available?, [engine_opts]) do
         apply(engine, :call_slice, [opcode, payload, engine_opts])
       else
         refuse(0xE605, %{reason: :engine_unavailable, opcode: opcode})
@@ -381,26 +429,45 @@ defmodule AshPPlan.Reactor.Replan do
     end
   end
 
-  defp refuse(code, extra) do
-    if Code.ensure_loaded?(Codec) do
-      Codec.refuse(code, extra)
-    else
-      hex =
-        "0x" <> (code |> Integer.to_string(16) |> String.upcase() |> String.pad_leading(4, "0"))
+  defp refuse(code, extra), do: Codec.refuse(code, extra)
+end
 
-      {:error,
-       Map.merge(
-         %{
-           code: String.to_atom(hex),
-           code_int: code,
-           hex: hex,
-           reason: :refused,
-           graph: "G_HEX",
-           delta_e: 0,
-           delta_s: []
-         },
-         extra
-       )}
+defmodule AshPPlan.Reactor.Adapter do
+  @moduledoc """
+  Behaviour for the only modules allowed to name Reactor implementation modules.
+
+  An adapter maps an operation (`:file_write`) to `{step_module, step_options}`.
+  Unknown operations and absent implementations yield a typed
+  `{:error, %{reason: :unsupported, adapter: id, detail: term}}`; nothing here
+  grants DO authority.
+  """
+
+  @callback id() :: atom()
+  @callback available?() :: boolean()
+  @callback ops() :: [atom()]
+  @callback step(op :: atom(), options :: keyword()) ::
+              {:ok, {module(), keyword()}} | {:error, map()}
+
+  @doc "Shared step/2 body: table lookup, availability gate, option merge."
+  @spec resolve(module(), %{atom() => {module(), keyword()}}, atom(), keyword()) ::
+          {:ok, {module(), keyword()}} | {:error, map()}
+  def resolve(adapter, table, op, options) do
+    {available, options} = Keyword.pop(options, :available?)
+    available = if is_nil(available), do: adapter.available?(), else: available
+
+    cond do
+      not available ->
+        {:error,
+         %{reason: :unsupported, adapter: adapter.id(), detail: :implementation_unavailable}}
+
+      true ->
+        case Map.fetch(table, op) do
+          {:ok, {mod, base}} ->
+            {:ok, {mod, Keyword.merge(base, options)}}
+
+          :error ->
+            {:error, %{reason: :unsupported, adapter: adapter.id(), detail: {:unknown_op, op}}}
+        end
     end
   end
 end

@@ -6,8 +6,8 @@ are the admitted conformance profile for `ontology.ttl`, evaluated by
 `ggen law validate` (ggen.toml [law]: shapes + rules).
 ERRC E1 phase 2 (2026-10-04): the SHACL engine is ggen's GraphLaw engine
 (same verdict as the previous pyshacl run — the parity court,
-test/courts/law_validate_parity_court_test.exs, proved 13/13 refusal parity
-before this swap). The rdflib triple-count floor is kept: ggen does not check
+test/courts/law_validate_parity_court_test.exs [deleted in 1993d43, absent on
+disk], proved 13/13 refusal parity before this swap). The rdflib triple-count floor is kept: ggen does not check
 population, and a parse that silently produced a near-empty graph would make
 every downstream gate vacuously pass.
 
@@ -49,8 +49,8 @@ EXACT_TRIPLES = 2151
 # GENERATED-PROVENANCE header followed by the root bytes verbatim (the
 # pack-digest court, ggen_igniter >= 26.10.1, refuses symlinks escaping the
 # pack root, so the old symlink instruction in AGENTS.md was dead law; the
-# release-contract court test/release_contract_test.exs "pack ontologies are
-# real files stamped with provenance" pins the same convention) — or a
+# former release-contract court test/release_contract_test.exs [deleted in
+# 1993d43, absent on disk] pinned the same convention) — or a
 # genuinely different purpose-built graph registered in OVERLAY_PACKS with
 # its sha256 pinned and the reason stated. Every priv/ggen/*/ontology.ttl on
 # disk MUST appear in exactly one registry: an unregistered pack ontology is
@@ -63,7 +63,8 @@ EXACT_TRIPLES = 2151
 PRIV_GGEN = ROOT / "priv" / "ggen"
 
 # Byte-exact provenance header every COPY pack must carry before the root
-# bytes (matches test/release_contract_test.exs header_lines = 4).
+# bytes (matches the 4-line header formerly asserted by
+# test/release_contract_test.exs, deleted in 1993d43 and absent on disk).
 PROVENANCE_HEADER = (
     "# GENERATED-PROVENANCE: real-file copy of the canonical repo-root ontology.ttl (same SHA-256);\n"
     "# pack-digest court (ggen_igniter >= 26.10.1) refuses symlinks escaping the pack root.\n"

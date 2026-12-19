@@ -2,8 +2,7 @@
 # Every rt:SagaCompensation must carry all six binding properties with non-empty values.
 # MESSAGE: a saga compensation row is missing a required binding property
 PREFIX rt: <https://ggen.dev/ontology/runtime-integration#>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-SELECT ?c ?missing WHERE {
+SELECT ?c WHERE {
   ?c a rt:SagaCompensation .
   FILTER NOT EXISTS {
     ?c rt:seqOrder ?o ; rt:compensationModule ?m ; rt:stepModule ?s ;

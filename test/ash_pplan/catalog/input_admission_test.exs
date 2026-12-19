@@ -1,23 +1,7 @@
 defmodule AshPPlan.Catalog.InputAdmissionTest do
   @moduledoc """
   Chicago court for `AshPPlan.Catalog.InputAdmission`: every law has an
-  admitting row and a refusing row. A law whose refusing row cannot produce a
-  violation is a vacuous court and this file fails.
-
-  Mutation note (which clause removal flips which test):
-
-    * delete `admit_var(name, :absent, ...)` required branch -> `required_missing` refuse row
-    * delete `type_ok?(:integer ...)` -> `type integer` refuse row (and admit row crashes)
-    * delete byte_size/regex guard in `type_ok?(:uuid ...)` -> `type uuid` refuse row
-    * delete `"true"/"false"` from `type_ok?(:boolean ...)` -> `type boolean string` admit row
-    * delete `check_min` first clause -> `min` refuse row
-    * delete `check_max` first clause -> `max` refuse row
-    * delete `check_pattern` first clause -> `pattern string` / `pattern regex` refuse rows
-    * delete `check_enum` first clause -> `enum` refuse row
-    * delete `check_has_value` first clause -> `has_value` refuse row
-    * delete `fetch_atom` -> `atom keys` admit row (reads as required_missing)
-    * delete `Enum.sort_by` in `admit/3` -> `multiple violations ordered` test
-    * delete `raise Refused` in `admit!/3` -> `admit! raises` test
+  admitting row and a refusing row.
   """
   use ExUnit.Case, async: true
 
@@ -64,255 +48,161 @@ defmodule AshPPlan.Catalog.InputAdmissionTest do
      %{"k" => "other"}, %{var: "k", law: :has_value, got: "other"}}
   ]
 
-  for {name, spec, admit_input, refuse_input, violation} <- @table do
-    @spec_row spec
-    @admit_input admit_input
-    @refuse_input refuse_input
-    @violation violation
-    @row_name name
+  test "every admission law admits its valid row and refuses its invalid row" do
+    for {name, spec, admit_input, refuse_input, violation} <- @table do
+      assert :ok == InputAdmission.admit(@step, admit_input, spec), "admit failed: #{name}"
 
-    test "law #{name}: admits" do
-      assert :ok == InputAdmission.admit(@step, @admit_input, @spec_row)
-    end
-
-    test "law #{name}: refuses" do
       assert {:error, {:input_refused, violations}} =
-               InputAdmission.admit(@step, @refuse_input, @spec_row)
+               InputAdmission.admit(@step, refuse_input, spec)
 
-      assert @violation in violations
-      assert match?([_ | _], violations), "court for #{@row_name} could not refuse: VACUOUS"
+      assert violation in violations, "refuse failed for #{name}: #{inspect(violations)}"
     end
   end
 
-  test "atom keys are accepted" do
-    spec = %{"count" => %{type: :integer, required: true}}
-    assert :ok == InputAdmission.admit(@step, %{count: 1}, spec)
-  end
-
-  test "unknown atom-named variable is absent, not minted" do
-    spec = %{"definitely_not_an_existing_atom_zz9" => %{type: :integer, required: true}}
+  test "key lookup, normalization, ordering, short-circuit, and admit!/3" do
+    assert :ok ==
+             InputAdmission.admit(@step, %{count: 1}, %{
+               "count" => %{type: :integer, required: true}
+             })
 
     assert {:error, {:input_refused, [%{law: :required_missing}]}} =
-             InputAdmission.admit(@step, %{}, spec)
-  end
+             InputAdmission.admit(@step, %{}, %{
+               "definitely_not_an_existing_atom_zz9" => %{type: :integer, required: true}
+             })
 
-  test "optional absent variable admits" do
     assert :ok == InputAdmission.admit(@step, %{}, %{"x" => %{type: :integer}})
-  end
 
-  test "boolean string normalizes before has_value" do
-    spec = %{"b" => %{type: :boolean, has_value: true}}
-    assert :ok == InputAdmission.admit(@step, %{"b" => "true"}, spec)
+    bool_spec = %{"b" => %{type: :boolean, has_value: true}}
+    assert :ok == InputAdmission.admit(@step, %{"b" => "true"}, bool_spec)
 
     assert {:error, {:input_refused, [%{var: "b", law: :has_value, got: false}]}} =
-             InputAdmission.admit(@step, %{"b" => "false"}, spec)
-  end
+             InputAdmission.admit(@step, %{"b" => "false"}, bool_spec)
 
-  test "enum accepts atom value against string values" do
-    spec = %{"m" => %{type: :enum, values: ["fast"]}}
-    assert :ok == InputAdmission.admit(@step, %{"m" => :fast}, spec)
-  end
+    assert :ok ==
+             InputAdmission.admit(@step, %{"m" => :fast}, %{
+               "m" => %{type: :enum, values: ["fast"]}
+             })
 
-  test "multiple violations ordered by var name, all laws reported" do
-    spec = %{
+    multi_spec = %{
       "z" => %{type: :integer, required: true},
       "a" => %{type: :integer, min: 5, max: 3}
     }
 
-    assert {:error, {:input_refused, violations}} = InputAdmission.admit(@step, %{"a" => 4}, spec)
-
-    assert violations == [
-             %{var: "a", law: :min, got: 4},
-             %{var: "a", law: :max, got: 4},
-             %{var: "z", law: :required_missing, got: nil}
-           ]
-  end
-
-  test "type violation short-circuits the other laws" do
-    spec = %{"n" => %{type: :integer, min: 10}}
+    assert {:error,
+            {:input_refused,
+             [
+               %{var: "a", law: :min, got: 4},
+               %{var: "a", law: :max, got: 4},
+               %{var: "z", law: :required_missing, got: nil}
+             ]}} = InputAdmission.admit(@step, %{"a" => 4}, multi_spec)
 
     assert {:error, {:input_refused, [%{var: "n", law: :type, got: "x"}]}} =
-             InputAdmission.admit(@step, %{"n" => "x"}, spec)
-  end
+             InputAdmission.admit(@step, %{"n" => "x"}, %{"n" => %{type: :integer, min: 10}})
 
-  test "admit! returns :ok on admission" do
     assert :ok == InputAdmission.admit!(@step, %{"n" => 1}, %{"n" => %{type: :integer}})
-  end
 
-  test "admit! raises Refused carrying step and violations" do
-    spec = %{"n" => %{type: :integer, required: true}}
+    err =
+      assert_raise Refused, fn ->
+        InputAdmission.admit!(@step, %{}, %{"n" => %{type: :integer, required: true}})
+      end
 
-    err = assert_raise Refused, fn -> InputAdmission.admit!(@step, %{}, spec) end
     assert err.step_iri == @step
     assert err.violations == [%{var: "n", law: :required_missing, got: nil}]
     assert Exception.message(err) =~ "n:required_missing"
   end
 
   describe "hardening against challenger bypasses" do
-    test "unknown var_spec keys are refused as :invalid_spec (never silently ignored)" do
-      spec = %{"trade" => %{type: :string, required: true, min_len: 1}}
+    test "invalid specs, keys, structs, and dual string+atom collisions refuse typed" do
+      spec_cases = [
+        {%{"trade" => %{type: :string, required: true, min_len: 1}}, %{"trade" => "hvac"},
+         %{var: "trade", law: :invalid_spec, got: {:unknown_keys, [:min_len]}}},
+        {%{"x" => %{type: :float}}, %{"x" => 1.5},
+         %{var: "x", law: :invalid_spec, got: {:invalid_type, :float}}},
+        {%{"x" => %{type: :float}}, %{},
+         %{var: "x", law: :invalid_spec, got: {:invalid_type, :float}}},
+        {%{"t" => %{type: :string, min_length: -1}}, %{"t" => "a"},
+         %{var: "t", law: :invalid_spec}},
+        {%{"t" => %{type: :string, pattern: "[bad"}}, %{"t" => "a"},
+         %{var: "t", law: :invalid_spec}},
+        {%{"t" => :not_a_map}, %{"t" => "a"}, %{var: "t", law: :invalid_spec}},
+        {%{t: %{type: :integer}}, %{"t" => 1}, %{var: "t", law: :invalid_spec}},
+        {%{{:bad, :key} => %{type: :integer}}, %{},
+         %{var: "{:bad, :key}", law: :invalid_spec, got: {:invalid_var_name, {:bad, :key}}}},
+        {%{%{nested: 1} => %{type: :string}}, %{},
+         %{var: "%{nested: 1}", law: :invalid_spec, got: {:invalid_var_name, %{nested: 1}}}}
+      ]
 
-      assert {:error,
-              {:input_refused,
-               [%{var: "trade", law: :invalid_spec, got: {:unknown_keys, [:min_len]}}]}} =
-               InputAdmission.admit(@step, %{"trade" => "hvac"}, spec)
-    end
-
-    test "unknown :type returns typed :invalid_spec refusal (never raises FunctionClauseError)" do
-      spec = %{"x" => %{type: :float}}
-
-      assert {:error,
-              {:input_refused, [%{var: "x", law: :invalid_spec, got: {:invalid_type, :float}}]}} =
-               InputAdmission.admit(@step, %{"x" => 1.5}, spec)
-
-      assert {:error,
-              {:input_refused, [%{var: "x", law: :invalid_spec, got: {:invalid_type, :float}}]}} =
-               InputAdmission.admit(@step, %{}, spec)
-    end
-
-    test "invalid min_length, invalid pattern, non-map var_spec, and atom spec keys refuse typed" do
-      assert {:error, {:input_refused, [%{var: "t", law: :invalid_spec}]}} =
-               InputAdmission.admit(@step, %{"t" => "a"}, %{
-                 "t" => %{type: :string, min_length: -1}
-               })
-
-      assert {:error, {:input_refused, [%{var: "t", law: :invalid_spec}]}} =
-               InputAdmission.admit(@step, %{"t" => "a"}, %{
-                 "t" => %{type: :string, pattern: "[bad"}
-               })
-
-      assert {:error, {:input_refused, [%{var: "t", law: :invalid_spec}]}} =
-               InputAdmission.admit(@step, %{"t" => "a"}, %{"t" => :not_a_map})
-
-      assert {:error, {:input_refused, [%{var: "t", law: :invalid_spec}]}} =
-               InputAdmission.admit(@step, %{"t" => 1}, %{t: %{type: :integer}})
-    end
-
-    test "regex pattern refuses trailing newline bypass on string patterns and Regex structs" do
-      sha_spec = %{
-        "arrival_selfie_hash" => %{type: :string, required: true, pattern: "^[0-9a-f]{64}$"}
-      }
-
-      valid_hash = String.duplicate("a", 64)
-      newline_hash = valid_hash <> "\n"
-
-      assert :ok == InputAdmission.admit(@step, %{"arrival_selfie_hash" => valid_hash}, sha_spec)
-
-      assert {:error,
-              {:input_refused, [%{var: "arrival_selfie_hash", law: :pattern, got: ^newline_hash}]}} =
-               InputAdmission.admit(@step, %{"arrival_selfie_hash" => newline_hash}, sha_spec)
-
-      regex_spec = %{"digits" => %{type: :string, pattern: ~r/^\d+$/}}
-      assert :ok == InputAdmission.admit(@step, %{"digits" => "42"}, regex_spec)
-
-      assert {:error, {:input_refused, [%{var: "digits", law: :pattern, got: "42\n"}]}} =
-               InputAdmission.admit(@step, %{"digits" => "42\n"}, regex_spec)
-
-      multiline_regex_spec = %{"digits" => %{type: :string, pattern: ~r/^\d+$/m}}
-
-      assert {:error, {:input_refused, [%{var: "digits", law: :pattern, got: "42\n"}]}} =
-               InputAdmission.admit(@step, %{"digits" => "42\n"}, multiline_regex_spec)
-    end
-
-    test "enum rejects nil and booleans with :type, and refuses missing/empty :values" do
-      spec = %{"provenance" => %{type: :enum, required: true, values: ["real", "pdf_ingest"]}}
-
-      assert {:error, {:input_refused, [%{var: "provenance", law: :type, got: nil}]}} =
-               InputAdmission.admit(@step, %{"provenance" => nil}, spec)
-
-      assert {:error, {:input_refused, [%{var: "provenance", law: :type, got: true}]}} =
-               InputAdmission.admit(@step, %{"provenance" => true}, spec)
-
-      assert {:error, {:input_refused, [%{var: "provenance", law: :type, got: false}]}} =
-               InputAdmission.admit(@step, %{"provenance" => false}, spec)
-
-      missing_values_spec = %{"provenance" => %{type: :enum, required: true}}
-
-      assert {:error, {:input_refused, [%{var: "provenance", law: :invalid_spec}]}} =
-               InputAdmission.admit(@step, %{"provenance" => :anything}, missing_values_spec)
-
-      assert {:error, {:input_refused, [%{var: "provenance", law: :invalid_spec}]}} =
-               InputAdmission.admit(@step, %{"provenance" => nil}, missing_values_spec)
-
-      empty_values_spec = %{"provenance" => %{type: :enum, values: []}}
-
-      assert {:error, {:input_refused, [%{var: "provenance", law: :invalid_spec}]}} =
-               InputAdmission.admit(@step, %{"provenance" => "real"}, empty_values_spec)
-    end
-
-    test "dual string + atom key collision is refused with :ambiguous_key" do
-      spec = %{"nte_cents" => %{type: :integer, required: true, min: 1}}
-
-      assert {:error,
-              {:input_refused,
-               [%{var: "nte_cents", law: :ambiguous_key, got: %{string: 1, atom: -999}}]}} =
-               InputAdmission.admit(@step, %{"nte_cents" => 1, nte_cents: -999}, spec)
-
-      assert {:error, {:input_refused, [%{var: "nte_cents", law: :ambiguous_key}]}} =
-               InputAdmission.admit(@step, %{"nte_cents" => 100, nte_cents: 100}, spec)
-
-      assert :ok == InputAdmission.admit(@step, %{nte_cents: 100}, spec)
-    end
-
-    test "inline (?m) and top-level alternation (^a|b$) cannot bypass full-string anchoring" do
-      inline_digits = %{"d" => %{type: :string, pattern: "(?m)^\\d+$"}}
-      assert :ok == InputAdmission.admit(@step, %{"d" => "42"}, inline_digits)
-
-      assert {:error, {:input_refused, [%{var: "d", law: :pattern, got: "42\n"}]}} =
-               InputAdmission.admit(@step, %{"d" => "42\n"}, inline_digits)
-
-      inline_regex = %{"a" => %{type: :string, pattern: ~r/(?m)^a$/}}
-      assert :ok == InputAdmission.admit(@step, %{"a" => "a"}, inline_regex)
-
-      assert {:error, {:input_refused, [%{var: "a", law: :pattern, got: "b\na\nc"}]}} =
-               InputAdmission.admit(@step, %{"a" => "b\na\nc"}, inline_regex)
-
-      inline_hash = %{"h" => %{type: :string, pattern: "(?m)^[0-9a-f]{64}$"}}
-      valid_hash = String.duplicate("a", 64)
-      newline_hash = valid_hash <> "\n"
-      assert :ok == InputAdmission.admit(@step, %{"h" => valid_hash}, inline_hash)
-
-      assert {:error, {:input_refused, [%{var: "h", law: :pattern, got: ^newline_hash}]}} =
-               InputAdmission.admit(@step, %{"h" => newline_hash}, inline_hash)
-
-      alt_spec = %{"x" => %{type: :string, pattern: "^a|b$"}}
-      assert :ok == InputAdmission.admit(@step, %{"x" => "a"}, alt_spec)
-      assert :ok == InputAdmission.admit(@step, %{"x" => "b"}, alt_spec)
-
-      for evil <- ["a\nanything", "anything\nb", "a_evil", "evil_b"] do
-        assert {:error, {:input_refused, [%{var: "x", law: :pattern, got: ^evil}]}} =
-                 InputAdmission.admit(@step, %{"x" => evil}, alt_spec)
+      for {spec, input, expected} <- spec_cases do
+        assert {:error, {:input_refused, [v]}} = InputAdmission.admit(@step, input, spec)
+        assert Map.take(v, Map.keys(expected)) == expected
       end
-    end
 
-    test "non-String.Chars spec keys (tuples, maps) refuse typed without crashing" do
-      tuple_key = {:bad, :key}
-
-      assert {:error,
-              {:input_refused,
-               [%{var: "{:bad, :key}", law: :invalid_spec, got: {:invalid_var_name, ^tuple_key}}]}} =
-               InputAdmission.admit(@step, %{}, %{tuple_key => %{type: :integer}})
-
-      map_key = %{nested: 1}
-
-      assert {:error,
-              {:input_refused,
-               [%{var: "%{nested: 1}", law: :invalid_spec, got: {:invalid_var_name, ^map_key}}]}} =
-               InputAdmission.admit(@step, %{}, %{map_key => %{type: :string}})
-    end
-
-    test "structs passed as spec or input return typed refusals instead of bypassing or crashing" do
       for bad_spec <- [MapSet.new(), MapSet.new(["a"]), URI.parse("https://example.com")] do
         assert {:error,
                 {:input_refused, [%{var: "__spec__", law: :invalid_spec, got: ^bad_spec}]}} =
                  InputAdmission.admit(@step, %{}, bad_spec)
       end
 
-      plain_spec = %{"n" => %{type: :integer, required: true}}
-
       for bad_input <- [MapSet.new(), URI.parse("https://example.com"), ~D[2026-11-17]] do
         assert {:error, {:input_refused, [%{var: "__input__", law: :type, got: ^bad_input}]}} =
-                 InputAdmission.admit(@step, bad_input, plain_spec)
+                 InputAdmission.admit(@step, bad_input, %{
+                   "n" => %{type: :integer, required: true}
+                 })
+      end
+
+      nte_spec = %{"nte_cents" => %{type: :integer, required: true, min: 1}}
+
+      assert {:error,
+              {:input_refused,
+               [%{var: "nte_cents", law: :ambiguous_key, got: %{string: 1, atom: -999}}]}} =
+               InputAdmission.admit(@step, %{"nte_cents" => 1, nte_cents: -999}, nte_spec)
+
+      assert {:error, {:input_refused, [%{var: "nte_cents", law: :ambiguous_key}]}} =
+               InputAdmission.admit(@step, %{"nte_cents" => 100, nte_cents: 100}, nte_spec)
+
+      assert :ok == InputAdmission.admit(@step, %{nte_cents: 100}, nte_spec)
+    end
+
+    test "regex anchoring blocks trailing newline, (?m), and top-level alternation bypasses" do
+      valid_hash = String.duplicate("a", 64)
+      newline_hash = valid_hash <> "\n"
+
+      cases = [
+        {"arrival_selfie_hash", "^[0-9a-f]{64}$", [valid_hash], [newline_hash]},
+        {"digits", ~r/^\d+$/, ["42"], ["42\n"]},
+        {"digits", ~r/^\d+$/m, ["42"], ["42\n"]},
+        {"d", "(?m)^\\d+$", ["42"], ["42\n"]},
+        {"a", ~r/(?m)^a$/, ["a"], ["b\na\nc"]},
+        {"h", "(?m)^[0-9a-f]{64}$", [valid_hash], [newline_hash]},
+        {"x", "^a|b$", ["a", "b"], ["a\nanything", "anything\nb", "a_evil", "evil_b"]}
+      ]
+
+      for {var, pattern, goods, bads} <- cases do
+        spec = %{var => %{type: :string, required: true, pattern: pattern}}
+        for g <- goods, do: assert(:ok == InputAdmission.admit(@step, %{var => g}, spec))
+
+        for b <- bads do
+          assert {:error, {:input_refused, [%{var: ^var, law: :pattern, got: ^b}]}} =
+                   InputAdmission.admit(@step, %{var => b}, spec)
+        end
+      end
+    end
+
+    test "enum rejects nil/booleans as :type and refuses missing/empty :values" do
+      spec = %{"provenance" => %{type: :enum, required: true, values: ["real", "pdf_ingest"]}}
+
+      for bad <- [nil, true, false] do
+        assert {:error, {:input_refused, [%{var: "provenance", law: :type, got: ^bad}]}} =
+                 InputAdmission.admit(@step, %{"provenance" => bad}, spec)
+      end
+
+      for {bad_spec, val} <- [
+            {%{"provenance" => %{type: :enum, required: true}}, :anything},
+            {%{"provenance" => %{type: :enum, required: true}}, nil},
+            {%{"provenance" => %{type: :enum, values: []}}, "real"}
+          ] do
+        assert {:error, {:input_refused, [%{var: "provenance", law: :invalid_spec}]}} =
+                 InputAdmission.admit(@step, %{"provenance" => val}, bad_spec)
       end
     end
   end
@@ -337,9 +227,8 @@ defmodule AshPPlan.Catalog.InputAdmissionTest do
       "provenance" => "pdf_ingest"
     }
 
-    test "admits valid full, minimal, and all 4 provenance values" do
+    test "admits valid full, minimal, and all 4 provenance values; refuses all invalid vars" do
       spec = InputAdmission.work_order_input_spec()
-
       assert :ok == InputAdmission.admit(@step, @valid_full, spec)
       assert :ok == InputAdmission.admit(@step, @valid_minimal, spec)
 
@@ -355,37 +244,25 @@ defmodule AshPPlan.Catalog.InputAdmissionTest do
           ] do
         assert :ok == InputAdmission.admit(@step, %{@valid_minimal | "provenance" => prov}, spec)
       end
-    end
 
-    test "refuses invalid values across all 8 variables" do
-      spec = InputAdmission.work_order_input_spec()
+      bad_cases = [
+        {"nte_cents", 0, %{var: "nte_cents", law: :min, got: 0}},
+        {"quote_minutes", 0, %{var: "quote_minutes", law: :min, got: 0}},
+        {"trade", "", %{var: "trade", law: :min_length, got: ""}},
+        {"tenant_id", "", %{var: "tenant_id", law: :min_length, got: ""}},
+        {"client_id", "bad", %{var: "client_id", law: :type}},
+        {"provider_id", "bad", %{var: "provider_id", law: :type}},
+        {"site_id", "bad", %{var: "site_id", law: :type}},
+        {"provenance", "llm_magic", %{var: "provenance", law: :enum, got: "llm_magic"}},
+        {"provenance", nil, %{var: "provenance", law: :type, got: nil}}
+      ]
 
-      assert {:error, {:input_refused, [%{var: "nte_cents", law: :min, got: 0}]}} =
-               InputAdmission.admit(@step, %{@valid_minimal | "nte_cents" => 0}, spec)
+      for {field, val, expected} <- bad_cases do
+        assert {:error, {:input_refused, [v]}} =
+                 InputAdmission.admit(@step, Map.put(@valid_minimal, field, val), spec)
 
-      assert {:error, {:input_refused, [%{var: "quote_minutes", law: :min, got: 0}]}} =
-               InputAdmission.admit(@step, Map.put(@valid_minimal, "quote_minutes", 0), spec)
-
-      assert {:error, {:input_refused, [%{var: "trade", law: :min_length, got: ""}]}} =
-               InputAdmission.admit(@step, %{@valid_minimal | "trade" => ""}, spec)
-
-      assert {:error, {:input_refused, [%{var: "tenant_id", law: :min_length, got: ""}]}} =
-               InputAdmission.admit(@step, %{@valid_minimal | "tenant_id" => ""}, spec)
-
-      assert {:error, {:input_refused, [%{var: "client_id", law: :type}]}} =
-               InputAdmission.admit(@step, %{@valid_minimal | "client_id" => "bad"}, spec)
-
-      assert {:error, {:input_refused, [%{var: "provider_id", law: :type}]}} =
-               InputAdmission.admit(@step, Map.put(@valid_minimal, "provider_id", "bad"), spec)
-
-      assert {:error, {:input_refused, [%{var: "site_id", law: :type}]}} =
-               InputAdmission.admit(@step, Map.put(@valid_minimal, "site_id", "bad"), spec)
-
-      assert {:error, {:input_refused, [%{var: "provenance", law: :enum, got: "llm_magic"}]}} =
-               InputAdmission.admit(@step, %{@valid_minimal | "provenance" => "llm_magic"}, spec)
-
-      assert {:error, {:input_refused, [%{var: "provenance", law: :type, got: nil}]}} =
-               InputAdmission.admit(@step, %{@valid_minimal | "provenance" => nil}, spec)
+        assert Map.take(v, Map.keys(expected)) == expected
+      end
     end
   end
 
@@ -412,7 +289,7 @@ defmodule AshPPlan.Catalog.InputAdmissionTest do
       end
     end
 
-    test "AshPPlan.execute/5 fails closed before executing any step when :input_spec refuses" do
+    test "AshPPlan.execute/5 refuses bad input/spec before running any step and admits valid input" do
       handlers = Map.new(@work_order_steps, &{&1, CountingStep})
       spec = InputAdmission.work_order_input_spec()
 
@@ -428,12 +305,6 @@ defmodule AshPPlan.Catalog.InputAdmissionTest do
       assert details.plan_iri == @work_order_plan
       assert Enum.any?(details.violations, &(&1.var == "nte_cents" and &1.law == :min))
       assert Enum.any?(details.violations, &(&1.var == "provenance" and &1.law == :enum))
-      refute_received {:step_executed, _}
-    end
-
-    test "AshPPlan.execute/5 refuses non-map input, struct input, and struct/invalid :input_spec option" do
-      handlers = Map.new(@work_order_steps, &{&1, CountingStep})
-      spec = InputAdmission.work_order_input_spec()
 
       for bad_input <- [nil, MapSet.new(), URI.parse("https://example.com")] do
         assert {:error,
@@ -455,11 +326,6 @@ defmodule AshPPlan.Catalog.InputAdmissionTest do
       end
 
       refute_received {:step_executed, _}
-    end
-
-    test "AshPPlan.execute/5 executes when :input_spec admits valid 8-variable WorkOrder input" do
-      handlers = Map.new(@work_order_steps, &{&1, CountingStep})
-      spec = InputAdmission.work_order_input_spec()
 
       valid_input = %{
         "nte_cents" => 15_000,
@@ -469,38 +335,103 @@ defmodule AshPPlan.Catalog.InputAdmissionTest do
         "provenance" => "pdf_ingest"
       }
 
-      assert {{:ok, _result}, receipt} =
-               AshPPlan.execute(
-                 @work_order_plan,
-                 handlers,
-                 valid_input,
-                 %{notify_pid: self()},
+      assert {{:ok, _}, %{status: :succeeded}} =
+               AshPPlan.execute(@work_order_plan, handlers, valid_input, %{notify_pid: self()},
                  input_spec: spec
                )
 
-      assert receipt.status == :succeeded
       assert_receive {:step_executed, "https://w3id.org/ash-pplan#IngestMultimodal"}
+    end
+
+    defmodule InputSpecDomain do
+      @moduledoc false
+      use Ash.Domain, validate_config_inclusion?: false
+
+      resources do
+        resource AshPPlan.Catalog.InputAdmissionTest.InputSpecResource
+      end
+    end
+
+    defmodule InputSpecResource do
+      @moduledoc false
+      use Ash.Resource,
+        domain: AshPPlan.Catalog.InputAdmissionTest.InputSpecDomain,
+        data_layer: Ash.DataLayer.Ets
+
+      alias AshPPlan.Catalog.InputAdmission
+      alias AshPPlan.Catalog.InputAdmissionTest.CountingStep
+
+      @plan "https://w3id.org/ash-pplan#WorkOrderLifecycle"
+
+      ets do
+        private? true
+      end
+
+      attributes do
+        uuid_primary_key :id
+      end
+
+      actions do
+        defaults [:read]
+
+        action :run_with_spec, :map do
+          argument :plan_iri, :string, allow_nil?: false
+          argument :input, :term
+
+          run {AshPPlan.Action.Run,
+               plans: [@plan],
+               handlers: %{
+                 "https://w3id.org/ash-pplan#IngestMultimodal" => CountingStep,
+                 "https://w3id.org/ash-pplan#ValidateFailClosedGates" => CountingStep,
+                 "https://w3id.org/ash-pplan#FanoutProviders" => CountingStep,
+                 "https://w3id.org/ash-pplan#AwaitTechArrival" => CountingStep,
+                 "https://w3id.org/ash-pplan#SettleWorkOrder" => CountingStep
+               },
+               input_spec: InputAdmission.work_order_input_spec()}
+        end
+      end
+    end
+
+    defp run_with_spec(input) do
+      InputSpecResource
+      |> Ash.ActionInput.for_action(:run_with_spec, %{
+        plan_iri: @work_order_plan,
+        input: input
+      })
+      |> Ash.run_action()
+    end
+
+    defp refusal!({:error, error}) do
+      assert [%AshPPlan.Action.Run.Refusal{} = refusal] =
+               error |> Ash.Error.to_error_class() |> Map.fetch!(:errors)
+
+      refusal
     end
 
     test "AshPPlan.Action.Run enforces :input_spec option fail-closed" do
       handlers = Map.new(@work_order_steps, &{&1, CountingStep})
-      spec = InputAdmission.work_order_input_spec()
 
-      invalid_input = %{
-        arguments: %{plan_iri: @work_order_plan, input: %{"nte_cents" => 0}},
-        resource: AshPPlan.Test.PlanRunResource,
-        action: %{touches_resources: []}
-      }
-
-      assert {:error, %AshPPlan.Action.Run.Refusal{reason: :input_refused, details: details}} =
-               AshPPlan.Action.Run.run(
-                 invalid_input,
-                 [plans: [@work_order_plan], handlers: handlers, input_spec: spec],
-                 %{}
-               )
+      # Valid :input_spec cases enter through the real Ash action boundary.
+      assert %AshPPlan.Action.Run.Refusal{reason: :input_refused, details: details} =
+               refusal!(run_with_spec(%{"nte_cents" => 0}))
 
       assert details.plan_iri == @work_order_plan
       assert Enum.any?(details.violations, &(&1.var == "nte_cents" and &1.law == :min))
+
+      for bad_input <- [MapSet.new(), URI.parse("https://example.com")] do
+        assert %AshPPlan.Action.Run.Refusal{
+                 reason: :input_refused,
+                 details: %{violations: [%{var: "__input__", law: :type, got: ^bad_input}]}
+               } = refusal!(run_with_spec(bad_input))
+      end
+
+      # Runtime-varied invalid :input_spec server options cannot be varied via a single
+      # compile-time DSL action; pass a real %Ash.ActionInput{} to Action.Run.run/3.
+      invalid_input =
+        Ash.ActionInput.for_action(InputSpecResource, :run_with_spec, %{
+          plan_iri: @work_order_plan,
+          input: %{"nte_cents" => 0}
+        })
 
       for bad_spec <- [
             :invalid,
@@ -520,48 +451,16 @@ defmodule AshPPlan.Catalog.InputAdmissionTest do
                  )
       end
 
-      for bad_input <- [MapSet.new(), URI.parse("https://example.com")] do
-        struct_action_input = %{
-          arguments: %{plan_iri: @work_order_plan, input: bad_input},
-          resource: AshPPlan.Test.PlanRunResource,
-          action: %{touches_resources: []}
-        }
-
-        assert {:error,
-                %AshPPlan.Action.Run.Refusal{
-                  reason: :input_refused,
-                  details: %{violations: [%{var: "__input__", law: :type, got: ^bad_input}]}
-                }} =
-                 AshPPlan.Action.Run.run(
-                   struct_action_input,
-                   [plans: [@work_order_plan], handlers: handlers, input_spec: spec],
-                   %{}
-                 )
-      end
-
       refute_received {:step_executed, _}
 
-      valid_input = %{
-        arguments: %{
-          plan_iri: @work_order_plan,
-          input: %{
-            "nte_cents" => 15_000,
-            "trade" => "hvac",
-            "client_id" => @uuid,
-            "tenant_id" => "tenant-alpha",
-            "provenance" => "real"
-          }
-        },
-        resource: AshPPlan.Test.PlanRunResource,
-        action: %{touches_resources: []}
-      }
-
       assert {:ok, %{outcome: {:ok, _}, receipt: %{status: :succeeded}}} =
-               AshPPlan.Action.Run.run(
-                 valid_input,
-                 [plans: [@work_order_plan], handlers: handlers, input_spec: spec],
-                 %{}
-               )
+               run_with_spec(%{
+                 "nte_cents" => 15_000,
+                 "trade" => "hvac",
+                 "client_id" => @uuid,
+                 "tenant_id" => "tenant-alpha",
+                 "provenance" => "real"
+               })
     end
   end
 end

@@ -7,8 +7,7 @@ defmodule AshPPlan.ActionRunTest do
   use ExUnit.Case, async: false
 
   alias AshPPlan.Action.Run.Refusal
-  alias AshPPlan.Test.{PlanRunResource, TransactionalPlanRunResource}
-  alias AshPPlan.Test.Steps
+  alias AshPPlan.Test.{PlanRunResource, Steps, TransactionalPlanRunResource}
 
   @plan "https://w3id.org/ash-pplan#SubscriptionRenewal"
   @authorize "https://w3id.org/ash-pplan#AuthorizePayment"
@@ -21,16 +20,15 @@ defmodule AshPPlan.ActionRunTest do
   end
 
   defp refusal!({:error, error}) do
-    assert [%Refusal{} = refusal] =
-             error |> Ash.Error.to_error_class() |> Map.fetch!(:errors)
-
+    assert [%Refusal{} = refusal] = error |> Ash.Error.to_error_class() |> Map.fetch!(:errors)
     refusal
   end
 
   describe "argument-supplied handlers (backward compatible)" do
-    test "actor, tenant and authorize? reach every step's context" do
+    test "actor, tenant and authorize? flag propagate to every step's context" do
       handlers = %{@authorize => Steps.Emit, @renew => Steps.Observe}
 
+      # Explicit authorize?: false here is the test input whose propagation is asserted below.
       assert {:ok, %{outcome: {:ok, observed}, receipt: receipt}} =
                run(:run_dynamic, %{plan_iri: @plan, handlers: handlers, input: %{order: 1}},
                  actor: %{id: "actor-7"},
@@ -47,77 +45,64 @@ defmodule AshPPlan.ActionRunTest do
       assert receipt.status == :succeeded
     end
 
-    test "a failed Reactor outcome fails the action" do
-      handlers = %{@authorize => Steps.Fail, @renew => Steps.Observe}
-
+    test "failure, halt, compiler refusal and non-map handlers fail closed" do
       assert {:error, error} =
-               run(:run_dynamic, %{plan_iri: @plan, handlers: handlers, input: nil})
+               run(:run_dynamic, %{
+                 plan_iri: @plan,
+                 handlers: %{@authorize => Steps.Fail, @renew => Steps.Observe},
+                 input: nil
+               })
 
       assert Exception.message(error) =~ "step failed"
-    end
-
-    test "a halted Reactor outcome is refused by default" do
-      handlers = %{@authorize => Steps.HaltUntilResumed, @renew => Steps.Observe}
-
-      result = run(:run_dynamic, %{plan_iri: @plan, handlers: handlers, input: nil})
 
       assert %Refusal{reason: :reactor_halted, details: %{receipt: %{status: :halted}}} =
-               refusal!(result)
-    end
+               refusal!(
+                 run(:run_dynamic, %{
+                   plan_iri: @plan,
+                   handlers: %{@authorize => Steps.HaltUntilResumed, @renew => Steps.Observe},
+                   input: nil
+                 })
+               )
 
-    test "a compiler refusal fails the action" do
       assert {:error, _error} =
                run(:run_dynamic, %{plan_iri: @plan, handlers: %{@authorize => Steps.Emit}})
-    end
-
-    test "non-map handlers are refused" do
-      result = run(:run_dynamic, %{plan_iri: @plan, handlers: [:not_a_map], input: nil})
 
       assert %Refusal{reason: :invalid_action_arguments, details: %{argument: :handlers}} =
-               refusal!(result)
+               refusal!(run(:run_dynamic, %{plan_iri: @plan, handlers: [:not_a_map], input: nil}))
     end
   end
 
   describe "server-configured handlers and plan allowlist" do
-    test "configured handlers execute without an argument" do
+    test "configured handlers execute and reject caller-supplied handlers or disallowed plans" do
       assert {:ok, %{outcome: {:ok, observed}}} =
                run(:run_configured, %{plan_iri: @plan, input: :configured}, actor: %{id: 1})
 
       assert observed.input == :configured
       assert observed.actor == %{id: 1}
-    end
 
-    test "an argument-supplied handler map is refused when handlers are configured" do
-      result =
-        run(:run_configured, %{
-          plan_iri: @plan,
-          handlers: %{@authorize => Steps.Fail, @renew => Steps.Fail},
-          input: nil
-        })
-
-      assert %Refusal{reason: :handlers_argument_refused} = refusal!(result)
-    end
-
-    test "a plan outside the allowlist is refused" do
-      result = run(:run_configured, %{plan_iri: "urn:plan:not-allowed", input: nil})
+      assert %Refusal{reason: :handlers_argument_refused} =
+               refusal!(
+                 run(:run_configured, %{
+                   plan_iri: @plan,
+                   handlers: %{@authorize => Steps.Fail, @renew => Steps.Fail},
+                   input: nil
+                 })
+               )
 
       assert %Refusal{reason: :plan_not_allowed, details: %{plan_iri: "urn:plan:not-allowed"}} =
-               refusal!(result)
+               refusal!(run(:run_configured, %{plan_iri: "urn:plan:not-allowed", input: nil}))
     end
   end
 
   describe "halt admission" do
-    test "is refused unless allow_halt? is configured" do
+    test "refused by default; admitted halt returns a portable halted Reactor" do
       assert %Refusal{reason: :reactor_halted} =
                refusal!(run(:run_halting, %{plan_iri: @plan, input: nil}))
-    end
 
-    test "an admitted halt returns the halted Reactor for the application to capture" do
       assert {:ok, %{outcome: {:halted, reactor}, receipt: receipt}} =
                run(:run_halting_admitted, %{plan_iri: @plan, input: nil})
 
       assert receipt.status == :halted
-
       assert receipt.run_id
       assert AshPPlan.Reactor.Durable.Portable.portable?(reactor)
     end

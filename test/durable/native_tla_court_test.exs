@@ -50,63 +50,55 @@ defmodule AshPPlan.Durable.NativeTLACourtTest do
     Regex.replace(re, module, "  /\\ TRUE \\* guard:#{guard_id}")
   end
 
-  test "checker availability and pinned digest" do
+  defp assert_available! do
     case NativeTLA.availability() do
-      :ok ->
-        assert NativeTLA.verify_binary!() == NativeTLA.binary_sha256()
-
-        IO.puts("""
-        [native-tla-court] checker: tla-rs v#{NativeTLA.version()}
-        [native-tla-court] binary sha256: #{NativeTLA.binary_sha256()}
-        [native-tla-court] model sha256: #{model_digest()}
-        """)
-
-      {:unavailable, reason} ->
-        flunk("HARD_STOP: native tla-rs checker unavailable: #{reason}")
+      :ok -> :ok
+      {:unavailable, reason} -> flunk("HARD_STOP: native tla-rs checker unavailable: #{reason}")
     end
+  end
+
+  test "checker availability and pinned digest" do
+    assert_available!()
+    assert NativeTLA.verify_binary!() == NativeTLA.binary_sha256()
+
+    IO.puts("""
+    [native-tla-court] checker: tla-rs v#{NativeTLA.version()}
+    [native-tla-court] binary sha256: #{NativeTLA.binary_sha256()}
+    [native-tla-court] model sha256: #{model_digest()}
+    """)
   end
 
   # An absent binary (fresh clone, tools/ not fetched) is a hard failure, never a skip.
   test "original protocol is ADMITTED by tla-rs" do
-    case NativeTLA.availability() do
-      :ok ->
-        result = NativeTLA.check_string!("DurableProtocol", @module, @native_cfg)
-        assert result.verdict == :admitted, "original spec refused:\n#{result.output}"
+    assert_available!()
+    result = NativeTLA.check_string!("DurableProtocol", @module, @native_cfg)
+    assert result.verdict == :admitted, "original spec refused:\n#{result.output}"
+    assert result.kind == :no_error
+    assert result.stats.states > 0
 
-        assert result.kind == :no_error
-        assert result.stats.states > 0
-
-        IO.puts(
-          "[native-tla-court] ADMITTED: #{result.stats.states} states, " <>
-            "#{result.stats.transitions} transitions, depth #{result.stats.depth}"
-        )
-
-      {:unavailable, reason} ->
-        flunk("HARD_STOP: native tla-rs checker unavailable: #{reason}")
-    end
+    IO.puts(
+      "[native-tla-court] ADMITTED: #{result.stats.states} states, " <>
+        "#{result.stats.transitions} transitions, depth #{result.stats.depth}"
+    )
   end
 
   test "each guard-dropping mutant yields a counterexample (anti-vacuity)" do
+    assert_available!()
+
     for {guard, target} <- @mutants do
-      case NativeTLA.availability() do
-        :ok ->
-          mutant = mutate(@module, guard)
-          result = NativeTLA.check_string!("DurableProtocol", mutant, @native_cfg)
+      mutant = mutate(@module, guard)
+      result = NativeTLA.check_string!("DurableProtocol", mutant, @native_cfg)
 
-          assert result.verdict == :refused,
-                 "mutant #{guard} was not refused (court would be vacuous):\n#{result.output}"
+      assert result.verdict == :refused,
+             "mutant #{guard} was not refused (court would be vacuous):\n#{result.output}"
 
-          assert result.output =~ target,
-                 "counterexample for mutant #{guard} does not name #{target}"
+      assert result.output =~ target,
+             "counterexample for mutant #{guard} does not name #{target}"
 
-          IO.puts(
-            "[native-tla-court] mutant #{guard}: REFUSED (#{target}) — counterexample at " <>
-              "depth #{result.stats.depth}"
-          )
-
-        {:unavailable, reason} ->
-          flunk("HARD_STOP: native tla-rs checker unavailable: #{reason}")
-      end
+      IO.puts(
+        "[native-tla-court] mutant #{guard}: REFUSED (#{target}) — counterexample at " <>
+          "depth #{result.stats.depth}"
+      )
     end
   end
 

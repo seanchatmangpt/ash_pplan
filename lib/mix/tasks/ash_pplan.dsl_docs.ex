@@ -162,19 +162,19 @@ defmodule Mix.Tasks.AshPplan.DslDocs do
       mod = Module.safe_concat(parts)
       Code.ensure_loaded?(mod)
     rescue
-      _ -> false
+      ArgumentError -> false
     end
   end
 
   defp fun_exported?(mod_parts, fun) do
     try do
       mod = Module.safe_concat(mod_parts)
-      f = String.to_atom(fun)
+      f = String.to_existing_atom(fun)
       info = mod.module_info(:functions)
 
       Enum.any?(info, fn {name, _arity} -> name == f end)
     rescue
-      _ -> false
+      ArgumentError -> false
     end
   end
 end

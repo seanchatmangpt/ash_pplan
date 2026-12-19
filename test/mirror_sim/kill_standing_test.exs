@@ -78,9 +78,10 @@ defmodule AshPPlan.MirrorSim.KillStandingTest do
     assert {:ok, receipt} = Standing.receipt(bad, replay_commands: cmds())
     assert receipt.standing.value == "REFUSED(execution_correct)"
 
-    pairs = Enum.map(bad.events, &{&1.id, &1.attributes.task})
-    {:ok, refused} = Chain.build_sealed(pairs, "seal", "REFUSED", "subject-1")
-    {:ok, alive} = Chain.build_sealed(pairs, "seal", "ALIVE", "subject-1")
+    refused_triples = Enum.map(bad.events, &{&1.id, &1.attributes.task, "REFUSED"})
+    alive_triples = Enum.map(bad.events, &{&1.id, &1.attributes.task, "ALIVE"})
+    {:ok, refused} = Chain.build_sealed(refused_triples, "seal", "REFUSED", "subject-1")
+    {:ok, alive} = Chain.build_sealed(alive_triples, "seal", "ALIVE", "subject-1")
 
     assert receipt.replay.ledger_digest == Chain.head(refused)
     refute receipt.replay.ledger_digest == Chain.head(alive)
@@ -174,9 +175,10 @@ defmodule AshPPlan.MirrorSim.KillStandingTest do
     assert {:ok, receipt} = Standing.receipt(good, replay_commands: cmds())
     assert receipt.standing.value == "ALIVE"
 
-    pairs = Enum.map(good.events, &{&1.id, &1.attributes.task})
-    {:ok, alive} = Chain.build_sealed(pairs, "seal", "ALIVE", "subject-1")
-    {:ok, refused} = Chain.build_sealed(pairs, "seal", "REFUSED", "subject-1")
+    alive_triples = Enum.map(good.events, &{&1.id, &1.attributes.task, "ALIVE"})
+    refused_triples = Enum.map(good.events, &{&1.id, &1.attributes.task, "REFUSED"})
+    {:ok, alive} = Chain.build_sealed(alive_triples, "seal", "ALIVE", "subject-1")
+    {:ok, refused} = Chain.build_sealed(refused_triples, "seal", "REFUSED", "subject-1")
 
     assert receipt.replay.ledger_digest == Chain.head(alive)
     refute Chain.head(alive) == Chain.head(refused)
@@ -238,17 +240,12 @@ defmodule AshPPlan.MirrorSim.KillStandingTest do
     refute Obligation.verify_digest(%{o | step_name: :other})
   end
 
-  # OBL-04 alt: bare binary and integer never verify.
-  test "OBL-04alt a binary and an integer never verify" do
-    refute Obligation.verify_digest("ni:///sha-512;abc")
-    refute Obligation.verify_digest(42)
-  end
-
-  # OBL-04: fallback clause `false` => `true`. Malformed input must not verify.
+  # OBL-04: fallback clause `false` => `true`. Malformed inputs must not verify.
   test "OBL-04 malformed obligations never verify" do
     o = Obligation.mint("run-1", :step, :send, %{amount: 1})
-    refute Obligation.verify_digest(%{o | digest: "bogus:abc"})
-    refute Obligation.verify_digest(%{not: :an_obligation})
-    refute Obligation.verify_digest(nil)
+
+    for bad <- [%{o | digest: "bogus:abc"}, %{not: :an_obligation}, nil, "ni:///sha-512;abc", 42] do
+      refute Obligation.verify_digest(bad), inspect(bad)
+    end
   end
 end

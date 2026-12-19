@@ -1,8 +1,8 @@
 defmodule AshPPlan.FOND.PolicySupervisor.OffersFuzzTest do
   @moduledoc """
-  Fuzz court: `AshPPlan.FOND.PolicySupervisor.Offers` under hostile offer
-  shapes, kill storms, and offer starvation. Typed refusals, never raise,
-  `authority: :none` on every admitted action/event.
+  Fuzz court for `AshPPlan.FOND.PolicySupervisor.Offers` under hostile offer
+  shapes, kill storms, and starvation. Every admitted action/event carries
+  `authority: :none`.
   """
 
   use ExUnit.Case, async: true
@@ -14,14 +14,7 @@ defmodule AshPPlan.FOND.PolicySupervisor.OffersFuzzTest do
 
   defp domain do
     {:ok, d} =
-      FOND.new(
-        %{
-          pending: %{attempt: [:pending, :done]},
-          other: %{},
-          done: %{}
-        },
-        [:done]
-      )
+      FOND.new(%{pending: %{attempt: [:pending, :done]}, other: %{}, done: %{}}, [:done])
 
     d
   end
@@ -37,22 +30,13 @@ defmodule AshPPlan.FOND.PolicySupervisor.OffersFuzzTest do
     s
   end
 
-  defp total(fun) do
-    result =
-      try do
-        fun.()
-      rescue
-        e -> {:raise, Exception.message(e), __STACKTRACE__}
-      catch
-        kind, value -> {:raise, {kind, value}, __STACKTRACE__}
-      end
-
-    assert not match?({:raise, _, _}, result), "raised: #{inspect(result, limit: 3)}"
-    result
+  defp assert_typed_error({:error, reason}) do
+    assert is_atom(reason) or
+             (is_tuple(reason) and tuple_size(reason) >= 2 and is_atom(elem(reason, 0)))
   end
 
-  describe "new/3 under hostile offers" do
-    test "malformed offer lists never raise" do
+  describe "new/3 and select/3 under hostile offers" do
+    test "malformed offer lists admit only valid :p1 or return typed error" do
       hostile = [
         [],
         [nil],
@@ -74,85 +58,55 @@ defmodule AshPPlan.FOND.PolicySupervisor.OffersFuzzTest do
       ]
 
       for offers <- hostile do
-        result = total(fn -> Offers.new(domain(), :pending, offers) end)
-
-        case result do
+        case Offers.new(domain(), :pending, offers) do
           {:ok, s} ->
-            assert s.provider in [:p1, :p2]
-            assert is_map(s.policy)
+            assert s.provider == :p1
+            assert s.policy == policy()
 
-          {:error, _reason} ->
-            :ok
+          err ->
+            assert_typed_error(err)
         end
       end
-    end
 
-    test "unknown initial state refused, not raised" do
       assert {:error, {:unknown_state, :nope}} = Offers.new(domain(), :nope, [offer()])
-    end
-
-    test "starvation: empty list refused with :no_admissible_policy" do
       assert {:error, :no_admissible_policy} = Offers.new(domain(), :pending, [])
-    end
 
-    test "hand-built malformed FOND struct refused, not raised" do
       bad_domain = %FOND{states: nil, goals: MapSet.new([:done]), transitions: %{}}
-      result = total(fn -> Offers.new(bad_domain, :pending, [offer()]) end)
-      assert match?({:error, _}, result)
-    end
-  end
 
-  describe "select/3 hostility" do
-    test "select is total over garbage offer lists" do
+      assert {:error, %{reason: :invalid_domain, detail: :not_a_fond_domain}} =
+               Offers.new(bad_domain, :pending, [offer()])
+    end
+
+    test "select/3 ignores garbage entries and refuses all-garbage lists" do
       garbage = [nil, :atom, 42, "x", [], %{subject: 1}, offer(:p1)]
-
-      result = total(fn -> Offers.select(domain(), :pending, garbage) end)
-      assert {:ok, chosen} = result
+      assert {:ok, chosen} = Offers.select(domain(), :pending, garbage)
       assert chosen == offer(:p1)
-    end
 
-    test "all-garbage list starves with typed refusal" do
       assert {:error, :no_admissible_policy} =
                Offers.select(domain(), :pending, [nil, 42, :atom, %{}])
     end
   end
 
-  describe "kill storm: provider_down / reselect / observe under attack" do
-    test "killing the only provider starves with typed refusal and preserves state" do
-      s = supervisor([offer(:p1)])
+  describe "kill storm, reselect, and ranking" do
+    test "provider_down preserves state on starvation, rotates by cost, and handles add/absent" do
+      single = supervisor([offer(:p1)])
+      assert {:error, :no_admissible_policy} = Offers.provider_down(single, :p1)
+      assert single.epoch == 0 and single.provider == :p1
 
-      assert {:error, :no_admissible_policy} = Offers.provider_down(s, :p1)
+      assert {:error, :no_admissible_policy} = Offers.reselect(%{single | providers: %{}})
 
-      # state must be unchanged after a refused transition
-      assert s.epoch == 0
-      assert s.provider == :p1
-    end
-
-    test "kill storm across many providers keeps typed refusals and epochs intact" do
-      s =
-        supervisor([
-          offer(:p1),
-          offer(:p2, cost: 1),
-          offer(:p3, cost: 2)
-        ])
-
-      # lowest cost wins
+      s = supervisor([offer(:p1), offer(:p2, cost: 1), offer(:p3, cost: 2)])
       assert s.provider == :p1
 
       {:ok, s1} = Offers.provider_down(s, :p1)
-      assert s1.provider == :p2
-      assert s1.epoch == 1
+      assert s1.provider == :p2 and s1.epoch == 1
 
       {:ok, s2} = Offers.provider_down(s1, :p2)
-      assert s2.provider == :p3
-      assert s2.epoch == 2
+      assert s2.provider == :p3 and s2.epoch == 2
 
-      # killing an absent provider is a no-op delete + reselect from survivors
       {:ok, s2b} = Offers.provider_down(s2, :absent)
-      assert s2b.provider == :p3
-      assert s2b.epoch == 3
+      assert s2b.provider == :p3 and s2b.epoch == 3
 
-      # final kill starves but leaves the surviving supervisor intact
       assert {:error, :no_admissible_policy} = Offers.provider_down(s2, :p3)
       assert s2.provider == :p3
 
@@ -160,73 +114,10 @@ defmodule AshPPlan.FOND.PolicySupervisor.OffersFuzzTest do
       assert Map.has_key?(s3.providers, :p4)
 
       {:ok, s4} = Offers.provider_down(s3, :p3)
-      assert s4.provider == :p4
-      assert s4.epoch == 3
+      assert s4.provider == :p4 and s4.epoch == 3
     end
 
-    test "hostile reselect on starved supervisor is a typed refusal" do
-      s = supervisor([offer(:p1)])
-      starved = %{s | providers: %{}}
-
-      assert {:error, :no_admissible_policy} = Offers.reselect(starved)
-    end
-  end
-
-  describe "observe / next_action hostility" do
-    test "observe refuses stale epoch, unknown outcome, stale action, impossible outcome" do
-      s = supervisor()
-
-      assert {:error, {:stale_epoch, 99, 0}} = Offers.observe(s, 99, :attempt, :pending)
-      assert {:error, {:unknown_outcome, :nowhere}} = Offers.observe(s, 0, :attempt, :nowhere)
-      assert {:error, {:stale_action, :nope, :pending}} = Offers.observe(s, 0, :nope, :pending)
-
-      # :other is a declared state but not an outcome of pending × attempt
-      assert {:error, {:impossible_outcome, :other}} = Offers.observe(s, 0, :attempt, :other)
-
-      # reaching the goal succeeds even though the goal has no policy entry
-      assert {:ok, :goal, _} = Offers.observe(s, 0, :attempt, :done)
-    end
-
-    test "successful observe keeps authority :none on the next action" do
-      s = supervisor()
-      assert {:ok, :continue, s1} = Offers.observe(s, 0, :attempt, :pending)
-      assert {:ok, %{action: :attempt, authority: :none}} = Offers.next_action(s1)
-      assert {:ok, :goal, _} = Offers.observe(s1, 0, :attempt, :done)
-    end
-
-    test "next_action on a state with no policy entry is a typed refusal" do
-      s = supervisor()
-      {:ok, :goal, s_goal} = Offers.observe(s, 0, :attempt, :done)
-      assert {:error, {:no_policy_action, :done}} = Offers.next_action(s_goal)
-    end
-  end
-
-  describe "event/3 and add_provider hostility" do
-    test "event always carries authority :none" do
-      s = supervisor()
-      ev = Offers.event(s, :observe, %{any: :attrs})
-      assert %{authority: :none, provider: :p1, state: :pending, epoch: 0} = ev
-    end
-
-    test "add_provider with hostile offers is typed-refused, never raises" do
-      s = supervisor()
-
-      for bad <- [nil, :atom, 42, "x", [], %{}] do
-        result = total(fn -> Offers.add_provider(s, bad) end)
-        assert match?({:error, _}, result)
-      end
-    end
-
-    test "add_provider with duplicate provider replaces the stored offer" do
-      s = supervisor([offer(:p1)])
-      {:ok, s1} = Offers.add_provider(s, offer(:p1, cost: 99))
-      assert s1.providers[:p1][:cost] == 99
-    end
-  end
-
-  describe "reselect rank ordering" do
     test "strong mode outranks strong_cyclic even at higher cost" do
-      # a deterministic domain admits both :strong and :strong_cyclic policies
       {:ok, det} = FOND.new(%{a: %{go: [:b]}, b: %{}}, [:b])
 
       {:ok, s} =
@@ -236,6 +127,415 @@ defmodule AshPPlan.FOND.PolicySupervisor.OffersFuzzTest do
         ])
 
       assert s.provider == :strong
+    end
+  end
+
+  describe "observe, next_action, event, and add_provider" do
+    test "observe enforces epoch/outcome/action legality and keeps authority :none" do
+      s = supervisor()
+
+      assert {:error, {:stale_epoch, 99, 0}} = Offers.observe(s, 99, :attempt, :pending)
+      assert {:error, {:unknown_outcome, :nowhere}} = Offers.observe(s, 0, :attempt, :nowhere)
+      assert {:error, {:stale_action, :nope, :pending}} = Offers.observe(s, 0, :nope, :pending)
+      assert {:error, {:impossible_outcome, :other}} = Offers.observe(s, 0, :attempt, :other)
+
+      assert {:ok, :continue, s1} = Offers.observe(s, 0, :attempt, :pending)
+      assert {:ok, %{action: :attempt, authority: :none}} = Offers.next_action(s1)
+
+      assert {:ok, :goal, s_goal} = Offers.observe(s1, 0, :attempt, :done)
+      assert {:error, {:no_policy_action, :done}} = Offers.next_action(s_goal)
+    end
+
+    test "event keeps authority :none; add_provider rejects garbage and replaces duplicates" do
+      s = supervisor()
+
+      assert %{authority: :none, provider: :p1, state: :pending, epoch: 0} =
+               Offers.event(s, :observe, %{any: :attrs})
+
+      for bad <- [nil, :atom, 42, "x", [], %{}] do
+        assert_typed_error(Offers.add_provider(s, bad))
+      end
+
+      {:ok, replaced} = Offers.add_provider(s, offer(:p1, cost: 99))
+      assert replaced.providers[:p1][:cost] == 99
+    end
+  end
+end
+
+defmodule AshPPlan.Hardening.ReceiptsFuzzTest do
+  @moduledoc """
+  HARDEN fuzz court for `ExecutionReceipt` and `ReleaseReceipt`: deterministic
+  digesting over hostile/cyclic terms, safe RDF/JSON projections, and head
+  validation.
+  """
+
+  use ExUnit.Case, async: true
+
+  @moduletag :slow
+
+  alias AshPPlan.{ExecutionReceipt, ReleaseReceipt}
+
+  @now ~U[2026-10-03 00:00:00Z]
+
+  defp observe(outcome) do
+    ExecutionReceipt.observe("urn:ex:plan", :run_1, outcome, @now, System.monotonic_time())
+  end
+
+  describe "ExecutionReceipt.observe/5" do
+    test "unmatched shapes observe as :unknown with stable distinguishing SHA-512 digests" do
+      for garbage <- [
+            nil,
+            :ok,
+            :error,
+            {:ok},
+            {:ok, :a, :b, :c},
+            {"ok", 1},
+            %{__struct__: Foo, status: :pending},
+            3.14,
+            [list: :outcome]
+          ] do
+        receipt = observe(garbage)
+        assert receipt.status == :unknown
+        assert byte_size(receipt.outcome_digest) == 128
+      end
+
+      assert observe(nil).outcome_digest == observe(nil).outcome_digest
+      assert observe(nil).outcome_digest != observe({:ok}).outcome_digest
+
+      struct_term = %{__struct__: Foo, status: :a}
+      assert observe(struct_term).outcome_digest == observe(struct_term).outcome_digest
+    end
+
+    test "cyclic, huge, invalid-UTF8, unhashable, and mixed-key outcomes digest stably" do
+      cyclic = %{}
+      cyclic = Map.put(cyclic, :self, cyclic)
+      cyclic = Map.put(cyclic, :list, [cyclic, cyclic])
+      ok_cyclic = observe({:ok, cyclic})
+      assert ok_cyclic.status == :succeeded and byte_size(ok_cyclic.outcome_digest) == 128
+      assert ok_cyclic.outcome_digest == observe({:ok, cyclic}).outcome_digest
+
+      reason = %{__struct__: RuntimeError, message: "boom", cyclic: nil}
+      reason = Map.put(reason, :cyclic, reason)
+      err_cyclic = observe({:error, reason})
+      assert err_cyclic.status == :failed and byte_size(err_cyclic.outcome_digest) == 128
+
+      blob_0 = observe({:ok, :binary.copy(<<0>>, 5 * 1024 * 1024)})
+      blob_1 = observe({:ok, :binary.copy(<<1>>, 5 * 1024 * 1024)})
+      assert blob_0.status == :succeeded and byte_size(blob_0.outcome_digest) == 128
+      assert blob_0.outcome_digest != blob_1.outcome_digest
+
+      bad_utf8 = {:ok, <<0xFF, 0xFE, 0x80, "partial">>}
+      assert observe(bad_utf8).outcome_digest == observe(bad_utf8).outcome_digest
+
+      unhashable = {:ok, %{fun: fn x -> x end, ref: make_ref(), pid: self()}}
+      assert observe(unhashable).outcome_digest == observe(unhashable).outcome_digest
+
+      mixed = observe({:ok, %{1 => :a, :a => 1, "s" => 2.5}})
+      assert byte_size(mixed.outcome_digest) == 128
+    end
+
+    test "halted outcomes canonicalize intermediate_results order and survive garbage reactors" do
+      r1 = %{state: :suspended, intermediate_results: %{"b" => 2, "a" => 1}}
+      r2 = %{state: :suspended, intermediate_results: %{"a" => 1, "b" => 2}}
+      r3 = %{state: :suspended, intermediate_results: %{"a" => 9, "b" => 2}}
+
+      h1 = observe({:halted, r1})
+      assert h1.status == :halted
+      assert h1.outcome_digest == observe({:halted, r2}).outcome_digest
+      assert h1.outcome_digest != observe({:halted, r3}).outcome_digest
+
+      for garbage <- [nil, %{}, %{state: :suspended}, "not-a-reactor", 42] do
+        receipt = observe({:halted, garbage})
+        assert receipt.status == :halted and byte_size(receipt.outcome_digest) == 128
+      end
+    end
+  end
+
+  describe "run_identifier/1 and to_rdf/1" do
+    test "run_identifier renders arbitrary terms as valid UTF-8" do
+      for run_id <- [
+            1,
+            -2,
+            3.5,
+            :atom,
+            "utf8 ✓",
+            <<0xFF, 0xFE>>,
+            {:tuple, 1},
+            [1, 2, 3],
+            %{map: true},
+            self(),
+            make_ref(),
+            fn -> :ok end
+          ] do
+        id = ExecutionReceipt.run_identifier(run_id)
+        assert is_binary(id) and String.valid?(id)
+      end
+    end
+
+    test "to_rdf escapes hostile bytes and preserves one-triple-per-line N-Triples" do
+      unknown = %ExecutionReceipt{
+        plan_iri: "urn:ex:p",
+        run_id: :r1,
+        status: :whatever_unknown_atom,
+        started_at: @now,
+        finished_at: @now,
+        duration_us: 0,
+        outcome_digest: String.duplicate("ab", 32)
+      }
+
+      assert ExecutionReceipt.to_rdf(unknown) =~ ~s("whatever_unknown_atom")
+
+      hostile = %ExecutionReceipt{
+        plan_iri: "urn:ex:p\"<>{}|^`\\",
+        run_id: "line1\nline2 \"quoted\"",
+        status: :succeeded,
+        started_at: @now,
+        finished_at: @now,
+        duration_us: 1,
+        outcome_digest: String.duplicate("0", 64)
+      }
+
+      lines = hostile |> ExecutionReceipt.to_rdf() |> String.split("\n", trim: true)
+      assert length(lines) == 12
+
+      for line <- lines do
+        assert String.ends_with?(line, " .")
+        refute line =~ ~r/[\x00-\x08\x0B\x0C\x0E-\x1F]/
+      end
+    end
+  end
+
+  describe "ReleaseReceipt" do
+    @head40 String.duplicate("a", 40)
+
+    test "accepts 40/64-hex heads and rejects malformed heads with ArgumentError" do
+      assert %ReleaseReceipt{} = ReleaseReceipt.observe(@head40)
+      assert %ReleaseReceipt{} = ReleaseReceipt.observe(String.duplicate("b", 64))
+
+      for bad <- [
+            nil,
+            42,
+            :main,
+            "",
+            "HEAD",
+            String.duplicate("a", 39),
+            String.duplicate("a", 41),
+            String.upcase(@head40),
+            String.duplicate("g", 40),
+            @head40 <> "\n",
+            %{head: @head40}
+          ] do
+        assert_raise ArgumentError, fn -> ReleaseReceipt.observe(bad) end
+      end
+
+      assert_raise ArgumentError, fn ->
+        ReleaseReceipt.digest("not-a-sha", "26.9.6", [{"a.ttl", "00"}])
+      end
+    end
+
+    test "digest/3 is order-independent over sources and binds head/version; to_json is deterministic" do
+      assert byte_size(ReleaseReceipt.digest(@head40, "26.9.6", [])) == 128
+
+      d1 = ReleaseReceipt.digest(@head40, "v", [{"a", "1"}, {"b", "2"}])
+      d2 = ReleaseReceipt.digest(@head40, "v", [{"b", "2"}, {"a", "1"}])
+      assert d1 == d2
+      assert d1 != ReleaseReceipt.digest(String.duplicate("c", 40), "v", [{"a", "1"}, {"b", "2"}])
+      assert d1 != ReleaseReceipt.digest(@head40, "w", [{"a", "1"}, {"b", "2"}])
+
+      receipt = ReleaseReceipt.observe(@head40)
+      assert receipt.digest == ReleaseReceipt.observe(@head40).digest
+      assert ReleaseReceipt.to_json(receipt) == ReleaseReceipt.to_json(receipt)
+      assert ReleaseReceipt.to_json(receipt) =~ ~s("head": "#{@head40}")
+    end
+  end
+end
+
+defmodule AshPPlan.Workflow.Hardening.ProjectionTest do
+  @moduledoc """
+  Typed-refusal hardening for `AshPPlan.Workflow` models, cycle detection, and
+  FOND/HDDL/P-PLAN/Reactor projections.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias AshPPlan.Workflow.{Model, Task}
+  alias AshPPlan.Workflow.Project.{FOND, HDDL, PPlan, Reactor}
+
+  describe "Model.new/1 and validate/1 refusals" do
+    test "malformed workflow attrs, tasks, and methods refuse with exact reasons" do
+      task = %{id: :a, capability: "File.Write"}
+
+      cases = [
+        {:garbage, :invalid_workflow_attrs},
+        {"nope", :invalid_workflow_attrs},
+        {[tasks: []], :missing_workflow_name},
+        {[name: 42, tasks: []], :missing_workflow_name},
+        {[name: "w", tasks: :garbage], :invalid_tasks},
+        {[name: "w", tasks: %{a: %{}}], :invalid_tasks},
+        {[name: "w", tasks: [:atom]], :invalid_task},
+        {[name: "w", tasks: [nil]], :invalid_task},
+        {[name: "w", tasks: [42]], :invalid_task},
+        {[name: "w", tasks: [%{capability: "File.Write"}]], :missing_task_id},
+        {[name: "w", tasks: [%{id: nil, capability: "File.Write"}]], :missing_task_id},
+        {[name: "w", tasks: [%{id: 42, capability: "File.Write"}]], :missing_task_id},
+        {[name: "w", tasks: [%{id: :a, capability: "File.Write", bogus: 1}]],
+         :unknown_task_fields},
+        {[name: "w", tasks: [%{id: :a, capability: "File.Write", after: [], depends_on: []}]],
+         :ambiguous_dependency_key},
+        {[name: "w", tasks: [task], methods: :x], :invalid_methods},
+        {[name: "w", tasks: [task], methods: [:x]], :invalid_method},
+        {[name: "w", tasks: [task], methods: [%{}]], :missing_method_id},
+        {[name: "w", tasks: [task], methods: [%{id: :m, bogus: 1}]], :unknown_method_fields},
+        {[name: "w", tasks: [task, task]], :duplicate_tasks},
+        {[name: "w", tasks: [%{id: :a, capability: "File.Write", depends_on: [:ghost]}]],
+         :unknown_dependencies}
+      ]
+
+      for {attrs, reason} <- cases do
+        assert {:error, %{reason: ^reason}} = Model.new(attrs)
+      end
+
+      assert {:error, %{reason: :duplicate_tasks, tasks: [:a]}} =
+               Model.new(name: "w", tasks: [task, task])
+    end
+
+    test "invalid capabilities and authority above :construct fail validate/1" do
+      {:ok, bad_cap} = Model.new(name: "w", tasks: [%{id: :a, capability: "not a capability"}])
+      assert {:error, %{reason: :invalid_capability, tasks: [:a]}} = Model.validate(bad_cap)
+
+      {:ok, bad_auth} =
+        Model.new(name: "w", tasks: [%{id: :a, capability: "File.Write", authority: :do}])
+
+      assert {:error, %{reason: :authority_above_ceiling, ceiling: :construct}} =
+               Model.validate(bad_auth)
+
+      assert {:ok, %Model{tasks: [], methods: []}} = Model.new(name: "empty", tasks: [])
+    end
+  end
+
+  describe "cyclic dependency graphs" do
+    test "refuses self-loop, 2-cycle, 3-cycle, and terminates on a 1000-node ring" do
+      assert {:error, %{reason: :cyclic_dependencies, tasks: ["a"]}} =
+               Model.topological_order([%Task{id: "a", depends_on: ["a"]}])
+
+      two_cycle = [%Task{id: :a, depends_on: [:b]}, %Task{id: :b, depends_on: [:a]}]
+
+      assert {:error, %{reason: :cyclic_dependencies, tasks: [:a, :b]}} =
+               Model.topological_order(two_cycle)
+
+      assert {:error, %{reason: :cyclic_dependencies}} =
+               Model.validate(%Model{name: "cyc", tasks: two_cycle})
+
+      three_cycle = [
+        %{id: :a, capability: "File.Write", depends_on: [:b]},
+        %{id: :b, capability: "File.Write", depends_on: [:c]},
+        %{id: :c, capability: "File.Write", depends_on: [:a]}
+      ]
+
+      assert {:error, %{reason: :cyclic_dependencies, tasks: [:a, :b, :c]}} =
+               Model.new(name: "w", tasks: three_cycle)
+
+      ring = Enum.map(1..1000, &%Task{id: "t#{&1}", depends_on: ["t#{rem(&1, 1000) + 1}"]})
+      {micros, result} = :timer.tc(fn -> Model.topological_order(ring) end)
+      assert {:error, %{reason: :cyclic_dependencies}} = result
+      assert micros < 2_000_000
+    end
+  end
+
+  describe "FOND, HDDL, Reactor, and P-PLAN projections" do
+    test "FOND projection handles non-models, empty models, cycles, and all-terminal tasks" do
+      assert {:error, %{reason: :not_a_model}} = FOND.project(:garbage)
+      assert {:error, %{reason: :not_a_model}} = FOND.project(%{tasks: []})
+
+      {:ok, empty} = Model.new(name: "w", tasks: [])
+      assert {:ok, %{policy: %{}}} = FOND.project(empty)
+
+      cyclic =
+        struct!(Model,
+          name: "w",
+          tasks: [
+            %Task{id: :a, capability: "File.Write", depends_on: [:b]},
+            %Task{id: :b, capability: "File.Write", depends_on: [:a]}
+          ]
+        )
+
+      assert {:error, %{reason: :cyclic_dependencies}} = FOND.project(cyclic)
+
+      {:ok, terminal_only} =
+        Model.new(
+          name: "w",
+          tasks: [
+            %{
+              id: :blocked,
+              capability: "File.Write",
+              outcomes: [:blocked],
+              terminal_outcomes: [:blocked]
+            }
+          ]
+        )
+
+      assert {:ok, %{policy: nil, refusal: {:unsolvable, :strong_cyclic, [[]]}}} =
+               FOND.project(terminal_only)
+    end
+
+    test "HDDL parse refuses garbage inputs; render round-trips and courts :ok" do
+      bad_inputs = [
+        nil,
+        42,
+        :atom,
+        "",
+        "(",
+        ")",
+        "(((",
+        "not an sexp at all",
+        "(define (domain) (:method m1 :parameters ())",
+        "(define (domain d) (:method m1 :task)",
+        "(define (domain d) (:method m1 :task (t_a) :ordered-subtasks)",
+        "(define (domain d) (:method m1 :task :parameters ())",
+        "(define (domain d) (:action a :parameters () :effect (and (d-a)) :precondition"
+      ]
+
+      for input <- bad_inputs do
+        assert {:error, %{reason: :hddl_parse_error}} = HDDL.parse(input)
+      end
+
+      {:ok, model} =
+        Model.new(
+          name: "hardening",
+          tasks: [
+            %{id: :observe, capability: "File.Read"},
+            %{id: :write, capability: "File.Write", depends_on: [:observe]}
+          ]
+        )
+
+      text = HDDL.render(model)
+      assert {:ok, parsed} = HDDL.parse(text)
+      assert :ok = HDDL.court(model, text)
+      assert parsed.domain == "wf-hardening"
+      assert Map.has_key?(parsed.actions, "t_observe")
+    end
+
+    test "Reactor projection refuses non-models, bad bindings, and unbound tasks" do
+      assert {:error, %{reason: :not_a_model}} = Reactor.project(:garbage, %{})
+
+      {:ok, m} = Model.new(name: "w", tasks: [%{id: :a, capability: "File.Write"}])
+      assert {:error, %{reason: :invalid_bindings}} = Reactor.project(m, :not_bindings)
+      assert {:error, %{reason: :unbound_tasks, tasks: [:a]}} = Reactor.project(m, %{})
+    end
+
+    test "P-PLAN projection preserves dependency edges" do
+      {:ok, m} =
+        Model.new(
+          name: "w",
+          tasks: [
+            %{id: :b, capability: "File.Write", depends_on: [:a]},
+            %{id: :a, capability: "File.Read"}
+          ]
+        )
+
+      plan = PPlan.project(m)
+      assert Enum.any?(plan.steps, &(&1.iri == "urn:ash-pplan:workflow:w#a"))
+      assert Enum.any?(plan.steps, &(&1.iri =~ "#b" and hd(&1.predecessors) =~ ~r/#a$/))
     end
   end
 end

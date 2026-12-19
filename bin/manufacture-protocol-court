@@ -10,9 +10,10 @@
 #
 # All four render from the SAME pack ontology rows (the specimen claim/lease,
 # park, signal, cancel/unwind protocol), so a verdict disagreement between the
-# checkers is a court failure, not a modeling drift. The consumer-facing
-# differential court is test/durable/protocol_court_test.exs (tla-rs + Stateright
-# vocabulary witness + mutant anti-vacuity).
+# checkers is a court failure, not a modeling drift. The former consumer-facing
+# differential court test/durable/protocol_court_test.exs (tla-rs + Stateright
+# vocabulary witness + mutant anti-vacuity) was deleted in 1993d43 and is absent
+# on disk.
 #
 # Honors MANUFACTURE_MANIFEST_ROOT / MANUFACTURE_DRY_RUN (bin/manufacture-lib.sh).
 set -euo pipefail

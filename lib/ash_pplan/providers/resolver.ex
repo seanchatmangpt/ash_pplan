@@ -81,10 +81,10 @@ defmodule AshPPlan.Providers.Resolver do
     end
   end
 
-  defp check_subset(key, requirement, supported) do
-    case Map.get(requirement, key, []) |> List.wrap() |> Enum.reject(&(&1 in supported)) do
+  defp check_subset(:evidence, requirement, supported) do
+    case Map.get(requirement, :evidence, []) |> List.wrap() |> Enum.reject(&(&1 in supported)) do
       [] -> :ok
-      missing -> {:error, {:"missing_#{key}", Enum.sort(missing)}}
+      missing -> {:error, {:missing_evidence, Enum.sort(missing)}}
     end
   end
 

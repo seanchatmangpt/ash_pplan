@@ -267,7 +267,11 @@ defmodule AshPPlan.Cron.Projector do
   def parse_rrule(rrule)
 
   def parse_rrule(rrule) when is_binary(rrule) do
-    body = String.trim_leading(rrule, "RRULE:")
+    body =
+      case rrule do
+        "RRULE:" <> rest -> rest
+        other -> other
+      end
 
     initial = %{
       freq: nil,
@@ -353,6 +357,7 @@ defmodule AshPPlan.Cron.Projector do
       ordered =
         days
         |> Enum.map(fn {:ok, d} -> d end)
+        |> Enum.uniq()
         |> Enum.sort_by(&weekday_index_of/1)
 
       put_part(acc, seen, :by_day, ordered)
@@ -375,9 +380,9 @@ defmodule AshPPlan.Cron.Projector do
   # "123" -> {:ok, 123}; "1.5"/"1e3" -> {:error, :float_syntax}; else {:error, :not_an_integer}
   defp exact_int(value) do
     cond do
-      Regex.match?(~r/^\d+$/, value) -> {:ok, String.to_integer(value)}
-      Regex.match?(~r/^\d*\.\d+([eE][+-]?\d+)?$/, value) -> {:error, :float_syntax}
-      Regex.match?(~r/^\d+[eE][+-]?\d+$/, value) -> {:error, :float_syntax}
+      Regex.match?(~r/\A\d+\z/, value) -> {:ok, String.to_integer(value)}
+      Regex.match?(~r/\A\d*\.\d+([eE][+-]?\d+)?\z/, value) -> {:error, :float_syntax}
+      Regex.match?(~r/\A\d+[eE][+-]?\d+\z/, value) -> {:error, :float_syntax}
       true -> {:error, :not_an_integer}
     end
   end
@@ -394,7 +399,7 @@ defmodule AshPPlan.Cron.Projector do
         ints = Enum.map(parsed, fn {:ok, i} -> i end)
 
         if Enum.all?(ints, &(&1 >= min and &1 <= max)),
-          do: {:ok, Enum.sort(ints)},
+          do: {:ok, ints |> Enum.uniq() |> Enum.sort()},
           else: :error
     end
   end
@@ -402,10 +407,14 @@ defmodule AshPPlan.Cron.Projector do
   # -- static validation
 
   defp validate_horizon(opts) do
-    case Keyword.fetch(opts, :horizon_sec) do
-      {:ok, horizon} when is_integer(horizon) and horizon > 0 -> {:ok, horizon}
-      {:ok, horizon} -> e013(:horizon_sec, horizon)
-      :error -> e006(%{missing_horizon: true})
+    if Keyword.keyword?(opts) do
+      case Keyword.fetch(opts, :horizon_sec) do
+        {:ok, horizon} when is_integer(horizon) and horizon > 0 -> {:ok, horizon}
+        {:ok, horizon} -> e013(:horizon_sec, horizon)
+        :error -> e006(%{missing_horizon: true})
+      end
+    else
+      e006(%{invalid_opts: opts})
     end
   end
 
@@ -496,10 +505,9 @@ defmodule AshPPlan.Cron.Projector do
       {:ok, Enum.reverse(acc)}
     else
       {raw_min, candidates} = period_candidates(rule, anchor, k)
-      # Candidates live in naive-local seconds and resolve to UTC within
-      # +-@pst_sec of their naive value; one extra day of slack safely
-      # covers the boundary, and the horizon filter itself is exact.
-      bound_naive = horizon + @pst_sec + 86_400
+      # Candidates live in naive-local seconds. In America/Los_Angeles, UTC >= naive - @pdt_sec
+      # for every transition (including :shift_next_valid), so horizon - @pdt_sec is exact.
+      bound_naive = horizon - @pdt_sec
 
       cond do
         is_nil(raw_min) ->

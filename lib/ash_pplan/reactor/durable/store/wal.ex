@@ -106,41 +106,53 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
           | {:error, term()}
   def open(path) do
     dir = Path.dirname(path)
-    File.mkdir_p!(dir)
 
-    index_table = :ets.new(:wal_index, [:set, :public, {:read_concurrency, true}])
+    with :ok <- File.mkdir_p(dir) do
+      index_table = :ets.new(:wal_index, [:set, :public, {:read_concurrency, true}])
 
-    wal = %__MODULE__{path: path, index_table: index_table}
+      wal = %__MODULE__{path: path, index_table: index_table}
 
-    case hydrate_index(wal) do
-      :ok ->
-        :ok = hydrate_seq(wal)
-        {:ok, writer} = Writer.start_link(path)
-        {:ok, %__MODULE__{wal | writer: writer}}
+      case hydrate_index(wal) do
+        :ok ->
+          :ok = hydrate_seq(wal)
 
-      {:error, {:wal_integrity, detail}} = err ->
-        :ets.delete(index_table)
-        Emit.emit(EmitEvent.wal_integrity(wal.path, detail), topic: "wal:telemetry")
-        err
+          case Writer.start_link(path) do
+            {:ok, writer} ->
+              {:ok, %__MODULE__{wal | writer: writer}}
 
-      {:error, detail} ->
-        :ets.delete(index_table)
-        {:error, detail}
+            {:error, reason} ->
+              :ets.delete(index_table)
+              {:error, reason}
+          end
+
+        {:error, {:wal_integrity, detail}} = err ->
+          :ets.delete(index_table)
+          Emit.emit(EmitEvent.wal_integrity(wal.path, detail), topic: "wal:telemetry")
+          err
+
+        {:error, detail} ->
+          :ets.delete(index_table)
+          {:error, detail}
+      end
     end
   end
 
   @doc "Closes the WAL store file and clears index."
-  @spec close(t()) :: :ok
+  @spec close(t()) :: :ok | {:error, {:io_error, term()}}
   def close(%__MODULE__{index_table: table, writer: writer}) do
-    if writer && Process.alive?(writer) do
-      try do
-        Writer.flush_and_stop(writer)
-      catch
-        :exit, {:noproc, _} -> :ok
-        :exit, {:normal, _} -> :ok
-        :exit, {:shutdown, _} -> :ok
+    flush_result =
+      if writer && Process.alive?(writer) do
+        try do
+          Writer.flush_and_stop(writer)
+        catch
+          :exit, {:noproc, _} -> :ok
+          :exit, {:normal, _} -> :ok
+          :exit, {:shutdown, _} -> :ok
+          :exit, {{:io_error, reason}, _} -> {:error, {:io_error, reason}}
+        end
+      else
+        :ok
       end
-    end
 
     try do
       :ets.delete(table)
@@ -148,7 +160,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
       ArgumentError -> :ok
     end
 
-    :ok
+    flush_result
   end
 
   # ===================================================================
@@ -262,8 +274,10 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   # read can never observe less durable state than a prior write observed. Reads still
   # serve from the in-memory index (which is always ahead of-or-equal to the file).
   defp flush_before_read(%__MODULE__{writer: writer}) when is_pid(writer) do
-    Writer.flush(writer)
-    :ok
+    case Writer.flush(writer) do
+      :ok -> :ok
+      {:error, reason} -> raise "WAL flush_before_read failed: #{inspect(reason)}"
+    end
   end
 
   defp flush_before_read(_wal), do: :ok
@@ -286,6 +300,10 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   end
 
   @impl Store
+  def claim(%__MODULE__{}, _id, _claimer, lease_ms, _now)
+      when not is_integer(lease_ms) or lease_ms <= 0,
+      do: :taken
+
   def claim(%__MODULE__{index_table: table} = wal, id, claimer, lease_ms, now) do
     with_row_lock(wal, {:run, id}, fn ->
       case :ets.lookup(table, {:run, id}) do
@@ -307,7 +325,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
             with :ok <-
                    append_frame(
                      wal,
-                     {:claim, id, claimer, DateTime.to_unix(until, :millisecond), now}
+                     {:claim, id, claimer, DateTime.to_unix(until, :millisecond), now, lease_ms}
                    ) do
               :ets.insert(table, {{:run, id}, updated})
 
@@ -343,6 +361,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     do: DateTime.compare(now, until) != :lt
 
   @impl Store
+  def release_claim(%__MODULE__{}, _id, nil), do: :ok
+
   def release_claim(%__MODULE__{index_table: table} = wal, id, claimer) do
     with_row_lock(wal, {:run, id}, fn ->
       case :ets.lookup(table, {:run, id}) do
@@ -368,19 +388,24 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   end
 
   @impl Store
-  def renew_claim(%__MODULE__{index_table: table} = wal, id, claimer, lease_ms) do
-    now = Clock.now()
-    until = DateTime.add(now, lease_ms, :millisecond)
+  def renew_claim(%__MODULE__{}, _id, _claimer, lease_ms)
+      when not is_integer(lease_ms) or lease_ms <= 0,
+      do: :taken
 
+  def renew_claim(%__MODULE__{index_table: table} = wal, id, claimer, lease_ms) do
     with_row_lock(wal, {:run, id}, fn ->
+      now = Clock.now()
+      until = DateTime.add(now, lease_ms, :millisecond)
+
       case :ets.lookup(table, {:run, id}) do
-        [{_, %Record{claimed_by: ^claimer} = rec}] ->
+        [{_, %Record{claimed_by: ^claimer, claimed_at: at} = rec}]
+        when not is_nil(claimer) and not is_nil(at) ->
           updated = %{rec | lease_until: until, lease_ms: lease_ms}
 
           with :ok <-
                  append_frame(
                    wal,
-                   {:renew_claim, id, claimer, DateTime.to_unix(until, :millisecond)}
+                   {:renew_claim, id, claimer, DateTime.to_unix(until, :millisecond), lease_ms}
                  ) do
             :ets.insert(table, {{:run, id}, updated})
             {:ok, updated}
@@ -480,7 +505,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   def mark_undone(%__MODULE__{index_table: table} = wal, run_id, step_key, now) do
     with_row_lock(wal, {:undo, run_id, step_key}, fn ->
       case :ets.lookup(table, {:checkpoint, run_id, step_key}) do
-        [{_, cp}] ->
+        [{_, %Checkpoint{undone_at: nil} = cp}] ->
           updated = %{cp | undone_at: now}
 
           with :ok <- append_frame(wal, {:checkpoint_undone, run_id, step_key, now}) do
@@ -489,6 +514,10 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
             {:ok, updated}
           end
 
+        [{_, cp}] ->
+          :ets.delete(table, {:undo_claim, run_id, step_key})
+          {:ok, cp}
+
         [] ->
           {:error, :not_found}
       end
@@ -496,9 +525,11 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   end
 
   @impl Store
-  def release_undo(%__MODULE__{index_table: table}, run_id, step_key) do
-    :ets.delete(table, {:undo_claim, run_id, step_key})
-    :ok
+  def release_undo(%__MODULE__{index_table: table} = wal, run_id, step_key) do
+    with_row_lock(wal, {:undo, run_id, step_key}, fn ->
+      :ets.delete(table, {:undo_claim, run_id, step_key})
+      :ok
+    end)
   end
 
   @impl Store
@@ -514,7 +545,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
               {:error, :illegal}
 
             true ->
-              clean = Map.drop(attrs, [:id, :version, :seq])
+              clean = Map.drop(attrs, [:id, :version, :seq, :status])
 
               updated =
                 rec
@@ -542,7 +573,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   end
 
   defp from_ok?(:any, status), do: not Status.terminal?(status)
-  defp from_ok?(from, status) when is_list(from), do: status in from
+  defp from_ok?(from, status) when is_list(from), do: Enum.member?(from, status)
 
   # ===================================================================
   # Signals
@@ -625,10 +656,15 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   @impl Store
   def take_signal(%__MODULE__{index_table: table} = wal, run_id, name, step_key, label, meta, now) do
     with_row_lock(wal, {:run, run_id}, fn ->
-      sig = Enum.find(sigs(table, run_id), &(&1.name == name and is_nil(&1.consumed_at)))
+      sig =
+        Enum.find(
+          sigs(table, run_id),
+          :__missing__,
+          &(&1.name == name and is_nil(&1.consumed_at))
+        )
 
       case sig do
-        nil ->
+        :__missing__ ->
           :none
 
         sig ->
@@ -637,7 +673,11 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
               [{_, %Signal{consumed_at: nil} = live_sig}] ->
                 case :ets.lookup(table, {:checkpoint, run_id, step_key}) do
                   [{_, cp}] ->
-                    with :ok <- append_frame(wal, {:consume_signal, live_sig.id, now}) do
+                    with :ok <-
+                           append_frames(wal, [
+                             {:consume_signal, live_sig.id, now},
+                             {:release_waiter, run_id, name}
+                           ]) do
                       :ets.insert(
                         table,
                         {{:signal, run_id, live_sig.id}, %{live_sig | consumed_at: now}}
@@ -655,39 +695,49 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
                     end
 
                   [] ->
-                    cp = %Checkpoint{
-                      run_id: run_id,
-                      step_key: step_key,
-                      label: label,
-                      name: Map.get(meta, :name),
-                      output: live_sig.payload,
-                      impl: Map.get(meta, :impl),
-                      args: Map.get(meta, :args),
-                      seq: next_seq(table)
-                    }
+                    case :ets.lookup(table, {:run, run_id}) do
+                      [{_, %Record{status: s}}] when s != :cancelling ->
+                        if Status.terminal?(s) do
+                          :none
+                        else
+                          cp = %Checkpoint{
+                            run_id: run_id,
+                            step_key: step_key,
+                            label: label,
+                            name: Map.get(meta, :name),
+                            output: live_sig.payload,
+                            impl: Map.get(meta, :impl),
+                            args: Map.get(meta, :args),
+                            seq: next_seq(table)
+                          }
 
-                    with :ok <-
-                           append_frames(wal, [
-                             {:checkpoint, cp},
-                             {:consume_signal, live_sig.id, now},
-                             {:release_waiter, run_id, name}
-                           ]) do
-                      :ets.insert(table, {{:checkpoint, run_id, step_key}, cp})
+                          with :ok <-
+                                 append_frames(wal, [
+                                   {:checkpoint, cp},
+                                   {:consume_signal, live_sig.id, now},
+                                   {:release_waiter, run_id, name}
+                                 ]) do
+                            :ets.insert(table, {{:checkpoint, run_id, step_key}, cp})
 
-                      :ets.insert(
-                        table,
-                        {{:signal, run_id, live_sig.id}, %{live_sig | consumed_at: now}}
-                      )
+                            :ets.insert(
+                              table,
+                              {{:signal, run_id, live_sig.id}, %{live_sig | consumed_at: now}}
+                            )
 
-                      :ets.delete(table, {:waiter, run_id, name})
+                            :ets.delete(table, {:waiter, run_id, name})
 
-                      emit_wal_frame(wal, run_id, :take_signal,
-                        step_key: step_key,
-                        seq: cp.seq,
-                        meta: %{signal_name: name, signal_id: live_sig.id, adopted: false}
-                      )
+                            emit_wal_frame(wal, run_id, :take_signal,
+                              step_key: step_key,
+                              seq: cp.seq,
+                              meta: %{signal_name: name, signal_id: live_sig.id, adopted: false}
+                            )
 
-                      {:ok, cp}
+                            {:ok, cp}
+                          end
+                        end
+
+                      _ ->
+                        :none
                     end
                 end
 
@@ -711,8 +761,9 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   @impl Store
   def park(%__MODULE__{index_table: table} = wal, run_id, name, kind, deadline, opts) do
     # Callback contract: insert when absent; when present return the existing waiter
-    # unchanged unless `overwrite: true`. Locked so concurrent parks adopt one deterministically.
-    with_row_lock(wal, {:waiter, run_id, name}, fn ->
+    # unchanged unless `overwrite: true`. Locked on {:run, run_id} so park/release/release_all/
+    # take_signal serialize strictly together.
+    with_row_lock(wal, {:run, run_id}, fn ->
       case :ets.lookup(table, {:waiter, run_id, name}) do
         [{_, %Waiter{} = w}] ->
           if Keyword.get(opts, :overwrite, false) do
@@ -763,7 +814,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
   @impl Store
   def release(%__MODULE__{index_table: table} = wal, run_id, name) do
-    with_row_lock(wal, {:waiter, run_id, name}, fn ->
+    with_row_lock(wal, {:run, run_id}, fn ->
       with :ok <- append_frame(wal, {:release_waiter, run_id, name}) do
         :ets.delete(table, {:waiter, run_id, name})
         :ok
@@ -773,7 +824,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
   @impl Store
   def release_all(%__MODULE__{index_table: table} = wal, run_id) do
-    with_row_lock(wal, {:waiter_scope, run_id}, fn ->
+    with_row_lock(wal, {:run, run_id}, fn ->
       with :ok <- append_frame(wal, {:release_all_waiters, run_id}) do
         match_spec = [{{{:waiter, run_id, :_}, :_}, [], [true]}]
         :ets.select_delete(table, match_spec)
@@ -799,7 +850,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   end
 
   defp encode_frame(term) do
-    payload = :erlang.term_to_binary(term)
+    payload = :erlang.term_to_binary(term, [:deterministic, minor_version: 2])
     len = byte_size(payload)
     crc = :erlang.crc32(payload)
     <<len::unsigned-integer-32, crc::unsigned-integer-32, payload::binary>>
@@ -854,8 +905,10 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
       if :erlang.crc32(payload) == crc do
         case decode_frame(payload) do
           {:ok, frame} ->
-            apply_frame_to_index(frame, wal.index_table)
-            parse_frames(tail, wal, offset + 8 + len)
+            case apply_frame_to_index(frame, wal.index_table) do
+              {:error, _} = err -> err
+              _ok -> parse_frames(tail, wal, offset + 8 + len)
+            end
 
           {:error, _} = err ->
             err
@@ -910,7 +963,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     # Rewrite the kept prefix to a temp file, then atomically rename over the WAL, so a
     # crash mid-truncate never leaves a half-written log.
     max = Application.get_env(:ash_pplan, :max_wal_bytes, @default_max_wal_bytes)
-    tmp = path <> ".truncate.tmp"
+    tmp = "#{path}.truncate.#{System.pid()}.#{:erlang.unique_integer([:positive])}.tmp"
 
     if offset > max do
       {:error, {:wal_too_large, offset, max}}
@@ -999,6 +1052,26 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   defp apply_frame_to_index({:start_run, record}, table),
     do: :ets.insert(table, {{:run, record.id}, record})
 
+  defp apply_frame_to_index({:claim, id, claimer, exp, now, lease_ms}, table) do
+    case :ets.lookup(table, {:run, id}) do
+      [{_, rec}] ->
+        :ets.insert(
+          table,
+          {{:run, id},
+           %{
+             rec
+             | lease_until: DateTime.from_unix!(exp, :millisecond),
+               lease_ms: lease_ms,
+               claimed_by: claimer,
+               claimed_at: now
+           }}
+        )
+
+      [] ->
+        :ok
+    end
+  end
+
   defp apply_frame_to_index({:claim, id, claimer, exp, now}, table) do
     case :ets.lookup(table, {:run, id}) do
       [{_, rec}] ->
@@ -1031,15 +1104,29 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     end
   end
 
-  defp apply_frame_to_index({:renew_claim, id, _claimer, exp}, table) do
+  defp apply_frame_to_index({:renew_claim, id, claimer, exp, lease_ms}, table) do
     case :ets.lookup(table, {:run, id}) do
-      [{_, rec}] ->
+      [{_, %Record{claimed_by: ^claimer} = rec}] ->
+        :ets.insert(
+          table,
+          {{:run, id},
+           %{rec | lease_until: DateTime.from_unix!(exp, :millisecond), lease_ms: lease_ms}}
+        )
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp apply_frame_to_index({:renew_claim, id, claimer, exp}, table) do
+    case :ets.lookup(table, {:run, id}) do
+      [{_, %Record{claimed_by: ^claimer} = rec}] ->
         :ets.insert(
           table,
           {{:run, id}, %{rec | lease_until: DateTime.from_unix!(exp, :millisecond)}}
         )
 
-      [] ->
+      _ ->
         :ok
     end
   end
@@ -1063,7 +1150,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
         updated =
           rec
           |> Map.put(:status, to_status)
-          |> Map.merge(Map.drop(attrs, [:id, :version, :seq]))
+          |> Map.merge(Map.drop(attrs, [:id, :version, :seq, :status]))
           |> Map.update!(:version, &(&1 + 1))
 
         :ets.insert(table, {{:run, run_id}, updated})
@@ -1099,7 +1186,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     :ets.select_delete(table, match_spec)
   end
 
-  defp apply_frame_to_index(_other, _table), do: :ok
+  defp apply_frame_to_index(other, _table),
+    do: {:error, {:wal_integrity, {:unknown_frame, other}}}
 
   # ===================================================================
   # Batched append writer (Z6)
@@ -1165,11 +1253,16 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
     @impl GenServer
     def init(path) do
-      fd = File.open!(path, [:raw, :binary, :append])
-      # Test-only opt-out: `config :ash_pplan, :wal_datasync, false` skips fsync (default true).
-      sync = Application.get_env(:ash_pplan, :wal_datasync, true) != false
+      case File.open(path, [:raw, :binary, :append]) do
+        {:ok, fd} ->
+          # Test-only opt-out: `config :ash_pplan, :wal_datasync, false` skips fsync (default true).
+          sync = Application.get_env(:ash_pplan, :wal_datasync, true) != false
 
-      {:ok, %__MODULE__{fd: fd, buf: [], buf_count: 0, pending: [], timer: nil, sync: sync}}
+          {:ok, %__MODULE__{fd: fd, buf: [], buf_count: 0, pending: [], timer: nil, sync: sync}}
+
+        {:error, reason} ->
+          {:stop, {:io_error, reason}}
+      end
     end
 
     @impl GenServer
@@ -1219,6 +1312,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
         {:error, reason, st} -> {:stop, {:io_error, reason}, st}
       end
     end
+
+    def handle_info(_msg, st), do: {:noreply, st}
 
     # -- Internals ---------------------------------------------------
 

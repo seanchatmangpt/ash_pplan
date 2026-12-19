@@ -62,8 +62,7 @@ defmodule AshPPlan.MirrorSim.KillCompilerTest do
   end
 
   # CMP-19 alt: admit_powl error clause turned into :ok. Negative control: a
-  # genuinely unsound POWL model must be refused with its typed reason, while
-  # the unsupported-shape input (below) still compiles.
+  # genuinely unsound POWL model must be refused with its typed reason.
   test "CMP-19 negative control: loop with choice body is refused with typed reason" do
     alias AshPPlan.POWL
 
@@ -91,17 +90,27 @@ defmodule AshPPlan.MirrorSim.KillCompilerTest do
              Compiler.compile_spec(Map.drop(plan, [:formalism, :plan]), handlers())
   end
 
-  # CMP-19: admit_powl(unsupported_powl_shape) :ok -> {:error, ...}
-  test "CMP-19 unsupported POWL shape is not a refusal; structural path compiles" do
-    plan = %{
+  # CMP-19: strict (`formalism: :powl`) unsupported POWL shape is refused fail-closed;
+  # non-strict map `plan:` without `formalism: :powl` falls through to structural compilation.
+  test "CMP-19 strict unsupported POWL shape is refused; non-strict path compiles" do
+    strict_plan = %{
       iri: "urn:kc:plan_unsupported_shape",
       steps: [step("urn:kc:a"), step("urn:kc:b", ["urn:kc:a"])],
       formalism: :powl,
       plan: :not_a_powl_model
     }
 
+    assert {:error, %Error{reason: :unsupported_powl_shape, details: %{}}} =
+             Compiler.compile_spec(strict_plan, handlers())
+
+    nonstrict_plan = %{
+      iri: "urn:kc:plan_unsupported_shape",
+      steps: [step("urn:kc:a"), step("urn:kc:b", ["urn:kc:a"])],
+      plan: %{}
+    }
+
     assert {:ok, %Reactor{id: "urn:kc:plan_unsupported_shape"}} =
-             Compiler.compile_spec(plan, handlers())
+             Compiler.compile_spec(nonstrict_plan, handlers())
   end
 
   # CMP-20 alt: guard `byte_size(iri) > 1` — one-character IRI must be accepted

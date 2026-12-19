@@ -1,5 +1,6 @@
 defmodule AshPPlan.Telemetry.EmitBroadcasterTest do
   use ExUnit.Case, async: false
+  import ExUnit.CaptureLog
   @moduletag :slow
 
   alias AshPPlan.Reactor.Durable.Store.Wal
@@ -121,6 +122,58 @@ defmodule AshPPlan.Telemetry.EmitBroadcasterTest do
       assert_receive {:ash_pplan_telemetry,
                       %{topic: "wal:telemetry", type: :wal_frame_committed}},
                      1_000
+    end
+
+    test "logs warning and returns :ok on non-:noproc exits" do
+      event = EmitEvent.wal_frame_committed("run-exit", :start_run, status: :pending)
+
+      log =
+        capture_log(fn ->
+          assert :ok = EmitBroadcaster.emit(event, topic: "run-exit", server: self())
+        end)
+
+      assert log =~ "AshPPlan.Telemetry.Emit.Broadcaster exited"
+      assert log =~ ~s(topic="run-exit")
+      assert log =~ ":calling_self"
+    end
+
+    test "handles unsupported event structs and non-struct events" do
+      server = start_supervised!({Broadcaster, name: nil})
+      Broadcaster.subscribe(server, "unsupported")
+      Broadcaster.subscribe(server, "wal:telemetry")
+
+      unsupported = %URI{path: "/unsupported"}
+
+      assert {:error, {:unsupported_event, ^unsupported}} =
+               Broadcaster.broadcast(server, "unsupported", unsupported)
+
+      assert :ok = EmitBroadcaster.emit(unsupported, topic: "unsupported", server: server)
+      refute_receive {:ash_pplan_telemetry, _}, 50
+
+      assert_raise FunctionClauseError, fn ->
+        Broadcaster.broadcast(server, "unsupported", :not_a_struct)
+      end
+
+      assert_raise FunctionClauseError, fn ->
+        EmitBroadcaster.emit(:not_a_struct, topic: "unsupported", server: server)
+      end
+
+      Application.put_env(:ash_pplan, :emit_impl, EmitBroadcaster)
+
+      log =
+        capture_log(fn ->
+          assert :ok = Emit.emit(:not_a_struct, topic: "unsupported", server: server)
+        end)
+
+      assert log =~ "AshPPlan.Telemetry.Emit failed"
+      assert log =~ "FunctionClauseError"
+      refute_receive {:ash_pplan_telemetry, _}, 50
+
+      valid = EmitEvent.wal_frame_committed("unsupported", :record, seq: 1)
+      assert :ok = EmitBroadcaster.emit(valid, topic: "unsupported", server: server)
+
+      assert_receive {:ash_pplan_telemetry, %{topic: "unsupported", seq: 1}}, 1_000
+      assert_receive {:ash_pplan_telemetry, %{topic: "wal:telemetry", seq: 1}}, 1_000
     end
   end
 

@@ -22,7 +22,16 @@ defmodule AshPPlan.Standing.Chain do
     "pending_ref",
     "seal"
   ]
-  @field_atoms Map.new(@fields, &{&1, String.to_atom(&1)})
+  @field_atoms %{
+    "entry_id" => :entry_id,
+    "parent_hash" => :parent_hash,
+    "phase" => :phase,
+    "standing" => :standing,
+    "subject" => :subject,
+    "action" => :action,
+    "pending_ref" => :pending_ref,
+    "seal" => :seal
+  }
   @phases ["pending", "outcome"]
   @standings [
     "ALIVE",
@@ -144,31 +153,78 @@ defmodule AshPPlan.Standing.Chain do
   end
 
   @doc """
-  O(n) batch build of a receipt ledger: one pending + one ALIVE outcome per
-  `{event_id, task}` pair, then a seal. The produced chain is byte-identical to
-  the sequential `append_pending`/`append_outcome`/`seal` path (same entries,
+  O(n) batch build of a receipt ledger: one pending + one outcome entry per
+  `{event_id, task, outcome_standing}` triple, then a seal. Every event supplies
+  its own observed `outcome_standing` (validated against `@standings`; no
+  default or hardcoded standing is assumed). The produced chain is byte-identical
+  to the sequential `append_pending`/`append_outcome`/`seal` path (same entries,
   same parent hashes, same digest), but the tail is threaded incrementally so
   total append cost is linear in the number of events instead of quadratic.
   Refusal classes mirror the sequential path: `:bad_phase_or_standing` for a
-  bad seal standing; every pair here closes its own pending, so
-  `:unpaired_pending` and `:outcome_without_pending` are structurally impossible.
+  bad seal standing, bad event outcome standing, or malformed triple; every
+  triple here closes its own pending, so `:unpaired_pending` and
+  `:outcome_without_pending` are structurally impossible.
   """
-  @spec build_sealed([{String.t(), String.t()}], String.t(), String.t(), String.t()) ::
+  @spec build_sealed(
+          [{String.t(), String.t(), String.t()}],
+          String.t(),
+          String.t(),
+          String.t()
+        ) ::
           {:ok, chain()} | {:error, atom()}
-  def build_sealed(pairs, id, standing, subject) when is_list(pairs) do
+  def build_sealed(triples, id, standing, subject) when is_list(triples) do
     if standing in @standings do
-      {rev, parent} =
-        Enum.reduce(pairs, {[], @genesis}, fn {eid, task}, {rev, parent} ->
-          p = entry(parent, "p:" <> eid, @pending, @neutral, subject, task, false, "")
-          o = entry(p.hash, "o:" <> eid, @outcome, "ALIVE", subject, task, false, p.hash)
-          {[o, p | rev], o.hash}
+      result =
+        Enum.reduce_while(triples, {[], @genesis}, fn
+          {eid, task, outcome_standing}, {rev, parent}
+          when is_binary(eid) and is_binary(task) and is_binary(outcome_standing) ->
+            if outcome_standing in @standings do
+              p = entry(parent, "p:" <> eid, @pending, @neutral, subject, task, false, "")
+
+              o =
+                entry(
+                  p.hash,
+                  "o:" <> eid,
+                  @outcome,
+                  outcome_standing,
+                  subject,
+                  task,
+                  false,
+                  p.hash
+                )
+
+              {:cont, {[o, p | rev], o.hash}}
+            else
+              {:halt, {:error, :bad_phase_or_standing}}
+            end
+
+          _other, _acc ->
+            {:halt, {:error, :bad_phase_or_standing}}
         end)
 
-      seal_entry = entry(parent, id, @outcome, standing, subject, "seal", true, "")
-      {:ok, Enum.reverse([seal_entry | rev])}
+      case result do
+        {:error, _} = err ->
+          err
+
+        {rev, parent} ->
+          seal_entry = entry(parent, id, @outcome, standing, subject, "seal", true, "")
+          {:ok, Enum.reverse([seal_entry | rev])}
+      end
     else
       {:error, :bad_phase_or_standing}
     end
+  end
+
+  defp non_empty_binary?(v), do: is_binary(v) and byte_size(String.trim(v)) > 0
+
+  defp schema_fields_ok?(e) do
+    subject_ok =
+      if "subject" in @fields, do: non_empty_binary?(Map.get(e, :subject)), else: true
+
+    unique_id_ok =
+      if "unique_id" in @fields, do: non_empty_binary?(Map.get(e, :unique_id)), else: true
+
+    subject_ok and unique_id_ok
   end
 
   @doc "Recompute every hash and the pending/outcome/seal discipline."
@@ -176,22 +232,25 @@ defmodule AshPPlan.Standing.Chain do
   def verify(chain) do
     {ok, _, _, _} =
       Enum.reduce(chain, {true, @genesis, %{}, MapSet.new()}, fn e, {ok, prev, seen, used} ->
-        base = ok and e.parent_hash == prev and e.hash == digest(canonical(e))
+        base =
+          ok and e.phase in @phases and e.standing in @standings and is_boolean(e.seal) and
+            schema_fields_ok?(e) and e.parent_hash == prev and e.hash == digest(canonical(e))
 
         {good, seen, used} =
           cond do
             e.phase == @pending ->
-              {e.standing == @neutral and e.pending_ref == "", Map.put(seen, e.hash, e), used}
+              {is_boolean(e.seal) and not e.seal and e.standing == @neutral and
+                 e.pending_ref == "", Map.put(seen, e.hash, e), used}
 
             e.seal ->
-              {e.pending_ref == "" and Enum.all?(Map.keys(seen), &MapSet.member?(used, &1)), seen,
-               used}
+              {e.phase == @outcome and e.action == "seal" and e.pending_ref == "" and
+                 Enum.all?(Map.keys(seen), &MapSet.member?(used, &1)), seen, used}
 
             true ->
               p = Map.get(seen, e.pending_ref)
 
-              {p != nil and p.action == e.action and not MapSet.member?(used, e.pending_ref),
-               seen, MapSet.put(used, e.pending_ref)}
+              {e.phase == @outcome and p != nil and p.action == e.action and
+                 not MapSet.member?(used, e.pending_ref), seen, MapSet.put(used, e.pending_ref)}
           end
 
         {base and good, e.hash, seen, used}

@@ -205,10 +205,9 @@ defmodule AshPPlan.MarketplaceSim.Web.LifecycleLiveCourtTest do
 
       run_id = "dash-run-#{System.unique_integer([:positive])}"
 
-      html =
-        view
-        |> element("#start-run-form")
-        |> render_submit(run: %{run_id: run_id})
+      view
+      |> element("#start-run-form")
+      |> render_submit(run: %{run_id: run_id})
 
       # The run parks on the confirm gate: its step events stream in, newest
       # first, all bound to the submitted run_id.
@@ -217,8 +216,6 @@ defmodule AshPPlan.MarketplaceSim.Web.LifecycleLiveCourtTest do
         assert length(Regex.scan(~r/data-event-row=/, html)) >= 2
         assert html =~ run_id
       end)
-
-      assert html =~ run_id
 
       # The ledger row reflects the parked run (waiter on the confirm gate).
       row = element(view, "[data-run-row='#{run_id}']") |> render()

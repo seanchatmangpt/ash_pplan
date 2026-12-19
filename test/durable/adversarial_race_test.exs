@@ -42,8 +42,9 @@ defmodule AshPPlan.Reactor.Durable.AdversarialRaceTest do
   defp await_ctx(s, id),
     do: %{
       durable: %{store: s, store_module: Ets, run_id: id, checkpoints: %{}},
-      # `durable_step` is the step map (checkpointed.ex:109), not an atom.
-      durable_step: %{name: :x}
+      # `durable_step` and `current_step` are the same step map (checkpointed.ex:109).
+      durable_step: %{name: :x},
+      current_step: %{name: :x}
     }
 
   test "lost wakeup: signal delivered after the first take, before the park, is not lost", %{
@@ -141,5 +142,300 @@ defmodule AshPPlan.Reactor.Durable.AdversarialRaceTest do
     assert :ended = Engine.attempt(s, id, claimer: "A")
     assert Ets.get_run(s, id).status == :cancelled
     assert Ets.get_run(s, id).claimed_by == nil
+  end
+end
+
+defmodule AshPPlan.Reactor.Durable.AdversarialUnwindTest do
+  @moduledoc """
+  Adversarial court (audit a1) for `Unwind` and the terminal-state absorption of `Engine`/`Store.Ets`.
+
+  Real `Store.Ets`, real `Engine`, real Reactor; no mocks. Probes: the context handed to undo
+  (step identity), a stranded `:unwind_blocked` run, an in-run rollback whose undo fails, a late
+  checkpoint written to a terminal run, map/switch children stored with tuple names, and
+  terminal absorption.
+
+  Anti-vacuity mutation: changing `Unwind.undo_checkpoint` to skip `claim_undo` fails the
+  exactly-once test; widening `Status.@allowed` for completed fails the absorption test.
+
+  Design derived from mbuhot/magma (MIT per its mix.exs).
+  """
+  use ExUnit.Case, async: false
+  @moduletag :slow
+
+  alias AshPPlan.Reactor.Durable.{Clock, Engine, Key, Status, Unwind}
+  alias AshPPlan.Reactor.Durable.Store.Ets
+
+  @log :adv_unwind_log
+  @id_key AshPPlan.Reactor.context_key()
+
+  defmodule S do
+    @moduledoc false
+    use Reactor.Step
+    @impl true
+    def run(_a, _c, _o), do: {:ok, :done}
+
+    @impl true
+    def undo(_value, _args, context, opts) do
+      name = Keyword.fetch!(opts, :name)
+
+      if Agent.get(:adv_unwind_log, & &1.fail?) do
+        {:error, :refused}
+      else
+        Agent.update(:adv_unwind_log, fn s ->
+          %{s | order: s.order ++ [{name, context.current_step.name}]}
+        end)
+
+        :ok
+      end
+    end
+  end
+
+  setup do
+    {:ok, _} = Agent.start_link(fn -> %{order: [], fail?: false} end, name: @log)
+    Clock.use_test_clock()
+    on_exit(&Clock.reset/0)
+    {:ok, store} = Ets.start_link([])
+    {:ok, store: store}
+  end
+
+  defp ctx, do: %{@id_key => %{subject: "ni:///sha-512;adv", workflow: :adv}}
+
+  defp run!(s, id) do
+    {:ok, _} = Engine.start(s, %{id: id, context: ctx()})
+    id
+  end
+
+  defp stand(s, id, name) do
+    {:ok, cp} =
+      Ets.record(s, id, Key.for_name(name), Key.label(name), :out, %{
+        impl: {S, [name: name]},
+        args: %{}
+      })
+
+    cp
+  end
+
+  test "undo sees the original step name (map/switch tuple names), not the label string", %{
+    store: s
+  } do
+    id = run!(s, "n1")
+    stand(s, id, {:map_el, :items, 3})
+    assert {:ok, []} = Unwind.run(s, id)
+    [{name, current}] = Agent.get(@log, & &1.order)
+    assert current == name
+  end
+
+  test "unwind_blocked run is resumable once the cause is fixed", %{store: s} do
+    id = run!(s, "b1")
+    stand(s, id, :a)
+    Agent.update(@log, &%{&1 | fail?: true})
+    {:ok, _} = Engine.cancel(s, id)
+    assert {:failed, _} = Engine.attempt(s, id)
+    assert Ets.get_run(s, id).status == :unwind_blocked
+
+    Agent.update(@log, &%{&1 | fail?: false})
+    # a fixed rollback must be finishable through the engine's own entry points
+    _ = Engine.cancel(s, id)
+    result = Engine.attempt(s, id)
+    assert result == {:rolled_back, :cancelled}
+    assert Ets.get_run(s, id).status == :cancelled
+    assert Ets.standing(s, id) == []
+  end
+
+  test "a terminal run never accepts a new checkpoint (no unreachable standing effects)", %{
+    store: s
+  } do
+    id = run!(s, "t1")
+    {:ok, _} = Engine.cancel(s, id)
+    assert {:rolled_back, :cancelled} = Engine.attempt(s, id)
+
+    late =
+      Ets.record(s, id, Key.for_name(:late), "late", :x, %{impl: {S, [name: :late]}, args: %{}})
+
+    assert {:error, :terminal} = late
+    assert Ets.standing(s, id) == []
+  end
+
+  test "terminal states are absorbing at the store and the engine", %{store: s} do
+    for target <- [:completed, :failed, :cancelled], to <- Status.all() do
+      refute Status.can?(target, to)
+    end
+
+    id = run!(s, "t2")
+    {:ok, _} = Ets.transition(s, id, [:pending], :completed, %{result: 1})
+    assert {:error, _} = Ets.transition(s, id, :any, :failed, %{})
+    assert {:error, _} = Ets.transition(s, id, [:completed], :pending, %{})
+    assert {:error, :not_cancellable} = Engine.cancel(s, id)
+    assert :ended = Engine.attempt(s, id)
+    assert Ets.get_run(s, id).status == :completed
+    assert Ets.get_run(s, id).result == 1
+  end
+
+  test "a terminal run that still has a claim is not runnable and a claim cannot revive it", %{
+    store: s
+  } do
+    id = run!(s, "t3")
+    {:ok, _} = Ets.transition(s, id, [:pending], :failed, %{error: :x})
+    _ = Ets.claim(s, id, "c", 30_000, Clock.now())
+    refute Engine.runnable?(s, Ets.get_run(s, id), Clock.now())
+    assert Engine.runnable(s, Clock.now()) == []
+  end
+
+  test "exactly-once undo when a rollback is cancelled-then-attempted concurrently", %{store: s} do
+    id = run!(s, "x1")
+    for n <- [:a, :b, :c], do: stand(s, id, n)
+    {:ok, _} = Engine.cancel(s, id)
+
+    1..6
+    |> Enum.map(fn _ -> Task.async(fn -> Engine.attempt(s, id) end) end)
+    |> Task.await_many(10_000)
+
+    assert Enum.sort(Enum.map(Agent.get(@log, & &1.order), &elem(&1, 0))) == [:a, :b, :c]
+    assert Ets.get_run(s, id).status == :cancelled
+  end
+
+  test "stored impl whose module is gone is reported unresolved, not crashed", %{store: s} do
+    id = run!(s, "g1")
+
+    {:ok, _} =
+      Ets.record(s, id, Key.for_name(:gone), "gone", :x, %{impl: {Nope.Missing, []}, args: %{}})
+
+    assert {:ok, ["gone"]} = Unwind.run(s, id)
+  end
+end
+
+defmodule AshPPlan.Reactor.Durable.AwaitTest do
+  @moduledoc """
+  Court for `Durable.Steps.Await`: parks with a waiter and no spin, takes an early signal,
+  delivers the payload, answers timeouts as error or tagged value, and never moves a deadline.
+  Real `Store.Ets` collaborator, hand-built `context.durable` (engine-level courts live in the
+  Engine suites). Anti-vacuity mutation (run manually): replacing the waiter read-back in `Await.park/7` with a fresh
+  deadline makes the deadline court fail.
+  """
+  use ExUnit.Case, async: false
+  @moduletag :slow
+
+  doctest AshPPlan.Reactor.Durable.Steps.Await
+
+  alias AshPPlan.Reactor.Durable.{Clock, TimeoutError}
+  alias AshPPlan.Reactor.Durable.Steps.Await
+  alias AshPPlan.Reactor.Durable.Store.Ets
+
+  setup do
+    Clock.use_test_clock(~U[2026-01-01 00:00:00Z])
+    on_exit(&Clock.reset/0)
+    {:ok, store} = Ets.start_link([])
+
+    {:ok, _} =
+      Ets.start_run(store, %{id: "r1", model: nil, bindings: %{}, inputs: %{}, context: %{}})
+
+    %{store: store}
+  end
+
+  test "block_ms is clamped to 0..30_000" do
+    assert Await.clamp_block_ms(-1) == 0
+    assert Await.clamp_block_ms(250) == 250
+    assert Await.clamp_block_ms(10_000_000) == 30_000
+    assert Await.clamp_block_ms(nil) == 0
+  end
+
+  defp ctx(store, name \\ :w),
+    do: %{
+      durable: %{store: store, run_id: "r1", checkpoints: %{}},
+      durable_step: %{name: name},
+      current_step: %{name: name}
+    }
+
+  test "no durable_step context refuses loudly", %{store: store} do
+    assert_raise ArgumentError, fn ->
+      Await.run(%{}, %{durable: %{store: store, run_id: "r1"}}, signal: "go")
+    end
+  end
+
+  test "parks with a waiter and halts with structure", %{store: store} do
+    assert {:halt, %{awaiting: "go", kind: :signal, deadline: nil}} =
+             Await.run(%{}, ctx(store), signal: "go")
+
+    assert %{kind: :signal, name: "go"} = Ets.get_waiter(store, "r1", "go")
+  end
+
+  test "early signal is taken, payload returned, waiter gone", %{store: store} do
+    {:ok, _} = Ets.deliver_signal(store, "r1", "go", %{n: 1})
+    assert {:ok, %{n: 1}} = Await.run(%{}, ctx(store), signal: "go")
+    assert Ets.get_waiter(store, "r1", "go") == nil
+    # consume-once: second await parks
+    assert {:halt, _} = Await.run(%{}, ctx(store), signal: "go")
+  end
+
+  test "signal delivered after parking is taken on the next attempt", %{store: store} do
+    assert {:halt, _} = Await.run(%{}, ctx(store), signal: "go")
+    {:ok, _} = Ets.deliver_signal(store, "r1", "go", :hi)
+    assert {:ok, :hi} = Await.run(%{}, ctx(store), signal: "go")
+    assert Ets.get_waiter(store, "r1", "go") == nil
+  end
+
+  test "MFA signal name", %{store: store} do
+    {:ok, _} = Ets.deliver_signal(store, "r1", "n-7", 1)
+    assert {:ok, 1} = Await.run(%{id: 7}, ctx(store), signal: {__MODULE__, :name, []})
+  end
+
+  def name(%{id: id}, _ctx), do: "n-#{id}"
+  def ms(_a, _c), do: 500
+
+  test "independent waits park together", %{store: store} do
+    assert {:halt, _} = Await.run(%{}, ctx(store, :a), signal: "a")
+    assert {:halt, _} = Await.run(%{}, ctx(store, :b), signal: "b")
+    assert ["a", "b"] = store |> Ets.waiters("r1") |> Enum.map(& &1.name) |> Enum.sort()
+    {:ok, _} = Ets.deliver_signal(store, "r1", "b", :B)
+    {:ok, _} = Ets.deliver_signal(store, "r1", "a", :A)
+    assert {:ok, :B} = Await.run(%{}, ctx(store, :b), signal: "b")
+    assert {:ok, :A} = Await.run(%{}, ctx(store, :a), signal: "a")
+  end
+
+  test "timeout: error", %{store: store} do
+    assert {:halt, %{deadline: dl}} = Await.run(%{}, ctx(store), signal: "go", timeout: 1000)
+    assert DateTime.compare(dl, ~U[2026-01-01 00:00:01.000Z]) == :eq
+    Clock.advance(1000)
+
+    assert {:error, %TimeoutError{signal: "go"}} =
+             Await.run(%{}, ctx(store), signal: "go", timeout: 1000)
+  end
+
+  test "timeout: tagged return, MFA timeout", %{store: store} do
+    opts = [signal: "go", timeout: {__MODULE__, :ms, []}, on_timeout: :return]
+    assert {:halt, %{deadline: dl}} = Await.run(%{}, ctx(store), opts)
+    assert DateTime.compare(dl, ~U[2026-01-01 00:00:00.500Z]) == :eq
+    Clock.advance(500)
+    assert {:ok, {:timeout, "go"}} = Await.run(%{}, ctx(store), opts)
+  end
+
+  test "deadline cannot move once parked", %{store: store} do
+    assert {:halt, %{deadline: d1}} = Await.run(%{}, ctx(store), signal: "go", timeout: 1000)
+    Clock.advance(400)
+    assert {:halt, %{deadline: d2}} = Await.run(%{}, ctx(store), signal: "go", timeout: 99_999)
+    assert d1 == d2
+  end
+
+  test "block_ms returns a signal that lands in the window", %{store: store} do
+    task = Task.async(fn -> Await.run(%{}, ctx(store), signal: "go", block_ms: 2000) end)
+    deadline = System.monotonic_time(:millisecond) + 5000
+    poll_parked(store, deadline)
+    {:ok, _} = Ets.deliver_signal(store, "r1", "go", :late)
+    assert {:ok, :late} = Task.await(task, 5000)
+  end
+
+  # Bounded yield poll: waits until the waiter "go" is registered for run r1.
+  defp poll_parked(store, deadline) do
+    cond do
+      Enum.any?(Ets.waiters(store, "r1"), &(&1.name == "go")) ->
+        :ok
+
+      System.monotonic_time(:millisecond) > deadline ->
+        flunk("Await task never parked within 5000ms")
+
+      true ->
+        :erlang.yield()
+        poll_parked(store, deadline)
+    end
   end
 end

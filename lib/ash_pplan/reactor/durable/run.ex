@@ -13,6 +13,8 @@ defmodule AshPPlan.Reactor.Durable.Run do
   Design derived from mbuhot/magma (MIT per its mix.exs), re-implemented.
   """
 
+  require Logger
+
   alias AshPPlan.Reactor.Durable.{Checkpointed, Key, Middleware, Record, Verifier}
   alias AshPPlan.Workflow.Project
 
@@ -178,15 +180,38 @@ defmodule AshPPlan.Reactor.Durable.Run do
 
   @doc "Raise unless the running step is one of the outer plan's own (not inside a nesting composite)."
   @spec assert_own_step!(map(), String.t()) :: :ok
+  def assert_own_step!(context, entity) when not is_map(context) do
+    raise ArgumentError,
+          "#{entity} requires a context map (got: #{inspect(context)})"
+  end
+
   def assert_own_step!(context, entity) do
     own = Map.get(context, :durable_step)
     current = Map.get(context, :current_step)
 
-    if own === current do
-      :ok
-    else
-      raise "#{entity} #{Key.label(current.name)} sits inside a nesting composite that runs " <>
-              "its steps in a private reactor; it holds no checkpoint and cannot halt to wait."
+    cond do
+      not is_map(own) ->
+        raise ArgumentError,
+              "#{entity} requires :durable_step step map in context (got: #{inspect(own)})"
+
+      not is_map_key(own, :name) ->
+        raise ArgumentError,
+              "#{entity} requires :durable_step with :name key in context (got: #{inspect(own)})"
+
+      not is_map(current) ->
+        raise ArgumentError,
+              "#{entity} requires :current_step step map in context (got: #{inspect(current)})"
+
+      not is_map_key(current, :name) ->
+        raise ArgumentError,
+              "#{entity} requires :current_step with :name key in context (got: #{inspect(current)})"
+
+      own === current ->
+        :ok
+
+      true ->
+        raise "#{entity} #{Key.label(current.name)} sits inside a nesting composite that runs " <>
+                "its steps in a private reactor; it holds no checkpoint and cannot halt to wait."
     end
   end
 
@@ -245,18 +270,56 @@ defmodule AshPPlan.Reactor.Durable.Run do
   @doc "Write the failure about to roll the run back (the first error wins)."
   @spec record_error(map(), term()) :: :ok
   def record_error(%{durable: %{store: store, store_module: mod, run_id: run_id}}, error) do
-    _ = mod.transition(store, run_id, :any, :unwinding, %{error: error})
-    :ok
+    case mod.transition(store, run_id, :any, :unwinding, %{error: error}) do
+      {:ok, _} ->
+        :ok
+
+      {:error, reason}
+      when reason in [:stale, :illegal, :illegal_transition, :terminal, :cancelling, :unwinding] ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "durable record_error transition failed for run #{inspect(run_id)}: #{inspect(reason)}"
+        )
+
+        :ok
+    end
   end
 
   def record_error(_context, _error), do: :ok
 
   @doc "Mark a step's checkpoint as taken back (after the undo effect) and commit the run to rolling back."
-  @spec mark_undone(map(), term()) :: :ok
+  @spec mark_undone(map(), term()) :: :ok | {:error, term()}
   def mark_undone(%{durable: %{store: store, store_module: mod, run_id: run_id}}, name) do
-    _ = mod.mark_undone(store, run_id, Key.for_name(name), AshPPlan.Reactor.Durable.Clock.now())
-    _ = mod.transition(store, run_id, :any, :unwinding, %{})
-    :ok
+    case mod.mark_undone(store, run_id, Key.for_name(name), AshPPlan.Reactor.Durable.Clock.now()) do
+      {:ok, _} ->
+        case mod.transition(store, run_id, :any, :unwinding, %{}) do
+          {:ok, _} ->
+            :ok
+
+          {:error, reason}
+          when reason in [
+                 :stale,
+                 :illegal,
+                 :illegal_transition,
+                 :terminal,
+                 :cancelling,
+                 :unwinding
+               ] ->
+            :ok
+
+          {:error, reason} ->
+            Logger.warning(
+              "durable mark_undone transition failed for run #{inspect(run_id)}: #{inspect(reason)}"
+            )
+
+            {:error, reason}
+        end
+
+      {:error, _} = err ->
+        err
+    end
   end
 
   def mark_undone(_context, _name), do: :ok

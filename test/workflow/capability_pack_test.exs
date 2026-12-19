@@ -1,9 +1,8 @@
 defmodule AshPPlan.CapabilityPackTest do
   @moduledoc """
-  Capability pack court. Falsifies: packs with bad capabilities, empty
-  declarations, duplicates, or an authority ceiling above `:construct` being
-  loaded, and the SHACL shape drifting from the validator. Mutations cover each
-  refusal path.
+  Capability pack court: accepts valid packs (atom/string keys, keyword list)
+  and refuses invalid capability, empty/duplicate capabilities, authority above
+  `:construct`, and malformed inputs.
   """
   use ExUnit.Case, async: true
   @moduletag :slow
@@ -17,9 +16,11 @@ defmodule AshPPlan.CapabilityPackTest do
     evidence: [:receipt]
   }
 
-  test "loads a valid pack with atom or string keys" do
-    assert {:ok, %CapabilityPack{id: "local", authority: :construct}} =
+  test "loads valid packs and validates built struct" do
+    assert {:ok, %CapabilityPack{id: "local", authority: :construct} = pack} =
              CapabilityPack.load(@valid)
+
+    assert :ok = CapabilityPack.validate(pack)
 
     assert {:ok, %CapabilityPack{properties: [:durable]}} =
              CapabilityPack.load(%{
@@ -28,37 +29,29 @@ defmodule AshPPlan.CapabilityPackTest do
                "properties" => ["durable"]
              })
 
-    assert {:ok, _} = CapabilityPack.load(Map.to_list(@valid))
+    assert {:ok, %CapabilityPack{id: "local"}} = CapabilityPack.load(Map.to_list(@valid))
   end
 
-  test "validate accepts a built struct" do
-    {:ok, p} = CapabilityPack.load(@valid)
-    assert :ok = CapabilityPack.validate(p)
-  end
+  test "mutations: invalid, empty, duplicate caps, :do authority, and malformed inputs refused" do
+    cases = [
+      {%{@valid | capabilities: ["File.Read", "Nope.X"]},
+       %{reason: :invalid_capability, capability: "Nope.X"}},
+      {%{@valid | capabilities: []}, %{detail: :no_capabilities}},
+      {%{@valid | capabilities: ["File.Read", "File.Read"]}, %{detail: :duplicate_capabilities}},
+      {Map.put(@valid, :authority, :do), %{reason: :authority_ceiling, authority: :do}},
+      {%{capabilities: ["File.Read"]}, %{reason: :invalid_pack}},
+      {:nope, %{reason: :invalid_pack}},
+      {[{:a}], %{reason: :invalid_pack}},
+      {[{:a, 1}, :bad], %{reason: :invalid_pack}},
+      {%{@valid | capabilities: [nil]}, %{reason: :invalid_capability}},
+      {%{@valid | capabilities: [false]}, %{reason: :invalid_capability}}
+    ]
 
-  test "mutation: invalid capability refused" do
-    assert {:error, %{reason: :invalid_capability, capability: "Nope.X"}} =
-             CapabilityPack.load(%{@valid | capabilities: ["File.Read", "Nope.X"]})
-  end
+    for {input, expected} <- cases do
+      assert {:error, err} = CapabilityPack.load(input)
+      assert Map.take(err, Map.keys(expected)) == expected
+    end
 
-  test "mutation: empty and duplicate capabilities refused" do
-    assert {:error, %{detail: :no_capabilities}} =
-             CapabilityPack.load(%{@valid | capabilities: []})
-
-    assert {:error, %{detail: :duplicate_capabilities}} =
-             CapabilityPack.load(%{@valid | capabilities: ["File.Read", "File.Read"]})
-  end
-
-  test "mutation: authority above construct refused" do
-    assert {:error, %{reason: :authority_ceiling, authority: :do}} =
-             CapabilityPack.load(Map.put(@valid, :authority, :do))
-  end
-
-  test "mutation: malformed input refused" do
-    assert {:error, %{reason: :invalid_pack}} =
-             CapabilityPack.load(%{capabilities: ["File.Read"]})
-
-    assert {:error, %{reason: :invalid_pack}} = CapabilityPack.load(:nope)
     assert {:error, %{reason: :invalid_pack}} = CapabilityPack.validate(%{})
   end
 end

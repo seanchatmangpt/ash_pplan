@@ -245,7 +245,7 @@ defmodule AshPPlan.MirrorSim.DslTest do
       end
 
       body = %{"model" => @model, "kind" => "pplan", "projection" => %{"steps" => steps.(ids)}}
-      {status, resp} = post(base, "/dsl/verify_projection", body)
+      {status, _resp} = post(base, "/dsl/verify_projection", body)
       direct = Subject.verify_projection(model, :pplan, Dsl.decode_projection(body["projection"]))
 
       # Edges are required by the model (verify depends on observe): the real
@@ -268,7 +268,6 @@ defmodule AshPPlan.MirrorSim.DslTest do
                )
 
       assert resp2["broken_term"] == Atom.to_string(reason)
-      assert is_map(resp)
     end
 
     test "unknown kind refuses typed", %{base: base} do

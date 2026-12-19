@@ -380,7 +380,7 @@ defmodule AshPPlan.Reactor.Durable.Migration do
 
       case mod.claim_undo(store, record.id, cp.step_key, Clock.now()) do
         :taken ->
-          {:cont, {:ok, done}}
+          {:halt, {:error, %{reason: :undo_claim_taken, label: orphan.label}}}
 
         {:ok, claimed} ->
           case undo(claimed, record, mod, store) do
@@ -398,7 +398,7 @@ defmodule AshPPlan.Reactor.Durable.Migration do
     end)
   end
 
-  defp undo(%{impl: nil}, _record, _mod, _store), do: :ok
+  defp undo(%{impl: nil}, _record, _mod, _store), do: {:error, :missing_impl}
 
   defp undo(cp, record, mod, store) do
     impl = if is_atom(cp.impl), do: {cp.impl, []}, else: cp.impl
@@ -421,7 +421,7 @@ defmodule AshPPlan.Reactor.Durable.Migration do
         :ok
       end
     else
-      :ok
+      {:error, {:impl_not_loaded, module}}
     end
   rescue
     e -> {:error, e}

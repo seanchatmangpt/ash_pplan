@@ -114,14 +114,14 @@ defmodule AshPPlan.ProcessEvidence do
     # typed input gate: DateTime.to_iso8601/1 raises on anything but a DateTime,
     # so a non-DateTime timestamp is refused with the module's typed error shape
     # instead of crashing the whole export
-    case Enum.find(events, &(not valid_timestamp?(&1))) do
+    case Enum.find_value(events, fn e -> if not valid_timestamp?(e), do: {:bad, e} end) do
       nil ->
         export_valid(events, opts)
 
-      %Event{id: id} ->
+      {:bad, %Event{id: id}} ->
         {:error, %{reason: :invalid_timestamp, event: id}}
 
-      other ->
+      {:bad, other} ->
         {:error, %{reason: :malformed_event, event: other}}
     end
   end
@@ -210,10 +210,9 @@ defmodule AshPPlan.ProcessEvidence do
             "time" => DateTime.to_iso8601(e.timestamp),
             "attributes" =>
               if legacy? do
-                Enum.map(
-                  Map.put(e.attributes, :subject_id, e.subject_id),
-                  fn {k, v} -> %{"name" => to_string(k), "value" => value_to_s(v)} end
-                )
+                Map.put(e.attributes, :subject_id, e.subject_id)
+                |> Enum.map(fn {k, v} -> %{"name" => to_string(k), "value" => value_to_s(v)} end)
+                |> Enum.sort_by(& &1["name"])
               else
                 e.attributes
                 |> Enum.map(fn {k, v} -> %{name: to_string(k), value: json_value(v)} end)

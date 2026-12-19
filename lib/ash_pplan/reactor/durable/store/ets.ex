@@ -153,11 +153,21 @@ defmodule AshPPlan.Reactor.Durable.Store.Ets do
 
       rec ->
         cond do
-          not from_ok?(from, rec.status) -> {{:error, :stale}, st}
-          not Status.can?(rec.status, to) -> {{:error, :illegal}, st}
-          true -> {{:ok, put_run(st, rec, Map.put(attrs, :status, to))}, st}
+          not from_ok?(from, rec.status) ->
+            {{:error, :stale}, st}
+
+          not Status.can?(rec.status, to) ->
+            {{:error, :illegal}, st}
+
+          true ->
+            {{:ok, put_run(st, rec, Map.put(attrs, :status, to))}, st}
         end
     end
+  end
+
+  defp do_call({:claim, _id, _claimer, lease_ms, _now}, st)
+       when not is_integer(lease_ms) or lease_ms <= 0 do
+    {:taken, st}
   end
 
   defp do_call({:claim, id, claimer, lease_ms, now}, st) do
@@ -166,7 +176,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Ets do
         {:taken, st}
 
       rec ->
-        if claimable?(rec, claimer, now) do
+        if not Status.terminal?(rec.status) and claimable?(rec, claimer, now) do
           new =
             put_run(st, rec, %{
               claimed_by: claimer,
@@ -185,7 +195,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Ets do
   defp do_call({:renew_claim, id, claimer, lease_ms}, st) do
     case fetch_run(st, id) do
       %Record{claimed_by: ^claimer, claimed_at: at} = rec
-      when not is_nil(claimer) and not is_nil(at) ->
+      when not is_nil(claimer) and not is_nil(at) and is_integer(lease_ms) and lease_ms > 0 ->
         now = Clock.now()
         new = put_run(st, rec, %{lease_ms: lease_ms, lease_until: Clock.add(now, lease_ms)})
         {{:ok, new}, st}
@@ -228,6 +238,9 @@ defmodule AshPPlan.Reactor.Durable.Store.Ets do
 
       [] ->
         case fetch_run(st, id) do
+          %Record{status: :cancelling} ->
+            {{:error, :cancelling}, st}
+
           %Record{status: s} ->
             if Status.terminal?(s),
               do: {{:error, :terminal}, st},
@@ -287,8 +300,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Ets do
   # transition is pending-signal-gated (never adopt-regardless); engine crash recovery replays
   # from the standing checkpoint set, not from take_signal.
   defp do_call({:take_signal, id, name, key, label, meta, now}, st) do
-    case Enum.find(sigs(st, id), &(&1.name == name and is_nil(&1.consumed_at))) do
-      nil ->
+    case Enum.find(sigs(st, id), :__missing__, &(&1.name == name and is_nil(&1.consumed_at))) do
+      :__missing__ ->
         {:none, st}
 
       sig ->
@@ -299,10 +312,26 @@ defmodule AshPPlan.Reactor.Durable.Store.Ets do
             {{:ok, cp}, st}
 
           [] ->
-            {{:ok, cp}, st} = insert_cp(st, id, key, label, sig.payload, meta)
-            :ets.insert(st.signals, {sig.id, %{sig | consumed_at: now}})
-            :ets.delete(st.waiters, {id, name})
-            {{:ok, cp}, st}
+            case fetch_run(st, id) do
+              %Record{status: :cancelling} ->
+                {:none, st}
+
+              %Record{status: s} ->
+                if Status.terminal?(s) do
+                  {:none, st}
+                else
+                  {{:ok, cp}, st} = insert_cp(st, id, key, label, sig.payload, meta)
+                  :ets.insert(st.signals, {sig.id, %{sig | consumed_at: now}})
+                  :ets.delete(st.waiters, {id, name})
+                  {{:ok, cp}, st}
+                end
+
+              nil ->
+                {{:ok, cp}, st} = insert_cp(st, id, key, label, sig.payload, meta)
+                :ets.insert(st.signals, {sig.id, %{sig | consumed_at: now}})
+                :ets.delete(st.waiters, {id, name})
+                {{:ok, cp}, st}
+            end
         end
     end
   end
@@ -359,7 +388,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Ets do
   end
 
   defp do_call({:waiters, id}, st) do
-    ws = for {{^id, _}, w} <- :ets.tab2list(st.waiters), do: w
+    ws = :ets.select(st.waiters, [{{{id, :_}, :"$1"}, [], [:"$1"]}])
     {Enum.sort_by(ws, & &1.name), st}
   end
 
@@ -460,7 +489,17 @@ defmodule AshPPlan.Reactor.Durable.Store.Ets do
     do: Enum.filter(cps_ordered(st, id), &is_nil(&1.undone_at))
 
   defp sigs(st, id) do
-    for({_, %Signal{run_id: ^id} = s} <- :ets.tab2list(st.signals), do: s)
+    ms = [
+      {{:_, :"$1"},
+       [
+         {:andalso, {:is_map, :"$1"},
+          {:andalso, {:==, {:map_get, :__struct__, :"$1"}, Signal},
+           {:==, {:map_get, :run_id, :"$1"}, {:const, id}}}}
+       ], [:"$1"]}
+    ]
+
+    st.signals
+    |> :ets.select(ms)
     |> Enum.sort_by(& &1.seq)
   end
 

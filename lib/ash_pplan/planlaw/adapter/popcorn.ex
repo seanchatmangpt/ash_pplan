@@ -28,7 +28,14 @@ defmodule AshPPlan.Planlaw.Adapter.Popcorn do
          :ok <- maybe_verify_manifest(opts) do
       true
     else
-      _ -> false
+      {:error, %{code: :"0xE864", reason: :popcorn_js_run_forbidden}} -> false
+      {:error, %{code: :"0xE605", reason: :popcorn_proxy_unavailable}} -> false
+      {:error, %{code: :"0xE501"}} -> false
+      {:error, %{code: :"0xE811"}} -> false
+      {:error, %{code: :"0xE812"}} -> false
+      {:error, %{code: :"0xE824"}} -> false
+      {:error, %{code: :"0xE880"}} -> false
+      {:error, %{code: :"0xE882"}} -> false
     end
   end
 
@@ -102,18 +109,22 @@ defmodule AshPPlan.Planlaw.Adapter.Popcorn do
   """
   @spec check_proxy_policy(keyword()) :: :ok | {:error, Codec.g_hex_refusal()}
   def check_proxy_policy(opts) when is_list(opts) do
-    js_eval? = Keyword.get(opts, :js_eval, false) or Keyword.get(opts, :use_js_run, false)
+    js_eval? = Keyword.get(opts, :js_eval, false) not in [false, nil]
+    js_run? = Keyword.get(opts, :use_js_run, false) not in [false, nil]
     transport = Keyword.get(opts, :transport)
     source = Keyword.get(opts, :proxy_source, "")
 
     cond do
-      js_eval? ->
+      js_eval? or js_run? ->
         Codec.refuse(0xE864, %{reason: :popcorn_js_run_forbidden})
 
       transport in [:js_run, :js_eval, :popcorn_js_run] ->
         Codec.refuse(0xE864, %{reason: :popcorn_js_run_forbidden, transport: transport})
 
-      is_binary(source) and String.contains?(source, @forbidden_js_token) ->
+      not is_binary(source) ->
+        Codec.refuse(0xE864, %{reason: :popcorn_js_run_forbidden, detail: :invalid_proxy_source})
+
+      String.contains?(source, @forbidden_js_token) ->
         Codec.refuse(0xE864, %{reason: :popcorn_js_run_forbidden})
 
       true ->

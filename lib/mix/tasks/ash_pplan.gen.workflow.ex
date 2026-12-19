@@ -269,15 +269,16 @@ defmodule Mix.Tasks.AshPplan.Gen.Workflow do
   end
 
   @doc false
-  # Validated closed grammar (snake_case identifier, bounded length); an already-existing
-  # atom is reused, a new one is minted only after validation passes.
+  # Validated closed grammar (snake_case identifier, bounded length); only
+  # already-existing atoms are admitted so runtime input never grows the BEAM atom table.
   @spec provider_atom!(String.t()) :: atom()
   def provider_atom!(name) when is_binary(name) do
     if Regex.match?(~r/\A[a-z][a-z0-9_]{0,63}\z/, name) do
       try do
         String.to_existing_atom(name)
       rescue
-        ArgumentError -> String.to_atom(name)
+        ArgumentError ->
+          Mix.raise("unknown provider name #{inspect(name)}: atom is not loaded in this VM")
       end
     else
       Mix.raise("invalid provider name #{inspect(name)}: expected [a-z][a-z0-9_]{0,63}")

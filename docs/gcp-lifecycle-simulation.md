@@ -60,7 +60,7 @@ Module prefixes are elided for width: Google-side modules are
 `AshPPlan.Sim.Marketplace.Google.*`, vendor-side `AshPPlan.Sim.Marketplace.Vendor.*`
 except Vendor.MeteringServer/Vendor.Billing, which are top-level.
 
-Courts: `test/support/marketplace_sim/metering_billing_court_test.exs` proves
+Courts: `test/marketplace_sim/metering_billing_court_test.exs` proves
 usage dedup, half-open windows, cross-entitlement isolation, zero-usage
 anti-vacuity, drawdown and overdraw refusal against the real state.
 

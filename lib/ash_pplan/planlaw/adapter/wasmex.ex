@@ -232,19 +232,30 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
   defp execute_via_pool(pool, msg, timeout) do
     pool_mod = AshPPlan.Planlaw.Adapter.Wasmex.Pool
 
-    case pool_mod.checkout(pool, timeout) do
+    case pool_mod.fast_pick_worker(pool) do
       {:ok, worker_pid} ->
         try do
           GenServer.call(worker_pid, msg, timeout)
         catch
           :exit, reason ->
             Codec.refuse(0xE605, %{reason: :worker_exit, detail: reason})
-        after
-          pool_mod.checkin(pool, worker_pid)
         end
 
-      {:error, _} = err ->
-        err
+      :fallback ->
+        case pool_mod.checkout(pool, timeout) do
+          {:ok, worker_pid} ->
+            try do
+              GenServer.call(worker_pid, msg, timeout)
+            catch
+              :exit, reason ->
+                Codec.refuse(0xE605, %{reason: :worker_exit, detail: reason})
+            after
+              pool_mod.checkin(pool, worker_pid)
+            end
+
+          {:error, _} = err ->
+            err
+        end
     end
   end
 
@@ -304,9 +315,10 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
     with {:ok, store} <- apply(Wasmex.Store, :new, [nil, engine]),
          {:ok, pid} <- apply(Wasmex, :start_link, [%{store: store, module: module, imports: %{}}]) do
       with {:ok, memory} <- apply(Wasmex, :memory, [pid]),
-           target = %{pid: pid, store: store, memory: memory},
+           {:ok, instance} <- apply(Wasmex, :instance, [pid]),
+           target = %{pid: pid, store: store, memory: memory, instance: instance},
            :ok <- set_seed(target, seed, timeout),
-           :ok <- set_tick(pid, tick, timeout) do
+           :ok <- set_tick(target, tick, timeout) do
         {:ok, target}
       else
         {:error, _} = err ->
@@ -322,8 +334,9 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
   @doc false
   def fetch_handles(pid) when is_pid(pid) do
     with {:ok, store} <- apply(Wasmex, :store, [pid]),
-         {:ok, memory} <- apply(Wasmex, :memory, [pid]) do
-      {:ok, %{pid: pid, store: store, memory: memory}}
+         {:ok, memory} <- apply(Wasmex, :memory, [pid]),
+         {:ok, instance} <- apply(Wasmex, :instance, [pid]) do
+      {:ok, %{pid: pid, store: store, memory: memory, instance: instance}}
     end
   end
 
@@ -365,10 +378,19 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
 
   def stop_wasmex_instance(pid) when is_pid(pid) do
     if Process.alive?(pid) do
+      mref = Process.monitor(pid)
+
       try do
         GenServer.stop(pid, :normal, 1_000)
       catch
-        :exit, _ -> :ok
+        :exit, _ ->
+          if Process.alive?(pid), do: Process.exit(pid, :kill)
+      end
+
+      receive do
+        {:DOWN, ^mref, :process, ^pid, _reason} -> :ok
+      after
+        500 -> Process.demonitor(mref, [:flush])
       end
     end
 
@@ -379,9 +401,7 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
 
   @doc false
   def run_wasmex_op(target, :abi_version, _payload, _fuel, timeout) do
-    pid = target_pid(target)
-
-    case apply(Wasmex, :call_function, [pid, "planlaw_abi_version", [], timeout]) do
+    case call_wasm(target, "planlaw_abi_version", [], timeout) do
       {:ok, [ver]} when is_integer(ver) -> {:ok, band(ver, @max_u32)}
       {:ok, other} -> {:error, {:wasm_fault, {:unexpected_abi_version, other}}}
       {:error, reason} -> {:error, {:wasm_fault, reason}}
@@ -412,27 +432,17 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
   defp target_pid(pid) when is_pid(pid), do: pid
 
   defp set_seed(target, nil, timeout) do
-    pid = target_pid(target)
-
-    case apply(Wasmex, :call_function, [pid, "planlaw_set_seed", [0], timeout]) do
+    case call_wasm(target, "planlaw_set_seed", [0], timeout) do
       {:ok, _} -> :ok
       {:error, reason} -> {:error, {:wasm_fault, reason}}
     end
   end
 
   defp set_seed(target, <<_::binary-size(32)>> = seed, timeout) do
-    pid = target_pid(target)
-
     with {:ok, ptr} <- alloc_export(target, "planlaw_alloc", 32, timeout) do
       try do
         with :ok <- write_mem(target, ptr, seed),
-             {:ok, _} <-
-               apply(Wasmex, :call_function, [
-                 pid,
-                 "planlaw_set_seed",
-                 [to_wasm_i32(ptr)],
-                 timeout
-               ]) do
+             {:ok, _} <- call_wasm(target, "planlaw_set_seed", [to_wasm_i32(ptr)], timeout) do
           :ok
         else
           {:error, {:wasm_fault, _}} = err -> err
@@ -450,9 +460,7 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
   defp set_tick(_target, nil, _timeout), do: :ok
 
   defp set_tick(target, tick, timeout) when is_integer(tick) and tick >= 0 and tick <= @max_u64 do
-    pid = target_pid(target)
-
-    case apply(Wasmex, :call_function, [pid, "planlaw_set_tick", [to_wasm_i64(tick)], timeout]) do
+    case call_wasm(target, "planlaw_set_tick", [to_wasm_i64(tick)], timeout) do
       {:ok, _} -> :ok
       {:error, reason} -> {:error, {:wasm_fault, reason}}
     end
@@ -485,10 +493,9 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
   end
 
   defp call_and_read(target, ptr, len, fuel, exec_name, free_name, timeout) do
-    pid = target_pid(target)
     args = [to_wasm_i32(ptr), to_wasm_i32(len), to_wasm_i64(min(fuel, @max_u64))]
 
-    case apply(Wasmex, :call_function, [pid, exec_name, args, timeout]) do
+    case call_wasm(target, exec_name, args, timeout) do
       {:ok, [packed]} when is_integer(packed) ->
         out_ptr = band(bsr(packed, 32), @max_u32)
         out_len = band(packed, @max_u32)
@@ -512,9 +519,7 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
   end
 
   defp alloc_export(target, export_name, len, timeout) do
-    pid = target_pid(target)
-
-    case apply(Wasmex, :call_function, [pid, export_name, [to_wasm_i32(len)], timeout]) do
+    case call_wasm(target, export_name, [to_wasm_i32(len)], timeout) do
       {:ok, [ptr]} when is_integer(ptr) ->
         case band(ptr, @max_u32) do
           0 -> Codec.refuse(0xE507, %{reason: :wasm_arena_ceiling, requested: len})
@@ -529,16 +534,70 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
     end
   end
 
+  @doc "Verify soak linear-memory page delta is zero; returns `{:error, 0xE90D}` on growth."
+  @spec verify_soak_page_delta(non_neg_integer(), non_neg_integer()) ::
+          :ok | {:error, Codec.g_hex_refusal()}
+  def verify_soak_page_delta(before_pages, after_pages)
+      when is_integer(before_pages) and before_pages >= 0 and is_integer(after_pages) and
+             after_pages >= 0 do
+    if after_pages == before_pages do
+      :ok
+    else
+      Codec.refuse(0xE90D, %{
+        reason: :wasm_soak_page_growth,
+        before_pages: before_pages,
+        after_pages: after_pages,
+        delta_pages: after_pages - before_pages
+      })
+    end
+  end
+
   defp free_export(target, export_name, ptr, len) do
     pid = target_pid(target)
 
     if ptr > 0 and Process.alive?(pid) do
-      _ = apply(Wasmex, :call_function, [pid, export_name, [to_wasm_i32(ptr), to_wasm_i32(len)]])
+      case call_wasm(target, export_name, [to_wasm_i32(ptr), to_wasm_i32(len)], @default_timeout) do
+        {:ok, _} -> :ok
+        :ok -> :ok
+        {:error, reason} -> {:error, {:free_failed, export_name, reason}}
+        other -> {:error, {:free_failed, export_name, other}}
+      end
+    else
+      :ok
     end
-
-    :ok
   catch
-    :exit, _ -> :ok
+    :exit, reason -> {:error, {:free_failed, export_name, {:exit, reason}}}
+  end
+
+  defp call_wasm(%{store: store, instance: instance}, name, args, timeout)
+       when not is_nil(store) and not is_nil(instance) do
+    ref = make_ref()
+    native_timeout = if timeout == :infinity, do: nil, else: timeout
+
+    case apply(Wasmex.Instance, :call_exported_function, [
+           store,
+           instance,
+           name,
+           args,
+           {self(), ref},
+           native_timeout
+         ]) do
+      :ok ->
+        wait_timeout = if timeout == :infinity, do: :infinity, else: timeout + 500
+
+        receive do
+          {^ref, result} -> result
+        after
+          wait_timeout -> {:error, :wasm_call_timeout}
+        end
+
+      {:error, _} = err ->
+        err
+    end
+  end
+
+  defp call_wasm(target, name, args, timeout) do
+    apply(Wasmex, :call_function, [target_pid(target), name, args, timeout])
   end
 
   defp write_mem(%{store: store, memory: mem}, ptr, bin) do
@@ -614,6 +673,7 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
     @impl GenServer
     def init(opts) do
       Process.flag(:trap_exit, true)
+      Process.flag(:priority, :high)
 
       case Keyword.get(opts, :boot_error) do
         nil ->
@@ -646,6 +706,7 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
             wasmex_pid: nil,
             wasmex_store: nil,
             wasmex_memory: nil,
+            wasmex_instance: nil,
             wasm_ni_sha512: nil,
             call_count: 0,
             total_calls: 0,
@@ -691,11 +752,11 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
           when is_pid(pid) and not is_nil(store) and not is_nil(mem) ->
             case Adapter.read_wasmex_memory_pages(%{store: store, memory: mem}) do
               {:ok, p} -> p
-              _ -> 0
+              _ -> nil
             end
 
           _ ->
-            0
+            nil
         end
 
       stats = %{
@@ -721,7 +782,8 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
         target = %{
           pid: ready_state.wasmex_pid,
           store: ready_state.wasmex_store,
-          memory: ready_state.wasmex_memory
+          memory: ready_state.wasmex_memory,
+          instance: ready_state.wasmex_instance
         }
 
         case Adapter.run_wasmex_op(target, op, payload, fuel, timeout) do
@@ -732,7 +794,13 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
 
               {:error, _} ->
                 {:reply, fault,
-                 %{ready_state | wasmex_pid: nil, wasmex_store: nil, wasmex_memory: nil}}
+                 %{
+                   ready_state
+                   | wasmex_pid: nil,
+                     wasmex_store: nil,
+                     wasmex_memory: nil,
+                     wasmex_instance: nil
+                 }}
             end
 
           result ->
@@ -751,7 +819,13 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
 
                 {:error, refusal} ->
                   {:reply, {:error, refusal},
-                   %{updated | wasmex_pid: nil, wasmex_store: nil, wasmex_memory: nil}}
+                   %{
+                     updated
+                     | wasmex_pid: nil,
+                       wasmex_store: nil,
+                       wasmex_memory: nil,
+                       wasmex_instance: nil
+                   }}
               end
             else
               {:reply, result, updated}
@@ -765,7 +839,8 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
 
     @impl GenServer
     def handle_info({:EXIT, dead_pid, _reason}, %{wasmex_pid: dead_pid} = state) do
-      {:noreply, %{state | wasmex_pid: nil, wasmex_store: nil, wasmex_memory: nil}}
+      {:noreply,
+       %{state | wasmex_pid: nil, wasmex_store: nil, wasmex_memory: nil, wasmex_instance: nil}}
     end
 
     def handle_info(_msg, state), do: {:noreply, state}
@@ -785,7 +860,13 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
     defp try_recycle(state) do
       Adapter.stop_wasmex_instance(state.wasmex_pid)
 
-      case boot_wasmex(%{state | wasmex_pid: nil, wasmex_store: nil, wasmex_memory: nil}) do
+      case boot_wasmex(%{
+             state
+             | wasmex_pid: nil,
+               wasmex_store: nil,
+               wasmex_memory: nil,
+               wasmex_instance: nil
+           }) do
         {:ok, booted} ->
           {:ok, %{booted | call_count: 0, recycle_count: state.recycle_count + 1}}
 
@@ -797,13 +878,14 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
     defp boot_wasmex(%{shared_engine: engine, shared_module: module} = state)
          when not is_nil(engine) and not is_nil(module) do
       case Adapter.start_wasmex_from_module(engine, module, state.seed, state.tick) do
-        {:ok, %{pid: pid, store: store, memory: mem}} ->
+        {:ok, %{pid: pid, store: store, memory: mem, instance: inst}} ->
           {:ok,
            %{
              state
              | wasmex_pid: pid,
                wasmex_store: store,
                wasmex_memory: mem,
+               wasmex_instance: inst,
                wasm_ni_sha512: state.precompiled_ni_sha512 || state.expected_ni_sha512,
                call_count: 0
            }}
@@ -821,17 +903,24 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
       ]
 
       with {:ok, meta} <- Planlaw.verify_ni_artifact(verify_opts),
-           {:ok, pid} <- Adapter.start_wasmex_instance(meta.bytes, state.seed, state.tick),
-           {:ok, handles} <- Adapter.fetch_handles(pid) do
-        {:ok,
-         %{
-           state
-           | wasmex_pid: handles.pid,
-             wasmex_store: handles.store,
-             wasmex_memory: handles.memory,
-             wasm_ni_sha512: meta.ni_sha512,
-             call_count: 0
-         }}
+           {:ok, pid} <- Adapter.start_wasmex_instance(meta.bytes, state.seed, state.tick) do
+        case Adapter.fetch_handles(pid) do
+          {:ok, handles} ->
+            {:ok,
+             %{
+               state
+               | wasmex_pid: handles.pid,
+                 wasmex_store: handles.store,
+                 wasmex_memory: handles.memory,
+                 wasmex_instance: handles.instance,
+                 wasm_ni_sha512: meta.ni_sha512,
+                 call_count: 0
+             }}
+
+          {:error, _} = err ->
+            Adapter.stop_wasmex_instance(pid)
+            err
+        end
       end
     end
   end
@@ -852,7 +941,25 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
     @spec start_link(keyword()) :: GenServer.on_start()
     def start_link(opts \\ []) when is_list(opts) do
       name = Keyword.get(opts, :name, __MODULE__)
-      GenServer.start_link(__MODULE__, opts, name: name)
+      GenServer.start_link(__MODULE__, Keyword.put(opts, :name, name), name: name)
+    end
+
+    @doc """
+    Lock-free round-robin worker selection via `:persistent_term` + `:atomics`
+    when `hot_path_worker_recycle` is `false`. Falls back to `checkout/2` when
+    recycling is enabled or the fast table is not yet published.
+    """
+    @spec fast_pick_worker(GenServer.server()) :: {:ok, pid()} | :fallback
+    def fast_pick_worker(pool) do
+      case :persistent_term.get({__MODULE__, :fast_pool, pool}, nil) do
+        {workers_tuple, counter, false} when tuple_size(workers_tuple) > 0 ->
+          idx = :atomics.add_get(counter, 1, 1)
+          worker_pid = elem(workers_tuple, rem(idx, tuple_size(workers_tuple)))
+          if Process.alive?(worker_pid), do: {:ok, worker_pid}, else: :fallback
+
+        _ ->
+          :fallback
+      end
     end
 
     @doc "Check out an idle `Worker` pid from `pool`."
@@ -873,9 +980,11 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
     def init(opts) do
       state = %{
         sup: Keyword.fetch!(opts, :sup),
+        name: Keyword.get(opts, :name, __MODULE__),
         pool_size: Keyword.get(opts, :pool_size, 4),
         hot_path_worker_recycle: Keyword.get(opts, :hot_path_worker_recycle, false),
         precompile_shared_wasm_module: Keyword.get(opts, :precompile_shared_wasm_module, false),
+        counter: :atomics.new(1, signed: false),
         idle: :queue.new(),
         waiters: :queue.new(),
         checked_out: %{},
@@ -884,6 +993,13 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
       }
 
       {:ok, state, {:continue, :bind_workers}}
+    end
+
+    @impl GenServer
+    def terminate(_reason, state) do
+      :persistent_term.erase({__MODULE__, :fast_pool, state.name})
+      :persistent_term.erase({__MODULE__, :fast_pool, self()})
+      :ok
     end
 
     @impl GenServer
@@ -915,13 +1031,21 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
         |> Enum.filter(&Process.alive?/1)
 
       result =
-        Enum.reduce_while(worker_pids, {:ok, 0}, fn pid, {:ok, acc} ->
-          case GenServer.call(pid, :memory_pages, 5_000) do
-            {:ok, pages} when is_integer(pages) -> {:cont, {:ok, acc + pages}}
-            {:error, _} = err -> {:halt, err}
-            other -> {:halt, {:error, {:unexpected_memory_pages, other}}}
-          end
-        end)
+        if length(worker_pids) != state.pool_size do
+          {:error, {:pool_degraded, active: length(worker_pids), expected: state.pool_size}}
+        else
+          Enum.reduce_while(worker_pids, {:ok, 0}, fn pid, {:ok, acc} ->
+            try do
+              case GenServer.call(pid, :memory_pages, 5_000) do
+                {:ok, pages} when is_integer(pages) -> {:cont, {:ok, acc + pages}}
+                {:error, _} = err -> {:halt, err}
+                other -> {:halt, {:error, {:unexpected_memory_pages, other}}}
+              end
+            catch
+              :exit, reason -> {:halt, {:error, {:worker_unavailable, pid, reason}}}
+            end
+          end)
+        end
 
       {:reply, result, state}
     end
@@ -936,22 +1060,36 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
 
       worker_stats =
         Enum.map(worker_pids, fn pid ->
-          case GenServer.call(pid, :worker_stats, 5_000) do
-            {:ok, s} -> s
-            _ -> %{pid: pid, status: :unavailable}
+          try do
+            case GenServer.call(pid, :worker_stats, 5_000) do
+              {:ok, s} -> s
+              _ -> %{pid: pid, status: :unavailable}
+            end
+          catch
+            :exit, _reason -> %{pid: pid, status: :unavailable}
           end
         end)
 
-      total_calls = Enum.reduce(worker_stats, 0, &(&2 + Map.get(&1, :total_calls, 0)))
-      total_recycles = Enum.reduce(worker_stats, 0, &(&2 + Map.get(&1, :recycle_count, 0)))
-      worker_pages = Enum.map(worker_stats, &Map.get(&1, :memory_pages, 0))
-      total_pages = Enum.sum(worker_pages)
+      {healthy_stats, unavailable_stats} =
+        Enum.split_with(worker_stats, &(Map.get(&1, :status) != :unavailable))
+
+      total_calls = Enum.reduce(healthy_stats, 0, &(&2 + Map.get(&1, :total_calls, 0)))
+      total_recycles = Enum.reduce(healthy_stats, 0, &(&2 + Map.get(&1, :recycle_count, 0)))
+      worker_pages = Enum.map(healthy_stats, &Map.get(&1, :memory_pages))
+
+      total_pages =
+        if Enum.all?(worker_pages, &is_integer/1) do
+          Enum.sum(worker_pages)
+        else
+          nil
+        end
 
       {:reply,
        {:ok,
         %{
           pool_size: state.pool_size,
-          active_workers: length(worker_stats),
+          active_workers: length(healthy_stats),
+          unavailable_workers: length(unavailable_stats),
           idle_count: :queue.len(state.idle),
           checked_out_count: map_size(state.checked_out),
           hot_path_worker_recycle: state.hot_path_worker_recycle,
@@ -1047,21 +1185,38 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
           pid
         end
 
-      Enum.reduce(worker_pids, state, fn pid, acc ->
-        if MapSet.member?(acc.known_workers, pid) do
-          acc
-        else
-          mon = Process.monitor(pid)
-
-          next = %{
+      next_state =
+        Enum.reduce(worker_pids, state, fn pid, acc ->
+          if MapSet.member?(acc.known_workers, pid) do
             acc
-            | known_workers: MapSet.put(acc.known_workers, pid),
-              worker_mons: Map.put(acc.worker_mons, pid, mon)
-          }
+          else
+            mon = Process.monitor(pid)
 
-          dispatch_or_idle(pid, next)
-        end
-      end)
+            next = %{
+              acc
+              | known_workers: MapSet.put(acc.known_workers, pid),
+                worker_mons: Map.put(acc.worker_mons, pid, mon)
+            }
+
+            dispatch_or_idle(pid, next)
+          end
+        end)
+
+      publish_fast_pool(next_state, worker_pids)
+      next_state
+    end
+
+    defp publish_fast_pool(state, worker_pids) do
+      entry = {List.to_tuple(worker_pids), state.counter, state.hot_path_worker_recycle}
+
+      if :persistent_term.get({__MODULE__, :fast_pool, state.name}, nil) != entry do
+        :persistent_term.put({__MODULE__, :fast_pool, state.name}, entry)
+      end
+
+      if state.name != self() and
+           :persistent_term.get({__MODULE__, :fast_pool, self()}, nil) != entry do
+        :persistent_term.put({__MODULE__, :fast_pool, self()}, entry)
+      end
     end
 
     defp drop_checked_out_worker(checked_out, worker_pid) do
@@ -1076,9 +1231,9 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
     end
 
     defp find_checked_out_by_mon(checked_out, ref) do
-      case Enum.find(checked_out, fn {_wpid, {_cpid, mon}} -> mon == ref end) do
+      case Enum.find(checked_out, :__missing__, fn {_wpid, {_cpid, mon}} -> mon == ref end) do
         {wpid, _} -> {:ok, wpid}
-        nil -> :none
+        :__missing__ -> :none
       end
     end
   end

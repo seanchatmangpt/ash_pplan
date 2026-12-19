@@ -25,15 +25,16 @@ defmodule TdbBench do
   def measure(name, n, fun) do
     for _ <- 1..min(n, 50), do: fun.()
 
-    {times_us, ips_list} =
+    {times_us, _ips_list} =
       for _ <- 1..@batches do
         {us, _} = :timer.tc(fn -> for _ <- 1..n, do: fun.() end)
-        {us / n, n / (us / 1_000_000)}
+        safe_us = max(us, 1)
+        {us / n, n / (safe_us / 1_000_000)}
       end
       |> Enum.unzip()
 
     mean_us = Enum.sum(times_us) / @batches
-    ips = Enum.sum(ips_list) / @batches
+    ips = if mean_us > 0, do: 1_000_000 / mean_us, else: 0.0
 
     var =
       Enum.reduce(times_us, 0, fn t, acc -> acc + (t - mean_us) * (t - mean_us) end) /
@@ -145,10 +146,10 @@ defmodule TdbBench do
 
               tms ->
                 Enum.map(tms, fn {p2, cost} -> {{p2, i}, cost} end) ++
-                  Enum.flat_map(tms, fn {p2, cost} ->
-                    if i < length(trace) and Enum.at(trace, i) in labels do
-                      # synchronous move
-                      [{{p2, i + 1}, cost}]
+                  Enum.flat_map(tms, fn {p2, _cost} ->
+                    if i < length(trace) and Enum.at(trace, i) == label_for(p, p2) do
+                      # synchronous move costs 0
+                      [{{p2, i + 1}, 0}]
                     else
                       []
                     end
@@ -159,6 +160,13 @@ defmodule TdbBench do
         end
       )
     end
+
+    defp label_for(:p0, :p1), do: "collateral_check"
+    defp label_for(:p1, :p2), do: "risk_preflight"
+    defp label_for(:p2, :p3), do: "sanctions_screen"
+    defp label_for(:p3, :p4), do: "execution"
+    defp label_for(:p4, :p5), do: "settle"
+    defp label_for(_, _), do: nil
 
     defp model_moves(:p0), do: [{:p1, 1}]
     defp model_moves(:p1), do: [{:p2, 1}]

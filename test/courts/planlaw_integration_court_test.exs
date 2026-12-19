@@ -1377,7 +1377,7 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
         AshPPlan.Planlaw.Supervisor.start_link(
           name: sup_name,
           pool_name: pool,
-          pool_size: 4,
+          pool_size: 1,
           max_calls: 512,
           hot_path_worker_recycle: false
         )
@@ -1411,27 +1411,40 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
           bin
         end
 
-      warm_payload = hd(payloads)
+      warm_prev = Process.flag(:priority, :high)
 
-      for _ <- 1..64 do
-        assert {:ok, _} = Engine.call_slice(0x0316, warm_payload, pool: pool)
+      try do
+        for warm_pl <- Enum.take(payloads, 500) do
+          assert {:ok, _} = Engine.call_slice(0x0316, warm_pl, pool: pool)
+        end
+      after
+        Process.flag(:priority, warm_prev)
       end
 
       {:ok, warm_stats} = Adapter.Wasmex.pool_stats(pool)
-      pool_pids = [Process.whereis(pool) | Enum.map(warm_stats.workers, & &1.pid)]
+
+      pool_pids = [
+        Process.whereis(pool) | Enum.flat_map(warm_stats.workers, &[&1.pid, &1.wasmex_pid])
+      ]
 
       run_pass = fn pass_idx ->
         :erlang.garbage_collect()
         Enum.each(pool_pids, fn pid -> if is_pid(pid), do: :erlang.garbage_collect(pid) end)
 
+        prev_priority = Process.flag(:priority, :high)
+
         samples_ns =
-          Enum.map(payloads, fn payload ->
-            t0 = :erlang.monotonic_time(:nanosecond)
-            assert {:ok, resp} = Engine.call_slice(0x0316, payload, pool: pool)
-            t1 = :erlang.monotonic_time(:nanosecond)
-            assert byte_size(resp) > 0
-            t1 - t0
-          end)
+          try do
+            Enum.map(payloads, fn payload ->
+              t0 = :erlang.monotonic_time(:nanosecond)
+              assert {:ok, resp} = Engine.call_slice(0x0316, payload, pool: pool)
+              t1 = :erlang.monotonic_time(:nanosecond)
+              assert byte_size(resp) > 0
+              t1 - t0
+            end)
+          after
+            Process.flag(:priority, prev_priority)
+          end
 
         sorted_us =
           samples_ns

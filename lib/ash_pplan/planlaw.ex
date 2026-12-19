@@ -102,7 +102,7 @@ defmodule AshPPlan.Planlaw do
   @doc "Compute the 86-character unpadded Base64url `ni:///sha-512;` URI of `bytes`."
   @spec compute_ni_sha512(binary()) :: String.t()
   def compute_ni_sha512(bytes) when is_binary(bytes) do
-    "ni:///sha-512;" <> Base.url_encode64(:crypto.hash(:sha512, bytes), padding: false)
+    AshPPlan.Planlaw.Codec.ni_sha512(bytes)
   end
 
   @doc """
@@ -373,18 +373,23 @@ defmodule AshPPlan.Planlaw do
   defp parse_exports(bin, remaining, acc) when remaining > 0 do
     with {:ok, name_len, after_name_len} <- decode_u32_leb128(bin),
          true <- byte_size(after_name_len) >= name_len + 1,
-         <<name::binary-size(^name_len), _kind::8, after_kind::binary>> <- after_name_len,
+         <<name::binary-size(^name_len), _kind::8, after_kind::binary>> = after_name_len,
          true <- String.valid?(name),
          {:ok, _index, tail} <- decode_u32_leb128(after_kind) do
       parse_exports(tail, remaining - 1, [name | acc])
     else
-      _ -> {:error, %{code: :"0xE501", reason: :invalid_wasm_section}}
+      false -> {:error, %{code: :"0xE501", reason: :invalid_wasm_section}}
+      {:error, _} = err -> err
     end
   end
 
   defp decode_u32_leb128(bin), do: decode_u32_leb128(bin, 0, 0)
 
-  defp decode_u32_leb128(<<byte::8, rest::binary>>, shift, acc) when shift <= 28 do
+  defp decode_u32_leb128(<<byte::8, rest::binary>>, 28, acc) when (byte &&& 0xF0) == 0 do
+    {:ok, acc ||| byte <<< 28, rest}
+  end
+
+  defp decode_u32_leb128(<<byte::8, rest::binary>>, shift, acc) when shift < 28 do
     value = acc ||| (byte &&& 0x7F) <<< shift
 
     if (byte &&& 0x80) == 0 do

@@ -23,14 +23,17 @@ def classify_kind(domain_text):
     return "classical"
 
 
-def no_engine(kind):
-    return {
+def no_engine(kind, detail=None):
+    out = {
         "solvable": None,
         "plan": None,
         "engine": None,
         "error": "no_engine_for_kind",
         "kind": kind,
     }
+    if detail is not None:
+        out["detail"] = detail
+    return out
 
 
 def error_result(error, detail=None):

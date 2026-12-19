@@ -3,14 +3,15 @@
 > **v26.12.18 Live Planlaw `0x0316` 2-Pass & `100k` Soak Ledger Pointer**
 >
 > - Wafer: `priv/wasm/planlaw_wasm.wasm` (`179,864` B, `ni:///sha-512;t8OY5UZWyTsaX_awH7cI2mOID4BBM7bOfuS1hhe7Z7G4AYSp3EWfDY8d4805B1CGjJ-QHsYf_NrHOWpPqLNQBA`)
-> - Manifest / Seal: `receipts/wave_W3_seal.toml` (`urn:oid:1.3.6.1.4.1.0.20.20261218.20`, `pt_weekday = 5`)
-> - Verified `0x0316` 2-pass court run (`test/courts/planlaw_integration_court_test.exs`, `n=2,000` per pass, `delta_pages = 0`, `total_recycles = 0`):
->   - `planlaw-beam` (#22): pass 1 `p50=113.38µs`, `p99=165.29µs`, `p99_9=213.5µs`, `max=290.17µs`; pass 2 `p50=112.92µs`, `p99=168.21µs`, `p99_9=232.25µs`, `max=355.38µs`
->   - `verifier` (#31): pass 1 `p50=116.71µs`, `p99=248.5µs`; pass 2 `p50=113.67µs`, `p99=173.0µs`
-> - `100k` soak ledger pointer: run via `mix test test/courts/planlaw_integration_court_test.exs` (no ambient recycle; `hot_path_worker_recycle: true` is opt-in only); historical `100k` soak evidence is preserved in `receipts/archive/`.
+> - Manifest / Seal: `receipts/wave_W3_seal.toml` (`crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"`, `standing = "PARTIAL_ALIVE"`, `ga_eligible = false`, `pt_weekday = 5`, `git_head = "42fc73d51adaa4fcd7823678482dc755b02cc103"`)
+> - `0x0316` 2-pass court run verbatim from `receipts/wave_W3_seal.toml` (`n=2,000` per pass, `delta_pages = 0`, `total_recycles = 0`):
+>   - pass 1: `p50=152.33µs`, `p99=271.54µs`, `p99_9=352.0µs`, `max=403.79µs`
+>   - pass 2: `p50=152.33µs`, `p99=331.04µs`, `p99_9=1591.04µs`, `max=5787.96µs` (`ratio = 4.52x` — **exceeds** the `<= 1,000 µs` and `<= 1.5x` gates currently written in `test/courts/planlaw_integration_court_test.exs`)
+>   - Note: Prior `113.38µs / 232.25µs` (`planlaw-beam`) and `verifier` numbers did not match `receipts/wave_W3_seal.toml` and were retracted during the 2026-12-18 benchmark audit.
+> - `100k` soak ledger pointer: run via `mix test test/courts/planlaw_integration_court_test.exs` (no ambient recycle; `hot_path_worker_recycle: true` is opt-in only); note that the current soak replays one constant 4-node payload and checks linear-memory pages only.
 > - Note: Dated `2026-10-03` and `2026-11-07` snapshot docs referenced below have been moved to `bench/archive/`.
 >
-> <!-- v26.12.18 audit: 2026-12-18 — added v26.12.18 Planlaw 0x0316 2-pass + 100k soak ledger pointer and bench/archive/ note. -->
+> <!-- v26.12.18 audit: 2026-12-18 — corrected Planlaw 0x0316 numbers verbatim from receipts/wave_W3_seal.toml and retracted mismatched claims. -->
 
 ---
 
@@ -193,9 +194,11 @@ Probe (`MIX_BUILD_ROOT=_build-ch15`, 2 runs, medians): 1k-event
 cache takes it to lookup.
 
 Implemented: `Standing.receipt_cached/2` (`lib/ash_pplan/standing/cached.ex`,
-ETS LRU-256, content-addressed key) — miss 296.0 µs-scale parity (1.06x faster
-than direct), hit **1,655 ns vs 312.8 ms direct = 188.9x**, byte-identical
-result verified, 28 tests 0 failures (`_build-imp2`). Trustworthy.
+ETS LRU-256, content-addressed key) — historical pre-chain-fix run measured
+miss `296.0 ms` (vs `312.8 ms` direct — load noise, not speedup) and hit
+**`1,655.06 µs` (`1.655 ms`) vs `312.8 ms` direct = `189.0x` (superseded;
+pre-O(n) quadratic baseline)**. Post-chain-fix (`p3_after.json`, 1k events):
+hit speedup is **`~23.6x`** with **`+34.8%` cold-miss overhead** at 1k (`+22.8%` at 10k).
 
 ## 6. OCEL ledger scaling
 
@@ -294,7 +297,7 @@ Median of r1/r2 (µs; source doc flags receipt-assembly r1 as cold-GC, use r2):
 | Standing.verdicts/1 | 2.58 | +5.2% | high |
 | receipt assembly | 212.8 (r2; r1 290 had 50% stddev) | −26.7% | medium — use r2 |
 | OCEL export+sha256 1k | 11,000 | +9.5% | medium-high (~11 µs/event) |
-| sha256 only (47 kB) | 269 | +1.3% | high |
+| sha256 only (475 kB / 464 KiB) | 269 | +1.3% | high |
 
 ## 8. FOND -> TLA+ projection (fond_tla bench)
 
@@ -363,13 +366,16 @@ ones (deterministic per OTP release, which is why the test gate uses them).
 
 ## Trustworthiness summary
 
-- Trust: compiler curve, receipt costs, receipt cache (188.9x, test-verified),
-  OCEL record LINEAR + export superlinear, TDB rows, ETS store rows, fence.
+- Trust: compiler curve (except dup-fence O(n²)), receipt costs (post-chain-fix ~34 µs/event at 1k),
+  receipt cache (`~23.6x` post-fix in `p3_after.json`; prior `188.9x` was pre-O(n) quadratic baseline),
+  OCEL record LINEAR + export superlinear, ETS store rows.
+- Retracted/Invalidated (see 2026-12-18 audit): `tokyo_stage_costs_raw{1,2}.json` (OCEL dump, zero timing rows),
+  `tdb_burn_in_bench.exs` inline Petri alignment (sync cost was 1, not 0), `wave_W3_seal.toml` mismatch above.
 - Noisy (use bands, rerun before regression comparisons): DETS absolute
   latencies, ladder depths 3/6/10, engine attempt_complete paths, policy
   synth/validate at 500+ nodes, receipt-assembly stage.
 
-## 8. Post-commit regression check — wave-2 standing/cached changes (2026-10-03)
+## 9. Post-commit regression check — wave-2 standing/cached changes (2026-10-03)
 
 Falsifier: >20% median delta vs the sections above = regression flag.
 Reproduce (`_build-bpc`, tree after the wave-2 standing.ex ladder-dedup +
@@ -558,7 +564,7 @@ fix changed standing/ledger internals. Raw JSONs:
 | observe_and_to_rdf/1k | 71.0–72.3 | 61.9 (σ 3.1%) | −14% | within band |
 
 Receipt scaling stays ~linear in evidence size but at a much lower constant
-(3.2 µs/event at 1k vs ~420 µs/event before) — consistent with the chain
+(`34.0 µs/event` at 1k — `34,026.5 µs / 1,000` — vs `~420 µs/event` before) — consistent with the chain
 digest now being O(n). Single run, no concurrent lane load (unlike the r2
 noise that poisoned ladder before); ladder stddev still 19–27%, so ladder
 absolutes remain the weakest rows.

@@ -42,28 +42,28 @@ defmodule AshPPlan.Reactor.Durable.Mutations.PolicyDriverAdmitMutationTest do
   defp compile_mutated! do
     source = File.read!(Path.join(File.cwd!(), @source_path))
 
+    mod_name =
+      "AshPPlan.Reactor.Durable.Mutation.PolicyDriver#{System.unique_integer([:positive])}"
+
     # Mechanical break: admit/1 accepts anything.
     mutated =
       source
-      |> String.replace(
-        "AshPPlan.Reactor.Durable.PolicyDriver",
-        "AshPPlan.Reactor.Durable.Mutation.PolicyDriver"
-      )
+      |> String.replace("AshPPlan.Reactor.Durable.PolicyDriver", mod_name)
       |> String.replace(
         "def admit(%__MODULE__{domain: d, policy: p, initial: i, mode: m}) do",
         "def admit(%__MODULE__{}) do\n    :ok\n  end\n  def admit_unused(%__MODULE__{domain: d, policy: p, initial: i, mode: m}) do"
       )
 
     assert mutated != source, "the mutation needle no longer matches the production source"
+    assert mutated =~ "def admit_unused("
 
-    Code.compile_string(mutated)
+    [{mod, _}] = Code.compile_string(mutated)
+    mod
   end
 
   @inadmissible %{start: :no_such_action, primary_unavailable: :charge_backup}
 
   test "control: production new/3 refuses an inadmissible policy" do
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
     assert {:error, {:inadmissible_policy, _}} =
              PolicyDriver.new(domain(), :start, policy: @inadmissible)
 
@@ -71,9 +71,7 @@ defmodule AshPPlan.Reactor.Durable.Mutations.PolicyDriverAdmitMutationTest do
   end
 
   test "MUTATION (admit/1 unconditional :ok): the inadmissible policy is accepted as a driver" do
-    Code.put_compiler_option(:ignore_module_conflict, true)
-    compile_mutated!()
-    mod = AshPPlan.Reactor.Durable.Mutation.PolicyDriver
+    mod = compile_mutated!()
 
     assert {:ok, driver} = mod.new(domain(), :start, policy: @inadmissible)
     assert driver.__struct__ == mod

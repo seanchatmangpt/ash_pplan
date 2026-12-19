@@ -3,7 +3,7 @@ defmodule AshPPlan.SA2A.ProviderTest do
   @moduletag :slow
 
   alias AshPPlan.FOND
-  alias AshPPlan.SA2A.Provider
+  alias AshPPlan.SA2A.{Provider, Refusal}
 
   test "provider exposes the existing FOND planner without actuation" do
     {:ok, domain} = FOND.new(%{pending: %{finish: [:done]}, done: %{}}, [:done])
@@ -42,5 +42,14 @@ defmodule AshPPlan.SA2A.ProviderTest do
                %{subject: "s", formalism: :fond, domain: domain, initial: :pending},
                []
              )
+  end
+
+  test "owner adapter refusals carry no authority and reject consumer-side codes" do
+    assert %{code: :planner_refused, authority: :none} =
+             Refusal.new(:planner_refused, :no_policy)
+
+    for code <- [:unknown_castle_edge_donor, :effect_claim_not_found] do
+      assert_raise FunctionClauseError, fn -> Refusal.new(code) end
+    end
   end
 end

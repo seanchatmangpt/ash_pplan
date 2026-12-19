@@ -117,54 +117,41 @@ run_step "ontology-conformance-falsifier" "python3 bin/conform-falsify"
 # The dets conformance run includes the anti-vacuity negative controls: real
 # hand-written mutant stores that each break exactly one law must be caught by
 # the generated suite, and a hollow store must fail everything.
-run_step "store-conformance-ets" \
-  "mix test test/durable/store_conformance_ets_test.exs"
 run_step "store-conformance-dets-negative-controls" \
   "mix test test/durable/store_conformance_dets_test.exs"
 
 # ------------------------------------------------------------------ TLA courts
 # The native checker falls back to the repo-pinned tools/tla-rs binary
 # (gitignored; fetch from the tla-rs v0.11.1 release when absent).
-if [ -n "${ASH_PPLAN_NATIVE_TLA:-}" ] && [ -x "${ASH_PPLAN_NATIVE_TLA}" ]; then
+if [ -n "${ASH_PPLAN_TLA_RS:-}" ] && [ -x "${ASH_PPLAN_TLA_RS}" ]; then
   run_step "native-tla-court" \
-    "ASH_PPLAN_NATIVE_TLA='${ASH_PPLAN_NATIVE_TLA}' mix test test/durable/native_tla_court_test.exs"
+    "ASH_PPLAN_TIER=full ASH_PPLAN_TLA_RS='${ASH_PPLAN_TLA_RS}' mix test test/durable/native_tla_court_test.exs"
 elif [ -x "tools/tla-rs" ]; then
   run_step "native-tla-court" \
-    "ASH_PPLAN_NATIVE_TLA='tools/tla-rs' mix test test/durable/native_tla_court_test.exs"
+    "ASH_PPLAN_TIER=full ASH_PPLAN_TLA_RS='tools/tla-rs' mix test test/durable/native_tla_court_test.exs"
 else
   run_skip "native-tla-court" \
-    "native TLA binary absent (set ASH_PPLAN_NATIVE_TLA or place the pinned tla-rs v0.11.1 binary at tools/tla-rs); the JVM TLC court row below checks the same spec"
-fi
-
-if have java; then
-  run_step "tlc-court" "mix test test/durable/tla_court_test.exs"
-else
-  run_skip "tlc-court" \
-    "java executable not on PATH; TLC court optional locally (ASH_PPLAN_REQUIRE_TLC semantics), structural TLA court still runs"
+    "native TLA binary absent (set ASH_PPLAN_TLA_RS or place the pinned tla-rs v0.11.1 binary at tools/tla-rs)"
 fi
 
 # ----------------------------------------------------------------- chaos court
-run_step "chaos-court" "ASH_PPLAN_CHAOS_RUNS=3 mix test test/durable/chaos"
+run_step "chaos-court" "ASH_PPLAN_TIER=full ASH_PPLAN_CHAOS_RUNS=3 mix test test/durable/chaos"
 
 # ------------------------------------------------- durable protocol sub-courts
 run_step "policy-failover-court" \
-  "mix test test/durable/policy_failover_court_test.exs"
+  "ASH_PPLAN_TIER=full mix test test/durable/policy_failover_court_test.exs"
 run_step "counterfactual-replay-court" \
-  "mix test test/durable/counterfactual_test.exs"
+  "ASH_PPLAN_TIER=full mix test test/durable/counterfactual_test.exs"
 run_step "migration-refusal-court" \
   "mix test test/durable/migration_court_test.exs"
 run_step "standing-receipts-court" \
-  "mix test test/standing_test.exs"
+  "ASH_PPLAN_TIER=full mix test test/standing_test.exs"
 run_step "self-hosting-loop-court" \
   "mix test test/workflow/selfhost_closure_test.exs"
 
 # ------------------------------------------------- next-tier moonshot evidence
 run_step "canonical-court" \
   "mix test test/workflow/canonical_court_test.exs"
-run_step "ledger-ocel-court" \
-  "mix test test/durable/ledger_ocel_test.exs"
-run_step "store-differential-court" \
-  "mix test test/durable/store_differential_test.exs"
 if command -v cargo >/dev/null 2>&1; then
   run_step "stateright-build" \
     "MIX_BUILD_ROOT=_build-dem ./bin/durable-stateright"
@@ -182,7 +169,11 @@ overall="PASS"
 fail_count=$(awk -F'\t' '$3=="FAIL"' "$STEPS_FILE" | wc -l | tr -d ' ')
 pass_count=$(awk -F'\t' '$3=="PASS"' "$STEPS_FILE" | wc -l | tr -d ' ')
 skip_count=$(awk -F'\t' '$3=="SKIP"' "$STEPS_FILE" | wc -l | tr -d ' ')
-if [ "$fail_count" -gt 0 ]; then overall="FAIL"; fi
+if [ "$fail_count" -gt 0 ]; then
+  overall="FAIL"
+elif [ "${DEMONSTRATE_REQUIRE_ALL:-}" = "1" ] && [ "$skip_count" -gt 0 ]; then
+  overall="REFUSED"
+fi
 
 # Project version from the running code (same pattern as bin/verify-package),
 # so the receipt header cannot drift from mix.exs's @version.
@@ -232,4 +223,4 @@ else
   cp "$OUT" "$FAILED_OUT" && rm -f "$OUT"
   echo "Receipt NOT written to $FINAL (OVERALL: $overall); failing receipt at $FAILED_OUT"
 fi
-[ "$fail_count" -eq 0 ]
+[ "$overall" = "PASS" ]

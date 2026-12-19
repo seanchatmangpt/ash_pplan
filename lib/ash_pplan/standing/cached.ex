@@ -57,22 +57,23 @@ defmodule AshPPlan.Standing.Cached do
 
       :miss ->
         ensure_tables()
+        ref = make_ref()
 
-        if :ets.insert_new(@claims, {key, {:computing, self()}}) do
-          compute_and_store(key, fun)
+        if :ets.insert_new(@claims, {key, {:computing, self(), ref}}) do
+          compute_and_store(key, ref, fun)
         else
           await_flight(key, fun, flight_deadline())
         end
     end
   end
 
-  defp compute_and_store(key, fun) do
+  defp compute_and_store(key, ref, fun) do
     try do
       value = fun.()
       insert(key, value)
       value
     after
-      :ets.delete(@claims, key)
+      :ets.select_delete(@claims, [{{key, {:computing, self(), ref}}, [], [true]}])
     end
   end
 
@@ -100,26 +101,32 @@ defmodule AshPPlan.Standing.Cached do
 
           true ->
             case :ets.lookup(@claims, key) do
-              [{^key, {:computing, pid}}] when is_pid(pid) and pid != self() ->
+              [{^key, {:computing, pid, ref}}] when is_pid(pid) and pid != self() ->
                 if Process.alive?(pid) and extensions < 1 do
                   await_flight(key, fun, now + flight_deadline_offset(), extensions + 1)
                 else
-                  take_over(key, fun)
+                  take_over(key, fun, {:computing, pid, ref})
                 end
 
+              [{^key, {:computing, pid, ref}}] ->
+                take_over(key, fun, {:computing, pid, ref})
+
               _ ->
-                take_over(key, fun)
+                take_over(key, fun, nil)
             end
         end
     end
   end
 
-  defp take_over(key, fun) do
-    # clear the stale/abdicated claim; the insert_new race below picks one owner
-    :ets.delete(@claims, key)
+  defp take_over(key, fun, expected_claim) do
+    if expected_claim do
+      :ets.select_delete(@claims, [{{key, expected_claim}, [], [true]}])
+    end
 
-    if :ets.insert_new(@claims, {key, {:computing, self()}}) do
-      compute_and_store(key, fun)
+    ref = make_ref()
+
+    if :ets.insert_new(@claims, {key, {:computing, self(), ref}}) do
+      compute_and_store(key, ref, fun)
     else
       # another waiter took over; go back to waiting on their flight
       await_flight(key, fun, flight_deadline(), 0)
@@ -142,12 +149,12 @@ defmodule AshPPlan.Standing.Cached do
 
   1. Run-level memo: exact-`{run, opts}` term as the ETS key of a bounded memo
      table — one C-side hash+compare per call (no re-serialization) — returns a
-     previously computed 32-byte identity digest for the identical inputs.
+     previously computed 64-byte identity digest for the identical inputs.
   2. On miss: Merkle combine — sha512 over a domain-tagged frame of the
      serialized non-event fields + `opts`, the event count, and one sha512 leaf
-     per evidence event (leaf = sha512 of the event's `term_to_binary`,
-     memoized per event term so append-only evidence ledgers do not re-hash
-     unchanged events).
+     per evidence event (leaf = sha512 of the event's `term_to_binary/2` with
+     `[:deterministic]`, memoized per event term so append-only evidence
+     ledgers do not re-hash unchanged events).
 
   Same invalidation semantics as hashing the whole `{run, opts}` term: any
   change to any field (including any single event) changes the identity, and
@@ -190,11 +197,14 @@ defmodule AshPPlan.Standing.Cached do
       :none ->
         # no (or non-list) :events field: whole-term hash, framed apart from the
         # leaf path so {rest+opts} and {rest+opts, events: []} never collide
-        :crypto.hash(:sha512, [tag, <<0::8>>, :erlang.term_to_binary({run, opts})])
+        :crypto.hash(
+          :sha512,
+          [tag, <<0::8>>, :erlang.term_to_binary({run, opts}, [:deterministic])]
+        )
 
       events ->
         rest = Map.delete(run, :events)
-        rest_bin = :erlang.term_to_binary({rest, opts})
+        rest_bin = :erlang.term_to_binary({rest, opts}, [:deterministic])
 
         case events do
           [] ->
@@ -236,24 +246,29 @@ defmodule AshPPlan.Standing.Cached do
         digest
 
       _other ->
-        digest = :crypto.hash(:sha512, :erlang.term_to_binary(event))
+        digest = :crypto.hash(:sha512, :erlang.term_to_binary(event, [:deterministic]))
         memo_insert(event, digest)
         digest
     end
   end
 
-  # Bounded insert shared by the leaf memo and the run-level memo: stamp with
-  # the current tick, then if the table grew past its cap drop the oldest entry
-  # (first in insertion order is the closest cheap bound; correctness of the
-  # cache never depends on which memo entry is dropped).
+  # Bounded insert shared by the leaf memo and the run-level memo: avoids the
+  # synchronous ensure_tables/0 round-trip on every cold insert, only creating
+  # tables on ArgumentError if absent. Note: :set tables evict an arbitrary slot
+  # via :ets.first/1 when over cap (bounded size, not strict FIFO/LRU).
   defp bounded_memo_insert(table, cap, key, digest) do
-    ensure_tables()
-    :ets.insert(table, {key, digest, tick()})
+    try do
+      :ets.insert(table, {key, digest, tick()})
+    rescue
+      ArgumentError ->
+        ensure_tables()
+        :ets.insert(table, {key, digest, tick()})
+    end
 
     if :ets.info(table, :size) > cap do
       case :ets.first(table) do
-        {evict_key, _digest, _stamp} -> :ets.delete(table, evict_key)
-        _ -> :ok
+        :"$end_of_table" -> :ok
+        evict_key -> :ets.delete(table, evict_key)
       end
     end
 
@@ -277,22 +292,48 @@ defmodule AshPPlan.Standing.Cached do
   end
 
   @doc "Number of cached entries."
-  def size, do: :ets.info(@table, :size) || 0
+  def size do
+    case :ets.info(@table, :size) do
+      n when is_integer(n) -> n
+      _ -> 0
+    end
+  end
 
   defp ensure_tables do
-    owner = ensure_owner()
-    ref = make_ref()
-    send(owner, {:ensure_tables, self(), ref})
+    ensure_tables(3)
+  end
 
-    receive do
-      {^ref, :ok} -> :ok
+  defp ensure_tables(0), do: raise("standing receipt cache owner unavailable")
+
+  defp ensure_tables(retries) do
+    case ensure_owner() do
+      owner when is_pid(owner) ->
+        mref = Process.monitor(owner)
+        ref = make_ref()
+        send(owner, {:ensure_tables, self(), ref})
+
+        receive do
+          {^ref, :ok} ->
+            Process.demonitor(mref, [:flush])
+            :ok
+
+          {:DOWN, ^mref, :process, ^owner, _reason} ->
+            ensure_tables(retries - 1)
+        after
+          5_000 ->
+            Process.demonitor(mref, [:flush])
+            ensure_tables(retries - 1)
+        end
+
+      nil ->
+        ensure_tables(retries - 1)
     end
   end
 
   # Named ETS tables must outlive the processes that first touch them (under
   # ExUnit every test is its own process; a table owned by a finished test dies
   # with it, and a later clear/lookup then hits a dead table). A dedicated
-  # long-lived owner process owns all three tables; creation is synchronous via
+  # long-lived owner process owns all five tables; creation is synchronous via
   # a reply so no caller can observe a half-initialized table set.
   @owner_name :ash_pplan_standing_receipt_cache_owner
 
@@ -356,13 +397,16 @@ defmodule AshPPlan.Standing.Cached do
 
     case :ets.lookup(@table, key) do
       [{^key, value, _old_tick}] ->
-        # LRU touch: re-stamp under the current clock tick. The touch does not
-        # grow the table, so it never takes the eviction lock; the old index
-        # entry is removed best-effort (a racing evictor deletes the same key).
+        # LRU touch: re-stamp in place without taking the eviction lock. Using
+        # update_element/3 (never insert/2) ensures a racing evictor's deletion
+        # cannot be resurrected and push the table over @max.
         new_tick = tick()
-        index_delete_key(key)
-        :ets.insert(@index, {{new_tick, key}})
-        :ets.insert(@table, {key, value, new_tick})
+
+        if :ets.update_element(@table, key, {3, new_tick}) do
+          index_delete_key(key)
+          :ets.insert(@index, {{new_tick, key}})
+        end
+
         {:ok, value}
 
       [] ->
@@ -375,25 +419,40 @@ defmodule AshPPlan.Standing.Cached do
 
     case :ets.lookup(@table, key) do
       [{^key, _, _}] ->
-        # Existing key: a re-stamp, no growth — same path as an LRU touch.
+        # Existing key: update in place so we never resurrect an entry evicted
+        # between lookup and write; fall back to the locked insert if evicted.
         new_tick = tick()
-        index_delete_key(key)
-        :ets.insert(@index, {{new_tick, key}})
-        :ets.insert(@table, {key, value, new_tick})
+
+        if :ets.update_element(@table, key, [{2, value}, {3, new_tick}]) do
+          index_delete_key(key)
+          :ets.insert(@index, {{new_tick, key}})
+        else
+          insert_new_locked(key, value)
+        end
 
       [] ->
-        with_evict_lock(fn ->
-          # Bounded under concurrency: the lock serializes every growing insert,
-          # and the loop evicts until strictly under capacity before inserting,
-          # so the table can never end an insert above the bound.
-          evict_until_under_bound()
-          new_tick = tick()
-          :ets.insert(@index, {{new_tick, key}})
-          :ets.insert(@table, {key, value, new_tick})
-        end)
+        insert_new_locked(key, value)
     end
 
     :ok
+  end
+
+  defp insert_new_locked(key, value) do
+    with_evict_lock(fn ->
+      # Bounded under concurrency: the lock serializes every growing insert,
+      # and the loop evicts until strictly under capacity before inserting,
+      # so the table can never end an insert above the bound.
+      new_tick = tick()
+
+      if :ets.update_element(@table, key, [{2, value}, {3, new_tick}]) do
+        index_delete_key(key)
+        :ets.insert(@index, {{new_tick, key}})
+      else
+        evict_until_under_bound()
+        :ets.insert(@index, {{new_tick, key}})
+        :ets.insert(@table, {key, value, new_tick})
+      end
+    end)
   end
 
   # Evict least-recently-stamped entries (index order == tick order) until the
@@ -419,7 +478,7 @@ defmodule AshPPlan.Standing.Cached do
             :ok
 
           entries ->
-            {key, _value, _tick} = Enum.min_by(fn {_k, _v, t} -> t end, entries)
+            {key, _value, _tick} = Enum.min_by(entries, fn {_k, _v, t} -> t end)
             index_delete_key(key)
             :ets.delete(@table, key)
             :ok
@@ -453,42 +512,55 @@ defmodule AshPPlan.Standing.Cached do
       try do
         fun.()
       after
-        :ets.delete(@claims, @evict_lock)
+        :ets.delete_object(@claims, {@evict_lock, self()})
       end
     else
       case :ets.lookup(@claims, @evict_lock) do
-        [{@evict_lock, pid}] when is_pid(pid) and pid != self() ->
+        [{@evict_lock, pid}] when is_pid(pid) and pid == self() ->
+          # Re-entrant call while already holding the lock: run directly
+          # without releasing the outer frame's lock entry.
+          fun.()
+
+        [{@evict_lock, pid}] when is_pid(pid) ->
           if Process.alive?(pid) do
-            evict_lock_backoff(fun, tries)
+            evict_lock_backoff(fun, pid, tries)
           else
-            steal_evict_lock(fun)
+            steal_evict_lock(pid, fun)
           end
 
         _ ->
-          with_evict_lock_after(0, fun)
+          with_evict_lock_after(tries + 1, fun)
       end
     end
   end
 
-  defp steal_evict_lock(fun) do
-    :ets.insert(@claims, {@evict_lock, self()})
+  defp steal_evict_lock(stale_pid, fun) do
+    # CAS: delete only if stale_pid still owns the lock, then race insert_new
+    # so concurrent stealers cannot both enter the critical section.
+    :ets.select_delete(@claims, [{{@evict_lock, stale_pid}, [], [true]}])
 
-    try do
-      fun.()
-    after
-      :ets.delete(@claims, @evict_lock)
+    if :ets.insert_new(@claims, {@evict_lock, self()}) do
+      try do
+        fun.()
+      after
+        :ets.delete_object(@claims, {@evict_lock, self()})
+      end
+    else
+      # Another waiter took over a fresh lock; wait with a fresh budget
+      # rather than immediately stealing the new holder's lock.
+      with_evict_lock_after(0, fun)
     end
   end
 
-  defp evict_lock_backoff(fun, tries) when tries < @evict_lock_spin_tries do
+  defp evict_lock_backoff(fun, _stale_pid, tries) when tries < @evict_lock_spin_tries do
     # SLEEP-CLASS: POLL-STEP (bounded: steals the lock after the spin limit; observable = @evict_lock owner liveness)
     if tries > 64, do: Process.sleep(1)
     with_evict_lock_after(tries + 1, fun)
   end
 
-  defp evict_lock_backoff(fun, _tries) do
-    # Wedged holder (alive but stuck): steal the lock and proceed.
-    steal_evict_lock(fun)
+  defp evict_lock_backoff(fun, stale_pid, _tries) do
+    # Wedged holder (alive but stuck): CAS-steal the lock and proceed.
+    steal_evict_lock(stale_pid, fun)
   end
 
   defp tick, do: System.monotonic_time()

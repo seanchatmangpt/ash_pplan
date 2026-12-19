@@ -10,7 +10,7 @@ defmodule AshPPlan.Capability do
                durability scheduling observation human_interaction distributed
                authority evidence file remote verification artifact workflow)a
 
-  @id_pattern ~r/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/
+  @id_pattern ~r/\A[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+\z/
 
   @enforce_keys [:id, :family, :name]
   defstruct [:id, :family, :name]
@@ -36,7 +36,9 @@ defmodule AshPPlan.Capability do
          {:ok, fam} <- family_atom(family) do
       {:ok, %__MODULE__{id: id, family: fam, name: name}}
     else
-      _ -> {:error, %{reason: :invalid_capability, capability: id}}
+      false -> {:error, %{reason: :invalid_capability, capability: id}}
+      :error -> {:error, %{reason: :invalid_capability, capability: id}}
+      parts when is_list(parts) -> {:error, %{reason: :invalid_capability, capability: id}}
     end
   end
 
@@ -86,9 +88,8 @@ defmodule AshPPlan.Capability do
   defp family_atom(family) do
     snake = Macro.underscore(family)
 
-    case Enum.find(families(), &(Atom.to_string(&1) == snake)) do
-      nil -> :error
-      fam -> {:ok, fam}
-    end
+    Enum.find_value(families(), :error, fn fam ->
+      if Atom.to_string(fam) == snake, do: {:ok, fam}
+    end)
   end
 end

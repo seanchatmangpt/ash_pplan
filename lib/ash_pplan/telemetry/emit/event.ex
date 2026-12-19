@@ -236,36 +236,17 @@ defmodule AshPPlan.Telemetry.Emit.Event do
 
   @doc "Discriminator atom for any typed event struct in either vocabulary."
   @spec type_of(t()) :: type()
-  def type_of(%AshPPlan.Telemetry.Event.CheckpointCommitted{} = e),
-    do: AshPPlan.Telemetry.Event.type_of(e)
-
-  def type_of(%AshPPlan.Telemetry.Event.RunStatusChanged{} = e),
-    do: AshPPlan.Telemetry.Event.type_of(e)
-
-  def type_of(%AshPPlan.Telemetry.Event.HazardTripped{} = e),
-    do: AshPPlan.Telemetry.Event.type_of(e)
-
-  def type_of(%AshPPlan.Telemetry.Event.LeaseExpired{} = e),
-    do: AshPPlan.Telemetry.Event.type_of(e)
-
-  def type_of(%AshPPlan.Telemetry.Event.ReceiptObserved{} = e),
-    do: AshPPlan.Telemetry.Event.type_of(e)
-
   def type_of(%LeaseGranted{}), do: :lease_granted
   def type_of(%LeaseReleased{}), do: :lease_released
   def type_of(%InvariantRefused{}), do: :invariant_refused
   def type_of(%WalIntegrity{}), do: :wal_integrity
   def type_of(%WalFrameCommitted{}), do: :wal_frame_committed
+  def type_of(event), do: AshPPlan.Telemetry.Event.type_of(event)
 
   @doc """
   Run id extracted from a typed event struct (`nil` when the event carries no
   run — lease events carry `lease_id`; `WalIntegrity` carries it optionally).
   """
   @spec run_id_of(t()) :: term() | nil
-  def run_id_of(%AshPPlan.Telemetry.Event.LeaseExpired{}), do: nil
-  def run_id_of(%LeaseGranted{}), do: nil
-  def run_id_of(%LeaseReleased{}), do: nil
-  def run_id_of(%WalIntegrity{run_id: run_id}), do: run_id
-  def run_id_of(%{run_id: run_id}), do: run_id
-  def run_id_of(_), do: nil
+  defdelegate run_id_of(event), to: AshPPlan.Telemetry.Event
 end

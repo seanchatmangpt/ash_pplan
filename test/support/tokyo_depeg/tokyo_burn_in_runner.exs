@@ -349,7 +349,7 @@ defmodule BurnIn do
   defp fixture_path,
     do: Path.join([File.cwd!(), "test/fixtures/fond/tla/decision_choice_matters.json"])
 
-  defp ensure_mode_atoms, do: for(mode <- ~w(strong strong_cyclic), do: String.to_atom(mode))
+  defp ensure_mode_atoms, do: [:strong, :strong_cyclic]
 
   defp default_path,
     do:

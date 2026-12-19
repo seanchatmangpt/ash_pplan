@@ -46,7 +46,7 @@ defmodule AshPPlan.Telemetry.Broadcaster do
   @max_queue_len 256
   @signal :ash_pplan_telemetry
 
-  defstruct topics: %{}
+  defstruct topics: %{}, monitors: %{}
 
   # ── client API ──────────────────────────────────────────────────────────
 
@@ -59,9 +59,9 @@ defmodule AshPPlan.Telemetry.Broadcaster do
 
   @doc """
   Subscribes the calling process to `topic`. Idempotent for an already
-  subscribed pid. Returns `:ok`.
+  subscribed pid. Returns `:ok` (or `{:error, :remote_subscriber_unsupported}`).
   """
-  @spec subscribe(GenServer.server(), term()) :: :ok
+  @spec subscribe(GenServer.server(), term()) :: :ok | {:error, :remote_subscriber_unsupported}
   def subscribe(server \\ __MODULE__, topic) do
     GenServer.call(server, {:subscribe, topic, self()})
   end
@@ -74,12 +74,11 @@ defmodule AshPPlan.Telemetry.Broadcaster do
 
   @doc """
   Publishes `data` (a typed `AshPPlan.Telemetry.Emit.Event.t()` struct) to all
-  subscribers of `topic`. Fire-and-forget: returns `:ok` regardless of
-  subscriber state. Stamps the envelope with the topic's next monotonic seq.
+  subscribers of `topic`. Stamps the envelope with the topic's next monotonic seq.
   """
-  @spec broadcast(GenServer.server(), term(), AshPPlan.Telemetry.Emit.Event.t()) :: :ok
-  def broadcast(server \\ __MODULE__, topic, %struct_module{} = data) do
-    _ = struct_module
+  @spec broadcast(GenServer.server(), term(), AshPPlan.Telemetry.Emit.Event.t()) ::
+          :ok | {:error, {:unsupported_event, term()}}
+  def broadcast(server \\ __MODULE__, topic, %_{} = data) do
     GenServer.call(server, {:broadcast, topic, data})
   end
 
@@ -96,30 +95,36 @@ defmodule AshPPlan.Telemetry.Broadcaster do
 
   @impl GenServer
   def handle_call({:subscribe, topic, pid}, _from, state) do
-    topic_state = topic_state(state, topic)
+    if node(pid) != node() do
+      {:reply, {:error, :remote_subscriber_unsupported}, state}
+    else
+      topic_state = topic_state(state, topic)
 
-    cond do
-      Map.has_key?(topic_state.subscribers, pid) ->
-        {:reply, :ok, put_topic(state, topic, topic_state)}
+      if MapSet.member?(topic_state.subscribers, pid) do
+        {:reply, :ok, state}
+      else
+        monitors = add_monitor(state.monitors, pid, topic)
+        subscribers = MapSet.put(topic_state.subscribers, pid)
 
-      true ->
-        ref = Process.monitor(pid)
-        subscribers = Map.put(topic_state.subscribers, pid, ref)
-        {:reply, :ok, put_topic(state, topic, %{topic_state | subscribers: subscribers})}
+        {:reply, :ok,
+         %{
+           put_topic(state, topic, %{topic_state | subscribers: subscribers})
+           | monitors: monitors
+         }}
+      end
     end
   end
 
   def handle_call({:unsubscribe, topic, pid}, _from, state) do
     case Map.fetch(state.topics, topic) do
       {:ok, topic_state} ->
-        case Map.pop(topic_state.subscribers, pid) do
-          {nil, _subscribers} ->
-            {:reply, :ok, state}
-
-          {ref, subscribers} ->
-            Process.demonitor(ref, [:flush])
-            topic_state = %{topic_state | subscribers: subscribers}
-            {:reply, :ok, put_topic(state, topic, topic_state)}
+        if MapSet.member?(topic_state.subscribers, pid) do
+          subscribers = MapSet.delete(topic_state.subscribers, pid)
+          monitors = remove_monitor(state.monitors, pid, topic, true)
+          next = put_or_prune_topic(state, topic, %{topic_state | subscribers: subscribers})
+          {:reply, :ok, %{next | monitors: monitors}}
+        else
+          {:reply, :ok, state}
         end
 
       :error ->
@@ -131,24 +136,40 @@ defmodule AshPPlan.Telemetry.Broadcaster do
     topic_state = topic_state(state, topic)
     seq = topic_state.seq + 1
 
-    event = Event.to_event(data, topic, seq)
+    event =
+      try do
+        {:ok, Event.to_event(data, topic, seq)}
+      rescue
+        FunctionClauseError -> :error
+      end
 
-    subscribers =
-      Enum.reduce(topic_state.subscribers, topic_state.subscribers, fn {pid, ref}, acc ->
-        if alive_and_draining?(pid) do
-          send(pid, {@signal, event})
-          acc
-        else
-          Process.demonitor(ref, [:flush])
-          Map.delete(acc, pid)
-        end
-      end)
+    case event do
+      :error ->
+        {:reply, {:error, {:unsupported_event, data}}, state}
 
-    dropped =
-      topic_state.dropped + (map_size(topic_state.subscribers) - map_size(subscribers))
+      {:ok, envelope} ->
+        {subscribers, monitors, dropped_now} =
+          Enum.reduce(
+            topic_state.subscribers,
+            {topic_state.subscribers, state.monitors, 0},
+            fn pid, {subs, mons, d} ->
+              if alive_and_draining?(pid) do
+                send(pid, {@signal, envelope})
+                {subs, mons, d}
+              else
+                {MapSet.delete(subs, pid), remove_monitor(mons, pid, topic, true), d + 1}
+              end
+            end
+          )
 
-    topic_state = %{seq: seq, subscribers: subscribers, dropped: dropped}
-    {:reply, :ok, put_topic(state, topic, topic_state)}
+        topic_state = %{
+          seq: seq,
+          subscribers: subscribers,
+          dropped: topic_state.dropped + dropped_now
+        }
+
+        {:reply, :ok, %{put_topic(state, topic, topic_state) | monitors: monitors}}
+    end
   end
 
   def handle_call({:dropped_count, topic}, _from, state) do
@@ -157,18 +178,34 @@ defmodule AshPPlan.Telemetry.Broadcaster do
 
   @impl GenServer
   def handle_info({:DOWN, ref, :process, pid, _reason}, state) do
-    topics =
-      Map.new(state.topics, fn {topic, topic_state} ->
-        case Map.pop(topic_state.subscribers, pid) do
-          {^ref, subscribers} ->
-            {topic, %{topic_state | subscribers: subscribers, dropped: topic_state.dropped + 1}}
+    case Map.pop(state.monitors, pid) do
+      {{^ref, pid_topics}, monitors} ->
+        topics =
+          Enum.reduce(pid_topics, state.topics, fn topic, acc ->
+            case Map.fetch(acc, topic) do
+              {:ok, ts} ->
+                if MapSet.member?(ts.subscribers, pid) do
+                  updated = %{
+                    ts
+                    | subscribers: MapSet.delete(ts.subscribers, pid),
+                      dropped: ts.dropped + 1
+                  }
 
-          _other ->
-            {topic, topic_state}
-        end
-      end)
+                  Map.put(acc, topic, updated)
+                else
+                  acc
+                end
 
-    {:noreply, %{state | topics: topics}}
+              :error ->
+                acc
+            end
+          end)
+
+        {:noreply, %{state | topics: topics, monitors: monitors}}
+
+      _ ->
+        {:noreply, state}
+    end
   end
 
   def handle_info(_other, state), do: {:noreply, state}
@@ -176,22 +213,52 @@ defmodule AshPPlan.Telemetry.Broadcaster do
   # ── helpers ─────────────────────────────────────────────────────────────
 
   defp topic_state(state, topic) do
-    Map.get(state.topics, topic, %{seq: 0, subscribers: %{}, dropped: 0})
+    Map.get(state.topics, topic, %{seq: 0, subscribers: MapSet.new(), dropped: 0})
   end
 
   defp put_topic(state, topic, topic_state) do
     %{state | topics: Map.put(state.topics, topic, topic_state)}
   end
 
+  defp put_or_prune_topic(state, topic, %{seq: 0, dropped: 0, subscribers: subs}) do
+    if MapSet.size(subs) == 0 do
+      %{state | topics: Map.delete(state.topics, topic)}
+    else
+      put_topic(state, topic, %{seq: 0, dropped: 0, subscribers: subs})
+    end
+  end
+
+  defp put_or_prune_topic(state, topic, topic_state), do: put_topic(state, topic, topic_state)
+
+  defp add_monitor(monitors, pid, topic) do
+    case Map.fetch(monitors, pid) do
+      {:ok, {ref, topics}} -> Map.put(monitors, pid, {ref, MapSet.put(topics, topic)})
+      :error -> Map.put(monitors, pid, {Process.monitor(pid), MapSet.new([topic])})
+    end
+  end
+
+  defp remove_monitor(monitors, pid, topic, demonitor?) do
+    case Map.fetch(monitors, pid) do
+      {:ok, {ref, topics}} ->
+        remaining = MapSet.delete(topics, topic)
+
+        if MapSet.size(remaining) == 0 do
+          if demonitor?, do: Process.demonitor(ref, [:flush])
+          Map.delete(monitors, pid)
+        else
+          Map.put(monitors, pid, {ref, remaining})
+        end
+
+      :error ->
+        monitors
+    end
+  end
+
   # A subscriber is dropped (not merely skipped) when its process is dead or
   # its mailbox exceeds @max_queue_len — drop-with-counter backpressure law.
-  # Process.info/2 rejects :alive as an item key (invalid item), so liveness is
-  # carried by the nil return: dead pid -> nil. Single-key Process.info/2
-  # returns a tuple on Elixir 1.19 (a keyword list on older versions).
   defp alive_and_draining?(pid) do
     case Process.info(pid, :message_queue_len) do
       {:message_queue_len, len} -> len <= @max_queue_len
-      [message_queue_len: len] -> len <= @max_queue_len
       nil -> false
     end
   end

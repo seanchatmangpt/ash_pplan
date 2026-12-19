@@ -1,6 +1,6 @@
 # DIRTY_TREE_DISPOSITION
 
-Standing: RECONCILED (v26.12.18 `ALIVE_PHASE0` Closeout, `ga_eligible = false`)
+Standing: `PARTIAL_ALIVE` (v26.12.18 working-tree reconciliation, pending exact-head CI; `ga_eligible = false`)
 
 Subject: Reconciliation of the `v26.12.18` trunk `main` working tree (prior `HEAD 521faf3e8789bee174597bc1af4f1393667a019b`).
 All `227` working-tree entries (original `146 M` + `28 ??` plus `mix format` and closeout metadata updates) were audited prior to commit:

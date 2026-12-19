@@ -241,7 +241,7 @@ defmodule AshPPlan.CgapBridge do
   Runs `cgap-p28` §5 full validation: intrinsic checks (steps 2-5, 8) plus
   step 6 (`origin_authority_digest` over canonical instrument header span)
   and step 7 (`upstream_receipt` binding for non-root lineages) using the
-  supplied digest function (e.g. SHA-512).
+  supplied 32-byte digest function (e.g. SHA-256 or 32-byte SHA-512 prefix).
 
   Every failure collapses to `{:error, :spoliation}`.
   """
@@ -261,16 +261,20 @@ defmodule AshPPlan.CgapBridge do
 
   defp verify_p28_origin_digest(att, opts) do
     case {Keyword.get(opts, :instrument), Keyword.get(opts, :hash_fun)} do
-      {nil, _} ->
-        :ok
-
       {instrument, hash_fun} when is_binary(instrument) and is_function(hash_fun, 1) ->
         with {:ok, span} <- instrument_header_span(instrument),
-             <<digest::binary-size(32)>> <- hash_fun.(span),
-             true <- digest == att.origin_authority_digest do
+             {:digest, <<digest::binary-size(32)>>} <- {:digest, hash_fun.(span)},
+             {:match, true} <- {:match, digest == att.origin_authority_digest} do
           :ok
         else
-          _ -> {:error, :spoliation}
+          :error ->
+            {:error, :spoliation}
+
+          {:digest, bad_digest} when not is_binary(bad_digest) or byte_size(bad_digest) != 32 ->
+            {:error, :spoliation}
+
+          {:match, false} ->
+            {:error, :spoliation}
         end
 
       _ ->
@@ -279,8 +283,10 @@ defmodule AshPPlan.CgapBridge do
   end
 
   defp verify_p28_parent_receipt(att, opts) do
+    is_root? = band(att.attestation_flags, @p28_flag_lineage_mask) == @p28_flag_root
+
     case Keyword.get(opts, :expected_upstream_receipt) do
-      nil ->
+      nil when is_root? ->
         :ok
 
       <<expected::binary-size(32)>> ->
@@ -476,11 +482,11 @@ defmodule AshPPlan.CgapBridge do
   end
 
   defp verify_ocel2_blocks(receipts, opts) do
-    case {Keyword.get(opts, :blocks), Keyword.get(opts, :hash_fun)} do
-      {nil, _} ->
+    case {Keyword.fetch(opts, :blocks), Keyword.fetch(opts, :hash_fun)} do
+      {:error, :error} ->
         :ok
 
-      {blocks, hash_fun} when is_list(blocks) and is_function(hash_fun, 1) ->
+      {{:ok, blocks}, {:ok, hash_fun}} when is_list(blocks) and is_function(hash_fun, 1) ->
         if length(blocks) != length(receipts) do
           {:error, :spoliation}
         else
@@ -802,8 +808,9 @@ defmodule AshPPlan.CgapBridge do
          {:ok, raw} <- Base.decode16(hex, case: :mixed) do
       {:ok, raw}
     else
-      {:error, {:too_large, _}} = err -> err
-      _ -> {:error, :io}
+      {:error, reason} -> {:error, reason}
+      {:ok, _invalid_manifest} -> {:error, :invalid_manifest}
+      :error -> {:error, :invalid_manifest_hex}
     end
   end
 

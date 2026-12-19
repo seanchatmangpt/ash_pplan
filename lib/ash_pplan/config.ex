@@ -20,6 +20,8 @@ defmodule AshPPlan.Config do
   """
 
   @default_standing_flight_timeout_ms 5_000
+  # Backward-compatible fallback when :durable_store_module is unset: single-node,
+  # non-persistent reference implementation (not a durability guarantee).
   @default_durable_store_module AshPPlan.Reactor.Durable.Store.Ets
   @default_durable_halt_timeout 5_000
   @default_digest_module AshPPlan.Digest.SHA512
@@ -48,7 +50,14 @@ defmodule AshPPlan.Config do
   end
 
   @doc """
-  Store module for durable reactor runs. Default `AshPPlan.Reactor.Durable.Store.Ets`.
+  Store module for durable reactor runs.
+
+  Defaults to `AshPPlan.Reactor.Durable.Store.Ets` when unset for backward
+  compatibility with dev, doctest, and callers that omit `:durable_store_module`.
+  `Store.Ets` is single-node and non-persistent (a reference implementation, not
+  a durability guarantee); configure `:durable_store_module` explicitly in hosts
+  that need persistence or explicit environment declaration (as `config/test.exs`
+  does).
 
   Fail-closed: an explicitly-configured `nil` is a misconfiguration, not a
   fallback — it returns `{:error, %{reason: :durable_store_unconfigured}}`

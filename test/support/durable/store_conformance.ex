@@ -500,10 +500,14 @@ defmodule AshPPlan.Test.StoreConformance do
       for %{id: id, statement: statement} <- @laws do
         quote do
           test unquote("#{id}: #{statement}"), %{conformance_store: s} do
-            apply(AshPPlan.Test.StoreConformance, unquote(String.to_atom("law_" <> id)), [
-              unquote(store),
-              s
-            ])
+            apply(
+              AshPPlan.Test.StoreConformance,
+              unquote(String.to_existing_atom("law_" <> id)),
+              [
+                unquote(store),
+                s
+              ]
+            )
           end
         end
       end

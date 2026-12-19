@@ -20,7 +20,7 @@ defmodule AshPPlan.Planlaw.Manifest do
   @expected_receipt_phase "SHA-512-CHAIN-PHASE0"
   @expected_profile_oid "urn:oid:1.3.6.1.4.1.0.20.2"
   @expected_canonicalization "SHA-512-FILE"
-  @expected_standing_target "ALIVE_PHASE0"
+  @expected_standing_target "PARTIAL_ALIVE"
   @max_wasm_bytes 524_288
   @max_initial_pages 192
 
@@ -290,28 +290,54 @@ defmodule AshPPlan.Planlaw.Manifest do
     Codec.refuse(0xE811, %{reason: :wasm_size_drift, expected: expected, actual: actual})
   end
 
-  defp verify_sealed_disk_file(_root_dir, nil, _expected_ni), do: :ok
+  defp verify_sealed_disk_file(_root_dir, nil, _expected_ni),
+    do: Codec.refuse(0xE811, %{reason: :sealed_file_path_missing})
 
   defp verify_sealed_disk_file(root_dir, rel_path, expected_ni) when is_binary(rel_path) do
-    abs_path = Path.expand(rel_path, root_dir)
+    with :ok <- ensure_relative_contained(root_dir, rel_path),
+         abs_path = Path.expand(rel_path, root_dir),
+         {:ok, %File.Stat{type: :regular}} <- File.lstat(abs_path),
+         {:ok, bytes} <- File.read(abs_path) do
+      actual_ni = Planlaw.compute_ni_sha512(bytes)
 
-    case File.read(abs_path) do
-      {:ok, bytes} ->
-        actual_ni = Planlaw.compute_ni_sha512(bytes)
+      if actual_ni == expected_ni do
+        :ok
+      else
+        Codec.refuse(0xE811, %{
+          reason: :sealed_file_drift,
+          path: rel_path,
+          expected: expected_ni,
+          actual: actual_ni
+        })
+      end
+    else
+      {:ok, %File.Stat{type: other}} ->
+        Codec.refuse(0xE811, %{reason: :sealed_file_not_regular, path: rel_path, type: other})
 
-        if actual_ni == expected_ni do
-          :ok
-        else
-          Codec.refuse(0xE811, %{
-            reason: :sealed_file_drift,
-            path: rel_path,
-            expected: expected_ni,
-            actual: actual_ni
-          })
-        end
+      {:error, %{} = refusal} ->
+        {:error, refusal}
 
       {:error, reason} ->
         Codec.refuse(0xE811, %{reason: :sealed_file_missing, path: rel_path, detail: reason})
+    end
+  end
+
+  defp ensure_relative_contained(root_dir, rel_path) do
+    expanded_root = Path.expand(root_dir)
+    expanded_path = Path.expand(rel_path, expanded_root)
+
+    prefix =
+      if String.ends_with?(expanded_root, "/"), do: expanded_root, else: expanded_root <> "/"
+
+    cond do
+      Path.type(rel_path) != :relative ->
+        Codec.refuse(0xE811, %{reason: :sealed_file_path_not_relative, path: rel_path})
+
+      not String.starts_with?(expanded_path, prefix) ->
+        Codec.refuse(0xE811, %{reason: :sealed_file_path_traversal, path: rel_path})
+
+      true ->
+        :ok
     end
   end
 
@@ -395,15 +421,17 @@ defmodule AshPPlan.Planlaw.Manifest do
       String.starts_with?(line, "[") and String.ends_with?(line, "]") ->
         inner = line |> String.slice(1..-2//1) |> String.trim()
         next_section = split_dotted_key(inner)
-        {:ok, next_acc} = ensure_section(acc, next_section)
-        parse_lines(rest, next_section, next_acc)
+
+        with {:ok, next_acc} <- ensure_section(acc, next_section) do
+          parse_lines(rest, next_section, next_acc)
+        end
 
       true ->
         case split_kv(line) do
           {:ok, key_raw, val_raw} ->
             with {:ok, key} <- parse_key(key_raw),
-                 {:ok, val} <- parse_value(val_raw) do
-              updated = put_in_path(acc, section ++ [key], val)
+                 {:ok, val} <- parse_value(val_raw),
+                 {:ok, updated} <- put_in_path(acc, section ++ [key], val) do
               parse_lines(rest, section, updated)
             end
 
@@ -413,19 +441,38 @@ defmodule AshPPlan.Planlaw.Manifest do
     end
   end
 
-  defp ensure_section(map, []), do: {:ok, map}
+  defp ensure_section(map, []) when is_map(map), do: {:ok, map}
 
-  defp ensure_section(map, [head | tail]) do
-    child = Map.get(map, head, %{})
-    {:ok, updated_child} = ensure_section(child, tail)
-    {:ok, Map.put(map, head, updated_child)}
+  defp ensure_section(map, [head | tail]) when is_map(map) do
+    case Map.get(map, head, %{}) do
+      child when is_map(child) ->
+        with {:ok, updated_child} <- ensure_section(child, tail) do
+          {:ok, Map.put(map, head, updated_child)}
+        end
+
+      _non_map ->
+        Codec.refuse(0xE811, %{reason: :toml_section_conflict, key: head})
+    end
   end
 
-  defp put_in_path(map, [key], val), do: Map.put(map, key, val)
+  defp put_in_path(map, [key], val) when is_map(map) do
+    if Map.has_key?(map, key) do
+      Codec.refuse(0xE811, %{reason: :toml_duplicate_key, key: key})
+    else
+      {:ok, Map.put(map, key, val)}
+    end
+  end
 
-  defp put_in_path(map, [head | tail], val) do
-    child = Map.get(map, head, %{})
-    Map.put(map, head, put_in_path(child, tail, val))
+  defp put_in_path(map, [head | tail], val) when is_map(map) do
+    case Map.get(map, head, %{}) do
+      child when is_map(child) ->
+        with {:ok, updated_child} <- put_in_path(child, tail, val) do
+          {:ok, Map.put(map, head, updated_child)}
+        end
+
+      _non_map ->
+        Codec.refuse(0xE811, %{reason: :toml_section_conflict, key: head})
+    end
   end
 
   defp split_dotted_key(inner) do

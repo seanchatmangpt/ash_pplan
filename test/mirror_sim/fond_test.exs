@@ -209,34 +209,29 @@ defmodule AshPPlan.MirrorSim.FondTest do
 
     test "typed refusals carry their broken_term" do
       cyc = wire("/validate", retry_cycle(), :strong)
-      assert tag(post("/validate", cyc)) == "not_strong"
-      assert {422, _} = post("/validate", cyc)
+      assert {422, _} = cyc_resp = post("/validate", cyc)
+      assert tag(cyc_resp) == "not_strong"
 
-      # dead_end leaves `failed` undecided, so the walk refuses first with
-      # missing_policy_action; closed_trap has a total policy that never reaches the goal.
-      assert tag(post("/validate", wire("/validate", dead_end(), :strong_cyclic))) ==
-               "missing_policy_action"
-
-      assert tag(post("/validate", wire("/validate", case!(:closed_trap), :strong_cyclic))) ==
-               "not_strong_cyclic"
-
-      assert tag(post("/validate", wire("/validate", case!(:missing_decision), :strong))) ==
-               "missing_policy_action"
-
-      assert tag(post("/validate", wire("/validate", case!(:unavailable_action), :strong))) ==
-               "unavailable_policy_action"
-
-      assert tag(post("/validate", Map.put(cyc, "mode", "zzz"))) == "invalid_policy_request"
-      assert tag(post("/validate", Map.put(cyc, "initial", "zzz"))) == "unknown_initial_state"
-
-      assert tag(post("/validate", Map.put(cyc, "policy", %{"nope" => "x"}))) ==
-               "unknown_policy_states"
-
-      assert tag(post("/domain", %{"transitions" => %{"a" => %{"x" => []}}})) ==
-               "empty_nondeterministic_outcome"
-
-      assert tag(post("/domain", %{"transitions" => 5})) == "invalid_transition_relation"
-      assert tag(post("/domain", %{"transitions" => %{}, "goals" => "x"})) == "invalid_goals"
+      # dead_end leaves `failed` undecided, so missing_policy_action fires first;
+      # closed_trap has a total policy that never reaches the goal.
+      for {path, body, expected} <- [
+            {"/validate", wire("/validate", dead_end(), :strong_cyclic), "missing_policy_action"},
+            {"/validate", wire("/validate", case!(:closed_trap), :strong_cyclic),
+             "not_strong_cyclic"},
+            {"/validate", wire("/validate", case!(:missing_decision), :strong),
+             "missing_policy_action"},
+            {"/validate", wire("/validate", case!(:unavailable_action), :strong),
+             "unavailable_policy_action"},
+            {"/validate", Map.put(cyc, "mode", "zzz"), "invalid_policy_request"},
+            {"/validate", Map.put(cyc, "initial", "zzz"), "unknown_initial_state"},
+            {"/validate", Map.put(cyc, "policy", %{"nope" => "x"}), "unknown_policy_states"},
+            {"/domain", %{"transitions" => %{"a" => %{"x" => []}}},
+             "empty_nondeterministic_outcome"},
+            {"/domain", %{"transitions" => 5}, "invalid_transition_relation"},
+            {"/domain", %{"transitions" => %{}, "goals" => "x"}, "invalid_goals"}
+          ] do
+        assert tag(post(path, body)) == expected, "#{path} #{expected}"
+      end
     end
 
     test "hand-built domains that bypass new/2 are refused by check and synthesis" do
@@ -291,7 +286,7 @@ defmodule AshPPlan.MirrorSim.FondTest do
 
         if resp["ok"] do
           validate = Map.put(body, "policy", resp["ok"])
-          assert {name, mode, {200, _}} = {name, mode, post("/validate", validate)}
+          assert {^name, ^mode, {200, _}} = {name, mode, post("/validate", validate)}
         end
       end
     end
@@ -314,7 +309,7 @@ defmodule AshPPlan.MirrorSim.FondTest do
 
       resp = parity("/select", body, PolicySwitch.select(d, i, []))
       assert resp["ok"]["mode"] == "strong_cyclic"
-      assert [%{} | _] = [resp["ok"]["subject"]]
+      assert %{"id" => _} = resp["ok"]["subject"]
 
       {dt, dg, dpol, di, _} = dead_end()
       dd = dom(dead_end())
@@ -325,15 +320,14 @@ defmodule AshPPlan.MirrorSim.FondTest do
       parity("/select", dbody, PolicySwitch.select(dd, di, []))
 
       horizon = Map.put(dbody, "horizon", 1)
-      assert {422, hz} = post("/select", horizon)
+      hz = parity("/select", horizon, PolicySwitch.select(dd, di, horizon: 1))
       assert hz["broken_term"] == "horizon_exceeded"
       assert ["horizon_exceeded", 1, witness] = hz["detail"]
       assert witness =~ ~r/^[0-9a-f]{128}$/
-      parity("/select", horizon, PolicySwitch.select(dd, di, horizon: 1))
 
       only_strong = Map.put(body, "modes", ["strong"])
-      parity("/select", only_strong, PolicySwitch.select(d, i, modes: [:strong]))
-      assert tag(post("/select", only_strong)) == "no_admitted_policy"
+      os = parity("/select", only_strong, PolicySwitch.select(d, i, modes: [:strong]))
+      assert os["broken_term"] == "no_admitted_policy"
     end
   end
 
@@ -579,14 +573,15 @@ defmodule AshPPlan.MirrorSim.FondTest do
       strong = wire("/differential", {t, g, pol, i}, :strong)
 
       mismatch = Map.put(strong, "checker", %{"verdict" => "admitted"})
-      assert {422, resp} = post("/differential", mismatch)
-      assert resp["broken_term"] == "differential_mismatch"
 
-      parity(
-        "/differential",
-        mismatch,
-        Differential.check(d, pol, i, :strong, fn _ -> %{verdict: :admitted} end)
-      )
+      resp =
+        parity(
+          "/differential",
+          mismatch,
+          Differential.check(d, pol, i, :strong, fn _ -> %{verdict: :admitted} end)
+        )
+
+      assert resp["broken_term"] == "differential_mismatch"
 
       agree = Map.put(strong, "checker", %{"verdict" => "refused", "kind" => "liveness"})
 
@@ -658,7 +653,7 @@ defmodule AshPPlan.MirrorSim.FondTest do
 
   describe "subject, projection, trace" do
     test "match direct calls over the whole hand corpus" do
-      for {name, {t, g, pol, i, _}} = entry <- cases() do
+      for {_name, {t, g, pol, i, _}} = entry <- cases() do
         d = dom(elem(entry, 1))
         body = wire("/x", {t, g, pol, i}, :strong_cyclic)
 
@@ -671,8 +666,6 @@ defmodule AshPPlan.MirrorSim.FondTest do
         )
 
         parity("/trace/edges", body, {:value, Trace.edges(d, pol)})
-
-        assert name
         parity("/trace/shortest_goal_path", body, Trace.shortest_goal_path(d, pol, i))
       end
     end
@@ -806,6 +799,20 @@ defmodule AshPPlan.MirrorSim.FondTest do
   # -- corpus -----------------------------------------------------------------
 
   describe "corpus" do
+    defp wire_verdicts(resp) do
+      for %{"verdicts" => v} <- resp["value"] do
+        for mode <- ["strong", "strong_cyclic"],
+            do: if(v["validate"][mode] == "admitted", do: :ok, else: :error)
+      end
+    end
+
+    defp direct_verdicts(fixtures) do
+      for {t, g, pol, i} <- fixtures do
+        {:ok, d} = FOND.new(t, g)
+        for mode <- @modes, do: FOND.validate_policy(d, pol, i, mode) |> elem(0)
+      end
+    end
+
     test "seeded corpus is deterministic, seed-sensitive, and matches direct" do
       parity("/corpus/seeded", %{"count" => 5}, {:value, Corpus.seeded(5)})
 
@@ -820,13 +827,11 @@ defmodule AshPPlan.MirrorSim.FondTest do
       {200, other} = post("/corpus/seeded", %{"count" => 8, "seed" => [9, 9, 9]})
       assert one == again
       refute one == other
-
       assert {422, _} = post("/corpus/seeded", %{"count" => 0})
     end
 
     test "seeded verdicts match direct and every synthesized policy validates" do
-      body = %{"count" => 20, "seed" => [11, 29, 47]}
-      {200, resp} = post("/corpus/verdicts", body)
+      {200, resp} = post("/corpus/verdicts", %{"count" => 20, "seed" => [11, 29, 47]})
       assert length(resp["value"]) == 20
 
       for %{"verdicts" => v} <- resp["value"], mode <- ["strong", "strong_cyclic"] do
@@ -836,41 +841,16 @@ defmodule AshPPlan.MirrorSim.FondTest do
         end
       end
 
-      direct =
-        for c <- Corpus.seeded(20, {11, 29, 47}) do
-          {:ok, d} = FOND.new(c.transitions, c.goals)
+      fixtures =
+        for c <- Corpus.seeded(20, {11, 29, 47}),
+            do: {c.transitions, c.goals, c.policy, c.initial}
 
-          for mode <- @modes do
-            FOND.validate_policy(d, c.policy, c.initial, mode) |> elem(0)
-          end
-        end
-
-      wire_verdicts =
-        for %{"verdicts" => v} <- resp["value"] do
-          for mode <- ["strong", "strong_cyclic"] do
-            if v["validate"][mode] == "admitted", do: :ok, else: :error
-          end
-        end
-
-      assert wire_verdicts == direct
+      assert wire_verdicts(resp) == direct_verdicts(fixtures)
     end
 
     test "random fixtures: verdicts match direct" do
       {200, resp} = post("/corpus/random", %{"count" => 20, "seed" => [5, 6, 7]})
-
-      direct =
-        for {t, g, pol, i} <- FONDCorpus.random(20, {5, 6, 7}) do
-          {:ok, d} = FOND.new(t, g)
-          for mode <- @modes, do: FOND.validate_policy(d, pol, i, mode) |> elem(0)
-        end
-
-      wire =
-        for %{"verdicts" => v} <- resp["value"] do
-          for mode <- ["strong", "strong_cyclic"],
-              do: if(v["validate"][mode] == "admitted", do: :ok, else: :error)
-        end
-
-      assert wire == direct
+      assert wire_verdicts(resp) == direct_verdicts(FONDCorpus.random(20, {5, 6, 7}))
     end
 
     test "hand-written fixtures: server-computed verdicts equal the pinned expectations" do
@@ -907,14 +887,15 @@ defmodule AshPPlan.MirrorSim.FondTest do
       assert resp["ok"]["authority_ceiling"] == "none"
 
       unsolvable = %{body | "goal" => ["zzz"]}
-      assert {422, refused} = post("/htn/strips_plan", unsolvable)
-      assert refused["broken_term"] == "no_plan_found"
 
-      parity(
-        "/htn/strips_plan",
-        unsolvable,
-        HTN.strips_plan(MapSet.new(["a"]), MapSet.new(["zzz"]), actions, [])
-      )
+      refused =
+        parity(
+          "/htn/strips_plan",
+          unsolvable,
+          HTN.strips_plan(MapSet.new(["a"]), MapSet.new(["zzz"]), actions, [])
+        )
+
+      assert refused["broken_term"] == "no_plan_found"
 
       assert {422, bad} = post("/htn/strips_plan", %{body | "actions" => [%{"cost" => 1}]})
       assert bad["broken_term"] == "bad_input"
@@ -952,7 +933,6 @@ defmodule AshPPlan.MirrorSim.FondTest do
       assert miss["broken_term"] == "goal_not_satisfied"
 
       blocked = %{body | "initial" => []}
-      assert {422, _} = post("/htn/decompose", blocked)
       parity("/htn/decompose", blocked, HTN.decompose(domain, ["get"], [], []))
     end
 
@@ -1009,5 +989,74 @@ defmodule AshPPlan.MirrorSim.FondTest do
 
       assert length(Enum.uniq(streams)) > 1
     end
+  end
+end
+
+defmodule AshPPlan.MirrorSim.KillReceiptTest do
+  @moduledoc """
+  Kills mutants RCP-05-reference-not-canonical and RCP-15-digest-version-bump
+  against `AshPPlan.ExecutionReceipt.outcome_digest/1`.
+  """
+  use ExUnit.Case, async: true
+  @moduletag :slow
+
+  alias AshPPlan.ExecutionReceipt
+
+  describe "RCP-05 references are canonicalised in the digest input" do
+    test "two distinct references in a result share one digest" do
+      r1 = make_ref()
+      r2 = make_ref()
+      refute r1 == r2
+
+      assert ExecutionReceipt.outcome_digest({:ok, r1}) ==
+               ExecutionReceipt.outcome_digest({:ok, r2})
+    end
+
+    test "references nested in an error reason and in a map do not vary the digest" do
+      a = {:error, %{ref: make_ref(), list: [make_ref()], tag: :declined}}
+      b = {:error, %{ref: make_ref(), list: [make_ref()], tag: :declined}}
+      assert ExecutionReceipt.outcome_digest(a) == ExecutionReceipt.outcome_digest(b)
+    end
+
+    test "canonicalisation does not erase real differences" do
+      refute ExecutionReceipt.outcome_digest({:ok, make_ref()}) ==
+               ExecutionReceipt.outcome_digest({:ok, :other})
+    end
+  end
+
+  describe "RCP-15 digest version tag is pinned" do
+    test "outcome_digest equals the hash of the version-2 tagged canonical term" do
+      expected =
+        {{:ash_pplan_receipt_digest, 2}, {:ok, :pinned_result}}
+        |> :erlang.term_to_binary([:deterministic])
+        |> AshPPlan.Digest.hash()
+        |> AshPPlan.Digest.hex()
+
+      assert ExecutionReceipt.outcome_digest({:ok, :pinned_result}) == expected
+    end
+
+    test "a different version tag addresses differently" do
+      other =
+        {{:ash_pplan_receipt_digest, 3}, {:ok, :pinned_result}}
+        |> :erlang.term_to_binary([:deterministic])
+        |> AshPPlan.Digest.hash()
+        |> AshPPlan.Digest.hex()
+
+      refute ExecutionReceipt.outcome_digest({:ok, :pinned_result}) == other
+    end
+  end
+end
+
+defmodule AshPPlan.MirrorSim.MutantsWorkflowTest do
+  use ExUnit.Case, async: true
+  @moduletag :slow
+
+  alias AshPPlan.MirrorSim.MutantsWorkflow, as: M
+
+  test "apply_mutant refuses a missing or ambiguous anchor" do
+    spec = %{id: "X", anchor: "zz", replacement: "y"}
+    assert_raise ArgumentError, fn -> M.apply_mutant("abc", spec) end
+    assert_raise ArgumentError, fn -> M.apply_mutant("zz zz", spec) end
+    assert M.apply_mutant("a zz b", spec) == "a y b"
   end
 end

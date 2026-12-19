@@ -283,7 +283,7 @@ def _verify_projection_seal_table(path: Path, data: dict) -> dict:
         "source_graph_oid": "urn:oid:1.3.6.1.4.1.0.20.20261218.20",
         "canonicalization": "SHA-512-FILE",
         "receipt_phase": "SHA-512-CHAIN-PHASE0",
-        "standing_target": "ALIVE_PHASE0",
+        "standing_target": "PARTIAL_ALIVE",
         "ga_eligible": False,
         "dcat_enabled": False,
         "blank_nodes": 0,

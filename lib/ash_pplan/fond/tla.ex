@@ -62,23 +62,34 @@ defmodule AshPPlan.FOND.TLA do
       TLA+ identifier. The TLC config file must be saved as `<name>.cfg` next to
       `<name>.tla`.
   """
-  @spec render(AshPPlan.FOND.t(), AshPPlan.FOND.policy(), term(), AshPPlan.FOND.mode(), keyword()) ::
-          {:ok, rendered()} | {:error, map()}
+  @spec render(
+          AshPPlan.FOND.t(),
+          AshPPlan.FOND.policy(),
+          term(),
+          :strong | :strong_cyclic,
+          keyword()
+        ) :: {:ok, rendered()} | {:error, map()}
   def render(domain, policy, initial, mode, opts \\ [])
 
   def render(%AshPPlan.FOND{} = domain, policy, initial, mode, opts)
       when is_map(policy) and mode in [:strong, :strong_cyclic] and is_list(opts) do
-    module_name = Keyword.get(opts, :module_name, @module_name)
+    if Keyword.keyword?(opts) do
+      module_name = Keyword.get(opts, :module_name, @module_name)
 
-    cond do
-      not valid_identifier?(module_name) ->
-        {:error, %{reason: :invalid_tla_module_name, module_name: module_name}}
+      with :ok <- AshPPlan.FOND.check(domain) do
+        cond do
+          not valid_identifier?(module_name) ->
+            {:error, %{reason: :invalid_tla_module_name, module_name: module_name}}
 
-      not MapSet.member?(domain.states, initial) ->
-        {:error, %{reason: :unknown_initial_state, state: initial}}
+          not MapSet.member?(domain.states, initial) ->
+            {:error, %{reason: :unknown_initial_state, state: initial}}
 
-      true ->
-        {:ok, do_render(domain, policy, initial, mode, module_name)}
+          true ->
+            {:ok, do_render(domain, policy, initial, mode, module_name)}
+        end
+      end
+    else
+      {:error, %{reason: :invalid_policy_request, opts: opts}}
     end
   end
 
@@ -151,7 +162,9 @@ defmodule AshPPlan.FOND.TLA do
 
       [%{name: "A_#{i}", state: state, action: action, from: names[state], branches: branches}]
     else
-      _ -> []
+      true -> []
+      :error -> []
+      [] -> []
     end
   end
 
@@ -255,4 +268,174 @@ defmodule AshPPlan.FOND.TLA do
   end
 
   defp valid_identifier?(_name), do: false
+end
+
+defmodule AshPPlan.FOND.TLA.Manifest do
+  @moduledoc """
+  Content-addressed manifest for a rendered TLA+ policy model.
+  """
+
+  @spec from_rendered(map()) :: map()
+  def from_rendered(%{module_name: name, module: module, cfg: cfg, mode: mode} = rendered) do
+    module_digest = sha512(module)
+    cfg_digest = sha512(cfg)
+
+    %{
+      schema: "ash_pplan/fond-tla-manifest/v1",
+      module_name: name,
+      mode: mode,
+      module_sha512: module_digest,
+      cfg_sha512: cfg_digest,
+      subject_sha512: sha512(module_digest <> ":" <> cfg_digest),
+      module_bytes: byte_size(module),
+      cfg_bytes: byte_size(cfg),
+      branches: Map.get(rendered, :branches, []),
+      initial: Map.get(rendered, :initial)
+    }
+  end
+
+  @spec matches?(map(), map()) :: boolean()
+  def matches?(manifest, rendered) do
+    candidate = from_rendered(rendered)
+
+    manifest[:module_sha512] == candidate.module_sha512 and
+      manifest[:cfg_sha512] == candidate.cfg_sha512 and
+      manifest[:subject_sha512] == candidate.subject_sha512 and
+      manifest[:module_name] == candidate.module_name and
+      manifest[:mode] == candidate.mode and
+      manifest[:branches] == candidate.branches and
+      manifest[:initial] == candidate.initial
+  end
+
+  defp sha512(bytes) do
+    :crypto.hash(:sha512, bytes)
+    |> Base.encode16(case: :lower)
+  end
+end
+
+defmodule AshPPlan.FOND.TLA.JSON do
+  @moduledoc """
+  Portable JSON-compatible envelope for rendered TLA+ artifacts.
+  """
+
+  alias AshPPlan.FOND.TLA.Manifest
+
+  @schema "ash_pplan/fond-tla-json/v1"
+
+  @spec encode_map(map()) :: map()
+  def encode_map(rendered) do
+    manifest = Manifest.from_rendered(rendered)
+
+    %{
+      "schema" => @schema,
+      "module_name" => rendered.module_name,
+      "mode" => Atom.to_string(rendered.mode),
+      "initial" => rendered.initial,
+      "module" => rendered.module,
+      "cfg" => rendered.cfg,
+      "branches" => rendered.branches,
+      "manifest" => stringify(manifest)
+    }
+  end
+
+  @spec decode_map(map()) :: {:ok, map()} | {:error, map()}
+  def decode_map(
+        %{
+          "schema" => @schema,
+          "module_name" => name,
+          "mode" => mode,
+          "module" => module,
+          "cfg" => cfg,
+          "branches" => branches
+        } = input
+      )
+      when is_binary(name) and is_binary(module) and is_binary(cfg) and is_list(branches) do
+    with {:ok, mode} <- parse_mode(mode) do
+      rendered = %{
+        module_name: name,
+        mode: mode,
+        initial: input["initial"],
+        module: module,
+        cfg: cfg,
+        branches: branches,
+        state_names: %{}
+      }
+
+      expected = input["manifest"]
+      actual = stringify(Manifest.from_rendered(rendered))
+
+      if compatible_manifest?(expected, actual) do
+        {:ok, rendered}
+      else
+        {:error, %{reason: :manifest_mismatch, expected: expected, actual: actual}}
+      end
+    end
+  end
+
+  def decode_map(other), do: {:error, %{reason: :invalid_tla_json, value: other}}
+
+  defp parse_mode("strong"), do: {:ok, :strong}
+  defp parse_mode("strong_cyclic"), do: {:ok, :strong_cyclic}
+  defp parse_mode(other), do: {:error, %{reason: :invalid_mode, mode: other}}
+
+  defp compatible_manifest?(expected, actual) when is_map(expected) do
+    Enum.all?(
+      ["module_sha512", "cfg_sha512", "subject_sha512", "module_name", "mode"],
+      fn key ->
+        is_binary(expected[key]) and expected[key] == actual[key]
+      end
+    ) and
+      expected["branches"] == actual["branches"] and
+      expected["initial"] == actual["initial"]
+  end
+
+  defp compatible_manifest?(_expected, _actual), do: false
+
+  defp stringify(map) do
+    Map.new(map, fn {key, value} -> {to_string(key), stringify_value(value)} end)
+  end
+
+  defp stringify_value(value) when is_atom(value), do: Atom.to_string(value)
+  defp stringify_value(value), do: value
+end
+
+defmodule AshPPlan.FOND.TLA.Mutation do
+  @moduledoc """
+  Deterministic negative mutations for the rendered FOND/TLA contract.
+
+  Mutants are test inputs. They are never admitted projections.
+  """
+
+  @spec suite(map()) :: [{atom(), map()}]
+  def suite(%{module: module, cfg: cfg} = rendered) do
+    candidates = [
+      {:drop_goal_property, %{rendered | cfg: String.replace(cfg, "PROPERTY GoalReached\n", "")}},
+      {:weaken_strong_fairness, mutate_first_sf(rendered)},
+      {:stutter_first_tick,
+       %{rendered | module: replace_first(module, "tick' = 1 - tick", "tick' = tick")}},
+      {:drop_first_branch, %{rendered | module: drop_first_branch_definition(module)}},
+      {:undefined_next_action,
+       %{
+         rendered
+         | module: String.replace(module, "Next ==\n", "Next ==\n  \\/ A_999999\n", global: false)
+       }}
+    ]
+
+    Enum.reject(candidates, fn {_name, mutant} -> mutant == rendered end)
+  end
+
+  defp mutate_first_sf(%{module: module} = rendered) do
+    %{rendered | module: Regex.replace(~r/SF_vars\(/, module, "WF_vars(", global: false)}
+  end
+
+  defp replace_first(text, from, to), do: String.replace(text, from, to, global: false)
+
+  defp drop_first_branch_definition(module) do
+    Regex.replace(
+      ~r/^B_\d+_\d+ == .*\n/m,
+      module,
+      "",
+      global: false
+    )
+  end
 end

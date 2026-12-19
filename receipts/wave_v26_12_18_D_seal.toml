@@ -6,7 +6,7 @@ wave = "v26.12.18-D"
 owner = "wave-d-courts-docs"
 repo = "ash_pplan"
 branch = "main"
-git_head = "6ae397fe7e11980fc853742c8ff2b08f03546e6c"
+git_head = "6ba278701bd51afe61e9ddbc5bae98d52e8e3c1d"
 pt_weekday = 5
 blackout_checked = "0xE550_PASS"
 receipt_phase = "SHA-512-CHAIN-PHASE0"
@@ -21,6 +21,13 @@ court_passed = 35
 court_failed = 0
 court_skipped = 0
 court_excluded = 0
+full_fast_tier_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/Users/sac/.asdf/installs/elixir/1.20.4-otp-29/bin:/Users/sac/.asdf/installs/erlang/29.1.1/bin:/Users/sac/.cargo/bin:/opt/homebrew/bin:/usr/bin:/bin\" MIX_HOME=/Users/sac/.mix HEX_HOME=/Users/sac/.hex HEX_OFFLINE=true mix test"
+full_fast_tier_exit = 0
+full_fast_tier_passed = 1593
+full_fast_tier_excluded = 1383
+full_fast_tier_failed = 0
+full_fast_tier_invalid = 0
+full_fast_tier_skipped = 0
 format_check = "mix format --check-formatted test/courts/planlaw_integration_court_test.exs -> exit 0"
 diataxis_gate_cmd = "env -i HOME=/tmp LC_ALL=C PATH=\"/usr/bin:/bin\" python3 scripts/verify_diataxis_coverage.py"
 diataxis_gate_exit = 0
@@ -49,20 +56,21 @@ empty_admitted_delta = true
 [latency_and_soak]
 protocol = "planlaw-slice-v1"
 opcode = "0x0316"
-pool_size = 4
+bench_pool_size = 1
+soak_pool_size = 4
 hot_path_worker_recycle = false
 precompile_shared_wasm_module = true
 unaliased_calls_per_pass = 2000
 passes = 2
-pass1_p50_us = 105.04
-pass1_p99_us = 149.04
-pass1_p99_9_us = 175.21
-pass1_max_us = 212.5
-pass2_p50_us = 107.04
-pass2_p99_us = 153.25
-pass2_p99_9_us = 200.58
-pass2_max_us = 243.46
-p1_p2_p99_9_ratio = 1.145
+pass1_p50_us = 67.25
+pass1_p99_us = 107.17
+pass1_p99_9_us = 137.63
+pass1_max_us = 268.88
+pass2_p50_us = 70.46
+pass2_p99_us = 109.04
+pass2_p99_9_us = 138.38
+pass2_max_us = 289.17
+p1_p2_p99_9_ratio = 1.005
 total_recycles = 0
 soak_calls = 100000
 soak_pages_before = 676
@@ -72,28 +80,28 @@ soak_refusal_guard = "0xE90D"
 
 [artifacts.planlaw_integration_court_test_exs]
 path = "test/courts/planlaw_integration_court_test.exs"
-bytes = 54059
-sha512_ni = "ni:///sha-512;vgAGsnU1b4FqLrbgmdHpp2_yqagt8WD1WsvmQabLsSgvABNMyOk0_CD5bxbW5IdQi4lhMJ5uUIR4u96jdxgMjw"
+bytes = 54384
+sha512_ni = "ni:///sha-512;0bpbZeYDQMPSxUsniD21HK4KaYPfsnpq3mRbtBPxdYjdFeflJlcxKLvPHhf0tO8UZHeIEr8FfZw1STIa7HQ00Q"
 
 [artifacts.tutorial_planlaw_integration_md]
 path = "docs/diataxis/tutorials/planlaw_integration.md"
-bytes = 7835
-sha512_ni = "ni:///sha-512;WF_gckTh-Dg6n8P7bK0qtKDDbz7gLhKRmac680xhjYdGUn4qVba0etobGt_XUdUojJp1vlwWnDqc-caVJXUKMQ"
+bytes = 7873
+sha512_ni = "ni:///sha-512;NHMeDk7uSvXzagSlzreRePXUItRb3D0ogtTT3GnBwWOwJ9L15EqyFjfch4RUSaYxkR9RdFCTZCKaR6amNmlDXQ"
 
 [artifacts.how_to_planlaw_integration_md]
 path = "docs/diataxis/how-to/planlaw_integration.md"
-bytes = 8022
-sha512_ni = "ni:///sha-512;b7wwE4tl8jeQD3j3KxtBgMsXttwRp7pezoGcRs80NpaTPt1fHes6KjS3mpbBAZihvFjKLq16Phd3mBnaYln5og"
+bytes = 8060
+sha512_ni = "ni:///sha-512;axW3Ob8GcrZyYkstclrsqBBw-LrO4W6RbK90EckWP3O3-6wBEHQFuvqwzEzLtEos6k1y4Xs1PdYIGjJWaescUg"
 
 [artifacts.reference_planlaw_integration_md]
 path = "docs/diataxis/reference/planlaw_integration.md"
-bytes = 18274
-sha512_ni = "ni:///sha-512;iBBJBuNdqOWbm1De5ZMG_YxpH00M0LcKT-DhTnooOl2DXewSjDNv5VX4Ngw35j5KWq5l2s2lvhYFfE-ElGgJow"
+bytes = 18303
+sha512_ni = "ni:///sha-512;xrsyQaCS7_1RJKJTyFW0GrSjbvZI2LfCIAFku9_g9OiTYRgkrPReJi671ll-jgCt-7U5LihQjhh-w4S9pxMZ_Q"
 
 [artifacts.explanation_planlaw_integration_md]
 path = "docs/diataxis/explanation/planlaw_integration.md"
-bytes = 8482
-sha512_ni = "ni:///sha-512;_h4QlsgAHCTDL6uhHJ8d0Ik5EnwHrfhXBMZXAi8BXYxWY0kMlHFfQdTRdTrL-gq1MZviSnOSSJ4KgLObTHbOxA"
+bytes = 8520
+sha512_ni = "ni:///sha-512;B-iBi2Nd8IBtV3i9_2dmr4JrGgakgpvCzQfk3j05fpymSZzzCkiTUJAn5ovhdvaEChMk9A2Uoa6V3MZ_bBr7MQ"
 
 [artifacts.verify_diataxis_coverage_py]
 path = "scripts/verify_diataxis_coverage.py"

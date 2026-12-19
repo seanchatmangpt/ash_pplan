@@ -14,9 +14,9 @@ a tempfile.mkdtemp scratch dir under tmp/ holding a copy of ggen.toml (the
 
 ERRC E1 phase 2 (2026-10-04): the refusal engine is ggen's GraphLaw engine via
 `ggen law validate` (13/13 refusal parity with the previous pyshacl verdict
-proved by test/courts/law_validate_parity_court_test.exs before this swap).
-The first 13 counterexamples are verbatim from the parity court's reference
-set (@mutations in that court).
+proved by test/courts/law_validate_parity_court_test.exs [deleted in 1993d43,
+absent on disk] before this swap). The first 13 counterexamples are verbatim
+from that former parity court's reference set (@mutations in that court).
 
 P17 (2026-11-07): 12 SHAPE_MUTATIONS added -- 10 workflow-shape + 2
 CapabilityPack -- each paired with a weakening of its own shape. The pairing
@@ -534,8 +534,9 @@ def main() -> int:
                 print(f"refused: {name}")
 
         for m in SHAPE_MUTATIONS:
+            is_pack = m["refusal_name"].startswith("CapabilityPackShape")
             weakened = m["weaken"](canonical_shapes, canonical_pack)
-            if weakened is None or weakened == (canonical_shapes if "pack" not in m else canonical_pack):
+            if weakened is None or weakened == (canonical_pack if is_pack else canonical_shapes):
                 failures.append(m["name"])
                 print(f"WEAKENING NO-OP (court cannot flip): {m['name']}")
                 continue
@@ -553,7 +554,7 @@ def main() -> int:
                 print(f"ADMITTED (canonical shape should refuse): {m['name']}")
                 continue
             # Leg 2: weakened shape must ADMIT the same counterexample.
-            if m["refusal_name"].startswith("CapabilityPackShape"):
+            if is_pack:
                 if run(cex, pack=weakened):
                     print(f"refused + flips under weakening: {m['name']}")
                 else:

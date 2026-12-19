@@ -24,15 +24,16 @@ defmodule StandingClosureBench do
   def measure(name, n, fun) do
     for _ <- 1..min(n, 50), do: fun.()
 
-    {times_us, ips_list} =
+    {times_us, _ips_list} =
       for _ <- 1..@batches do
         {us, _} = :timer.tc(fn -> for _ <- 1..n, do: fun.() end)
-        {us / n, n / (us / 1_000_000)}
+        safe_us = max(us, 1)
+        {us / n, n / (safe_us / 1_000_000)}
       end
       |> Enum.unzip()
 
     mean_us = Enum.sum(times_us) / @batches
-    ips = Enum.sum(ips_list) / @batches
+    ips = if mean_us > 0, do: 1_000_000 / mean_us, else: 0.0
 
     var =
       Enum.reduce(times_us, 0, fn t, acc -> acc + (t - mean_us) * (t - mean_us) end) /
@@ -61,7 +62,6 @@ defmodule StandingClosureBench do
       :erlang.garbage_collect()
       after_mem = :erlang.process_info(self(), :memory) |> elem(1)
       send(parent, {:mem, max(0, after_mem - before_mem)})
-      Process.sleep(:infinity)
     end)
 
     mem =
@@ -238,7 +238,7 @@ defmodule StandingClosureBench do
   def execution_receipt_suite do
     # 1k ExecutionReceipt constructions + N-Triples projections
     now = DateTime.utc_now()
-    started_mono = System.monotonic_time()
+    started_mono = System.monotonic_time(:microsecond)
     result = {:ok, %{shipments: 1}}
 
     n = 1_000

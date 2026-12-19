@@ -22,6 +22,9 @@ mode: file
         true ->
           value
       end
+
+    value ->
+      value
   end
 
   normalize = fn rows ->

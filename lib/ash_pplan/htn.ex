@@ -447,7 +447,7 @@ defmodule AshPPlan.HTN do
       queue = :queue.from_list([initial_node])
       visited = MapSet.new([initial_state])
 
-      bfs_search(queue, visited, goal_state, normalized_actions, max_depth, false)
+      bfs_search(queue, visited, initial_state, goal_state, normalized_actions, max_depth, false)
     end
   end
 
@@ -598,7 +598,7 @@ defmodule AshPPlan.HTN do
     if engine in [:auto, :ex4pm, :ferroplan] and ex4pm_ferroplan_loaded?() do
       case apply(Ex4pm.Engine.Ferroplan, :hddl_solve, [domain_hddl, problem_hddl, limits, opts]) do
         {:ok, result} when is_map(result) ->
-          {:ok, Map.put_new(result, :authority_ceiling, :none)}
+          {:ok, Map.put(result, :authority_ceiling, :none)}
 
         {:error, _reason} = err ->
           err
@@ -619,22 +619,24 @@ defmodule AshPPlan.HTN do
     backend = Keyword.get(opts, :backend, :auto)
 
     cond do
-      backend == :wasm_cognition and Code.ensure_loaded?(Ex4pmEngine.Wasm.HtnPlan) ->
+      backend == :wasm_cognition and Code.ensure_loaded?(Ex4pmEngine.Wasm.HtnPlan) and
+          function_exported?(Ex4pmEngine.Wasm.HtnPlan, :plan, 2) ->
         case apply(Ex4pmEngine.Wasm.HtnPlan, :plan, [problem, opts]) do
           {:ok, result} when is_map(result) ->
-            {:ok, Map.put_new(result, :authority_ceiling, :none)}
+            {:ok, Map.put(result, :authority_ceiling, :none)}
 
           other ->
             other
         end
 
       backend in [:auto, :ferroplan] and ex4pm_ferroplan_loaded?() and
+        function_exported?(Ex4pm.Engine.Ferroplan, :hierarchical_plan, 3) and
         (Map.has_key?(problem, :domain_hddl) or Map.has_key?(problem, "domain_hddl") or
            Map.has_key?(problem, :tasks) or Map.has_key?(problem, "tasks")) and
           not Map.has_key?(problem, :htn_domain) ->
         case apply(Ex4pm.Engine.Ferroplan, :hierarchical_plan, [problem, limits, opts]) do
           {:ok, result} when is_map(result) ->
-            {:ok, Map.put_new(result, :authority_ceiling, :none)}
+            {:ok, Map.put(result, :authority_ceiling, :none)}
 
           {:error, _} = err ->
             if Map.has_key?(problem, :actions) do
@@ -685,6 +687,34 @@ defmodule AshPPlan.HTN do
        )
        when depth > max_depth do
     {:error, %{reason: :max_depth_exceeded, task: task, state: state, depth: depth}}
+  end
+
+  defp do_decompose(
+         domain,
+         [{:__ash_pplan_pop_frame__, frame} | rest],
+         state,
+         acc_actions,
+         acc_trace,
+         acc_cost,
+         depth,
+         steps,
+         visited,
+         max_depth,
+         max_steps
+       ) do
+    do_decompose(
+      domain,
+      rest,
+      state,
+      acc_actions,
+      acc_trace,
+      acc_cost,
+      max(depth - 1, 0),
+      steps,
+      MapSet.delete(visited, frame),
+      max_depth,
+      max_steps
+    )
   end
 
   defp do_decompose(
@@ -791,8 +821,6 @@ defmodule AshPPlan.HTN do
                 visited,
                 max_depth,
                 max_steps,
-                # LANE A3 SLA minimal-unblock: definition carries a last_err
-                # accumulator the callsite omitted; passing nil (initial).
                 nil
               )
           end
@@ -843,7 +871,7 @@ defmodule AshPPlan.HTN do
       depth: depth
     }
 
-    expanded_tasks = method.subtasks ++ rest
+    expanded_tasks = method.subtasks ++ [{:__ash_pplan_pop_frame__, {task, state}} | rest]
 
     case do_decompose(
            domain,
@@ -958,14 +986,22 @@ defmodule AshPPlan.HTN do
 
   # -- Internal STRIPS BFS (ported from Ex4pmEngine.Cognition.Planner) ----------
 
-  defp bfs_search(queue, visited, goal_state, actions, max_depth, depth_limit_hit?) do
+  defp bfs_search(
+         queue,
+         visited,
+         initial_state,
+         goal_state,
+         actions,
+         max_depth,
+         depth_limit_hit?
+       ) do
     case :queue.out(queue) do
       {:empty, _} ->
         if depth_limit_hit?, do: {:error, :max_depth_exceeded}, else: {:error, :no_plan_found}
 
       {{:value, {current_state, plan_so_far, cost_so_far, depth}}, rest_queue} ->
         if depth >= max_depth do
-          bfs_search(rest_queue, visited, goal_state, actions, max_depth, true)
+          bfs_search(rest_queue, visited, initial_state, goal_state, actions, max_depth, true)
         else
           applicable_actions = Enum.filter(actions, &applicable?(current_state, &1))
 
@@ -987,7 +1023,7 @@ defmodule AshPPlan.HTN do
                       plan: Enum.map(next_plan, & &1.name),
                       actions: next_plan,
                       total_cost: Float.round(next_cost * 1.0, 4),
-                      initial_state: nil,
+                      initial_state: initial_state,
                       final_state: next_state,
                       authority_ceiling: :none
                     }}}
@@ -1011,6 +1047,7 @@ defmodule AshPPlan.HTN do
               bfs_search(
                 next_queue,
                 next_visited,
+                initial_state,
                 goal_state,
                 actions,
                 max_depth,
@@ -1100,25 +1137,19 @@ defmodule AshPPlan.HTN do
 
       case result do
         {:ok, {domain, root_tasks}} ->
-          root_tasks =
-            root_tasks ||
-              cond do
-                parsed[:top] != nil -> [parsed[:top]]
-                domain.methods != [] -> [hd(domain.methods).task]
-                true -> Enum.map(domain.action_list, & &1.name)
-              end
+          with {:ok, root_tasks} <- resolve_root_tasks(root_tasks, parsed, domain) do
+            initial = to_state_set(initial_state)
+            goal_state = if goal_facts in [nil, []], do: nil, else: MapSet.new(goal_facts)
 
-          initial = to_state_set(initial_state)
-          goal_state = if goal_facts in [nil, []], do: nil, else: MapSet.new(goal_facts)
+            result_opts = Keyword.put(opts, :goal_state, goal_state)
 
-          result_opts = Keyword.put(opts, :goal_state, goal_state)
+            case plan(domain, root_tasks, initial, result_opts) do
+              {:ok, result} ->
+                {:ok, Map.put(result, :problem_file_used, problem_file_used)}
 
-          case plan(domain, root_tasks, initial, result_opts) do
-            {:ok, result} ->
-              {:ok, Map.put(result, :problem_file_used, problem_file_used)}
-
-            {:error, _} = err ->
-              err
+              {:error, _} = err ->
+                err
+            end
           end
 
         {:error, _} = err ->
@@ -1126,6 +1157,24 @@ defmodule AshPPlan.HTN do
       end
     end
   end
+
+  defp resolve_root_tasks(nil, parsed, domain) do
+    cond do
+      parsed[:top] != nil ->
+        {:ok, [parsed[:top]]}
+
+      domain.methods != [] ->
+        case domain.methods |> Enum.map(& &1.task) |> Enum.uniq() do
+          [single_task] -> {:ok, [single_task]}
+          _multiple -> {:error, %{reason: :ambiguous_root_task}}
+        end
+
+      true ->
+        {:ok, Enum.map(domain.action_list, & &1.name)}
+    end
+  end
+
+  defp resolve_root_tasks(root_tasks, _parsed, _domain), do: {:ok, root_tasks}
 
   # A problem file is lawful only when it parses as a `(define (problem ...))`
   # form AND carries content (:init/:htn/:goal). A content-less stub is refused
@@ -1154,9 +1203,6 @@ defmodule AshPPlan.HTN do
     end
   end
 
-  # DOC-DRIFT: pending re-landing of killed lane W4 — native_hddl_solve/3 and
-  # parse_problem_file/2 carry body warnings under --warnings-as-errors
-  # (htn.ex:936/958/974); moduledocs here are worded to current body behavior.
   # -- HDDL problem grounding -------------------------------------------------
   #
   # Grounds the parsed domain against the problem's `:htn` root instances:

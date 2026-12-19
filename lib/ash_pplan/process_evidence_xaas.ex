@@ -164,12 +164,12 @@ defmodule AshPPlan.ProcessEvidence.Xaas do
   defp subject_rel(%Event{subject_id: nil}), do: []
   defp subject_rel(%Event{subject_id: sid}), do: [{"Subject", "subject:" <> sid, "subject"}]
 
+  defp to_utc(%DateTime{utc_offset: 0, std_offset: 0} = dt), do: dt
+
   defp to_utc(%DateTime{} = dt) do
-    case DateTime.shift_zone(dt, "Etc/UTC") do
-      {:ok, utc} -> utc
-      # zone database unavailable: emit as-is (already ISO8601-representable)
-      {:error, _} -> dt
-    end
+    dt
+    |> DateTime.to_unix(:microsecond)
+    |> DateTime.from_unix!(:microsecond, "Etc/UTC")
   end
 
   # JSON-native values verbatim (the xaas row keeps raw typed attribute values);

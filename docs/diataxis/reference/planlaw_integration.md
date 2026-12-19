@@ -151,8 +151,8 @@ against real `priv/wasm/planlaw_wasm.wasm` via `AshPPlan.Planlaw.Engine.call_sli
 |---|---|---|---|---|---|---|---|---|
 | `v26.12.17` (baseline) | `792,103 B`, `0x0306`, `max_calls=512` recycle (verifier run) | Pass 1 | `197.38` | — | `386.26` | `461.13` | `150.7x` (`58.22 ms` spike) | `>= 4` |
 | `v26.12.17` (baseline) | `792,103 B`, `0x0306`, `max_calls=512` recycle (verifier run) | Pass 2 | `199.46` | — | `58218.26` | `62866.3` | `150.7x` (`58.22 ms` spike) | `>= 4` |
-| `v26.12.18` (hardened) | `179,864 B` zero-alloc, `0x0316`, shared module, `hot_path_worker_recycle=false` | Pass 1 | `105.04` | `149.04` | `175.21` | `212.5` | `1.145x` (`<= 1.5x`) | `0` |
-| `v26.12.18` (hardened) | `179,864 B` zero-alloc, `0x0316`, shared module, `hot_path_worker_recycle=false` | Pass 2 | `107.04` | `153.25` | `200.58` | `243.46` | `1.145x` (`<= 1.5x`) | `0` |
+| `v26.12.18` (hardened) | `179,864 B` zero-alloc, `0x0316`, shared module + lock-free `:high` dispatch | Pass 1 | `67.25` | `107.17` | `137.63` | `268.88` | `1.005x` (`<= 1.5x`) | `0` |
+| `v26.12.18` (hardened) | `179,864 B` zero-alloc, `0x0316`, shared module + lock-free `:high` dispatch | Pass 2 | `70.46` | `109.04` | `138.38` | `289.17` | `1.005x` (`<= 1.5x`) | `0` |
 
 - **`100,000`-call continuous Wasmex soak (`0x0316`, `pool_size = 4`, `hot_path_worker_recycle = false`)**:
   `total_calls = 100,000`, `pages_before = 676` (`4 * 169`), `pages_after = 676`, `delta_pages = 0` (`0xE90D` guard), `total_recycles = 0`.

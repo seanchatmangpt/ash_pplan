@@ -21,8 +21,7 @@ file that a pack could generate needs an explicit UNSUPPORTED
 
 ## Totals (2026-10-04)
 
-- Files: 151 total. GENERATED: 32 files / 2,314 LOC. HANDWRITTEN: 119 files /
-  15,744 LOC.
+- Files: 151 total (historical 2026-10-04 snapshot; see `providers/` update below). GENERATED: 33 files (13 under `providers/`, including `gcp_pubsub.ex`).
 - Handwritten share: ~87% of LOC. Machinery share rises only when candidates
   below convert to GENERATED with a pack receipt.
 - ERRC R4 (2026-10-04): 5 top candidates reclassified UNSUPPORTED
@@ -39,15 +38,15 @@ file that a pack could generate needs an explicit UNSUPPORTED
   reclassified UNSUPPORTED (generator-capability) after per-module pack-template
   falsification (receipts/e2-falsifier-runs-2026-10-04.md). Remaining queue:
   29 rows / 33 files.
-- ERRC delta E2b (2026-10-04): workflow/project/reactor.ex reclassified
+- ERRC delta E2b (2026-10-04): workflow/project.ex (AshPPlan.Workflow.Project.Reactor) reclassified
   UNSUPPORTED (generator-capability) after a full 300-pack scan — see
   receipts/e2b-reactor-projection-falsifier-2026-10-04.md. Note: the row read
   `none`, not `unknown` (the last literal `unknown` row is
   frontier_evidence.ex); this falsifier upgrades it to dated UNSUPPORTED.
   Remaining queue unchanged: 29 rows / 33 files (the row was not counted as a
   candidate).
-- ERRC E3 falsifier batch (2026-10-04): workflow/subject.ex,
-  workflow/evidence.ex, fond/corpus.ex reclassified UNSUPPORTED
+- ERRC E3 falsifier batch (2026-10-04): workflow/evidence.ex (AshPPlan.Workflow.Subject),
+  workflow/evidence.ex, fond/subject.ex (AshPPlan.FOND.Corpus) reclassified UNSUPPORTED
   (generator-capability); fond.ex re-confirmed UNSUPPORTED; 4 new
   UNSUPPORTED rows. process_evidence.ex verdict is GENERABLE, NOT
   reclassified — ash-ex4pm-evidence-pack `process_evidence.ex.tmpl` covers
@@ -60,9 +59,9 @@ file that a pack could generate needs an explicit UNSUPPORTED
   standing.ex / execution_receipt.ex (and workflow/evidence.ex). Also:
   process_evidence.ex reopens if the E3 runbook fails qualification;
   subject.ex reopens on any Elixir projection-verification template class;
-  fond.ex / fond/corpus.ex reopen on any strong-cyclic / corpus-generator
+  fond.ex / fond/subject.ex (AshPPlan.FOND.Corpus) reopen on any strong-cyclic / corpus-generator
   Elixir template class.
-- ERRC delta RA3b (2026-10-04): sa2a/policy_candidate.ex reclassified
+- ERRC delta RA3b (2026-10-04): sa2a/provider.ex (AshPPlan.SA2A.PolicyCandidate) reclassified
   UNSUPPORTED (generator-capability) after a current-pack sa2a falsifier —
   sa2a-semantic-evidence-pack HAS gained Elixir templates since E3 (it is no
   longer a zero-template husk) but its contract class is a descriptor echo +
@@ -73,9 +72,10 @@ file that a pack could generate needs an explicit UNSUPPORTED
   GENERATED — rendered by the ash-pplan-workflow-pack `status_fsm.ex.eex`
   template (st:RunStatusMachine rows; handwritten copy preserved at
   /tmp/status_handwritten.ex for diff). Remaining queue: 29 rows / 33 files.
-- ERRC delta RA1 (2026-10-04): observation.ex, workflow/project/fond.ex,
-  fond/policy_supervisor.ex, fond/policy_supervisor/offers.ex,
-  fond/policy_switch.ex, process_evidence/ex4pm.ex reclassified UNSUPPORTED
+- ERRC delta RA1 (2026-10-04): reactor/middleware/middleware.ex (AshPPlan.Reactor.Middleware.Observation),
+  workflow/project.ex (AshPPlan.Workflow.Project.FOND),
+  fond/policy_supervisor.ex, fond/policy_supervisor.ex (AshPPlan.FOND.PolicySupervisor.Offers),
+  fond/supervision_session.ex (AshPPlan.FOND.PolicySwitch), process_evidence/ex4pm.ex reclassified UNSUPPORTED
   (generator-capability); process_evidence/ash_ex4pm.ex verdict GENERABLE
   (candidate retained, runbook drafted) — ash-ex4pm-evidence-pack
   `ex4pm_adapter.ex.tmpl` is generalized from it
@@ -85,7 +85,7 @@ file that a pack could generate needs an explicit UNSUPPORTED
   "pack candidate" rows / 21 files remain, plus 2 GENERABLE candidates
   retained (process_evidence.ex, process_evidence/ash_ex4pm.ex).
 
-## GENERATED (32 files, manufacture recipe cited)
+## GENERATED (33 files, manufacture recipe cited)
 
 - lib/ash_pplan/catalog/{plan_catalog,projection_catalog}.ex — ggen_igniter
   from ontology.ttl (plan_catalog / projection_catalog rows).
@@ -93,9 +93,9 @@ file that a pack could generate needs an explicit UNSUPPORTED
   lib/ash_pplan/dsl/pplan/lift.ex — ggen_igniter from ontology.ttl (Spark DSL
   extension row ap:dslSection).
 - lib/ash_pplan/providers/{a2a,domain,durability,durable_dispatch,event_state,
-  file,index,network,observation,process,remote,scheduling}.ex (12 files) —
-  ggen_igniter from ontology.ttl, one provider row each; re-sync via
-  `mix ggen_igniter.sync`.
+  file,gcp_pubsub,index,network,observation,process,remote,scheduling}.ex
+  (13 files) — ggen_igniter from ontology.ttl, one provider row each; re-sync
+  via `mix ggen_igniter.sync`.
 - lib/ash_pplan/reactor/adapters/ash_reactor_extended.ex and
   lib/ash_pplan/reactor/generic_action_bridge.ex — ggen_igniter from
   ash-extension-core-pack ontology (aex:AshPPlanAshReactorExtended /
@@ -117,8 +117,9 @@ file that a pack could generate needs an explicit UNSUPPORTED
   durable_saga_compensation.ex.eex; ontology rt:SagaCompensation.
 - lib/ash_pplan/runtime_contract/{authority_gate,exact_subject,receipt,refusal,
   replay}.ex — EEx/Tera projection of packs/ash-runtime-integration-contract-pack/
-  templates/receipt.ex.tmpl at marketplace pin
-  503af6c27cef7838dcd82755ab2fe6a44f9eb6a2, applied by
+  templates/{authority_gate,exact_subject,receipt,refusal,replay}.ex.tmpl at
+  marketplace pin 29c579082aefe57eda5695d13cd4edb76cb82b31 (per
+  `priv/ggen/vendor/PACKS.lock.json`), applied by
   bin/manufacture-runtime-contract + priv/ggen/vendor/sync.sh.
 
 ## HANDWRITTEN residue (119 files: path | purpose | pack candidate)
@@ -145,7 +146,7 @@ judgment deferred. Candidates queue for the next ERRC pass.
   (`reactor_pipeline.ex.tmpl`, `reactor.ex.tmpl`) emit static pipelines; no
   template class expresses a plan-data→Reactor.Builder runtime compiler
   (ERRC E2, 2026-10-04).
-- lib/ash_pplan/compiler/error.ex — compile error exception | none.
+- lib/ash_pplan/compiler.ex (AshPPlan.Compiler.Error; merged) — compile error exception | none.
 - lib/ash_pplan/config.ex — Application-env read seam | none.
 - lib/ash_pplan/control_plane.ex — composes Ash/StateMachine/Reactor
   surfaces | none.
@@ -179,7 +180,7 @@ judgment deferred. Candidates queue for the next ERRC pass.
   covers the guarded envelope/validate/ingest class; conversion pending the
   runbook in receipts/ra1-reclassifications-2026-10-04.md (ERRC RA1,
   2026-10-04).
-- lib/ash_pplan/process_evidence/event.ex — evidence event struct | none.
+- lib/ash_pplan/process_evidence/ash_ex4pm.ex (AshPPlan.ProcessEvidence.Event; merged) — evidence event struct | none.
 - lib/ash_pplan/process_evidence/ex4pm.ex — Event→Ex4pm mapping |
   UNSUPPORTED (generator-capability): evidence pack's other templates are
   class-disjoint (realtime bridge, court); no pack template covers the
@@ -207,22 +208,22 @@ judgment deferred. Candidates queue for the next ERRC pass.
   UNSUPPORTED (generator-capability): pack templates emit static reactors/steps;
   none express runtime `Reactor.Step` identity enrichment (`enrich/identity_of/
   inherit`) (ERRC E2, 2026-10-04).
-- lib/ash_pplan/reactor/adapter.ex — adapter behaviour (only modules allowed
+- lib/ash_pplan/reactor/replan.ex (AshPPlan.Reactor.Adapter; merged) — adapter behaviour (only modules allowed
   to name Reactor impls) | none.
-- lib/ash_pplan/reactor/adapters/ash_reactor.ex — adapter over ash_reactor |
+- lib/ash_pplan/reactor/adapters/adapters.ex (AshPPlan.Reactor.Adapters.AshReactor; merged) — adapter over ash_reactor |
   none.
-- lib/ash_pplan/reactor/adapters/bb_reactor.ex — robot actuation via
+- lib/ash_pplan/reactor/adapters/adapters.ex (AshPPlan.Reactor.Adapters.BbReactor; merged) — robot actuation via
   bb_reactor | none.
-- lib/ash_pplan/reactor/adapters/durable.ex — native durable-engine adapter |
+- lib/ash_pplan/reactor/adapters/adapters.ex (AshPPlan.Reactor.Adapters.Durable; merged) — native durable-engine adapter |
   none.
-- lib/ash_pplan/reactor/adapters/local.ex — local adapter | none.
+- lib/ash_pplan/reactor/adapters/adapters.ex (AshPPlan.Reactor.Adapters.Local; merged) — local adapter | none.
 - lib/ash_pplan/reactor/adapters/reactor_file.ex — reactor_file adapter | none.
-- lib/ash_pplan/reactor/adapters/reactor_process.ex — supervised-process ops
+- lib/ash_pplan/reactor/adapters/adapters.ex (AshPPlan.Reactor.Adapters.ReactorProcess; merged) — supervised-process ops
   via reactor_process | none.
 - lib/ash_pplan/reactor/adapters/reactor_req.ex — reactor_req adapter | none.
 - lib/ash_pplan/reactor/durable/checkpointed.ex — step wrapper providing
   durability | none.
-- lib/ash_pplan/reactor/durable/child_error.ex — child failure propagation |
+- lib/ash_pplan/reactor/durable/checkpointed.ex (AshPPlan.Reactor.Durable.ChildError; merged) — child failure propagation |
   none.
 - lib/ash_pplan/reactor/durable/clock.ex — injectable time | none.
 - lib/ash_pplan/reactor/durable/counterfactual.ex — counterfactual replay from
@@ -235,24 +236,24 @@ judgment deferred. Candidates queue for the next ERRC pass.
   (largest hand file, 578 LOC) | none — CONFIRMED PERMANENT RESIDUE
   (2026-10-04): no marketplace pack covers a durable run lifecycle engine.
   Reopen only if a pack ships a durable-lifecycle Elixir template class.
-- lib/ash_pplan/reactor/durable/key.ex — checkpoint step identity | none.
+- lib/ash_pplan/reactor/durable/store.ex (AshPPlan.Reactor.Durable.Key; merged) — checkpoint step identity | none.
 - lib/ash_pplan/reactor/durable/ledger_ocel.ex — checkpoint ledger as
   process-mining evidence | UNSUPPORTED (generator-capability):
   ggen-ecosystem-ocel-pack emits one-shot JSON for a single manufacturing run;
   this is a runtime exporter over any durable store, and the only shared piece
   (OCEL 2.0 JSON shape) is already supplied locally by
   AshPPlan.ProcessEvidence.export/2 (ERRC R4, 2026-10-04).
-- lib/ash_pplan/reactor/durable/middleware.ex — durable-run Reactor middleware
+- lib/ash_pplan/reactor/durable/checkpointed.ex (AshPPlan.Reactor.Durable.Middleware; merged) — durable-run Reactor middleware
   | none.
 - lib/ash_pplan/reactor/durable/migration.ex — pure checkpoint-key migration
   planner | none.
 - lib/ash_pplan/reactor/durable/policy_driver.ex — FOND policy consulted per
   observed outcome | planning-policy-pack candidate.
-- lib/ash_pplan/reactor/durable/portable.ex — ETF portability check for ledger
+- lib/ash_pplan/reactor/durable/store.ex (AshPPlan.Reactor.Durable.Portable; merged) — ETF portability check for ledger
   values | none.
-- lib/ash_pplan/reactor/durable/records.ex — ledger record structs | none.
+- lib/ash_pplan/reactor/durable/store.ex (AshPPlan.Reactor.Durable.Record, Checkpoint, Signal, Waiter, Checkpoints; merged) — ledger record structs | none.
 - lib/ash_pplan/reactor/durable/run.ex — stored run → durable Reactor | none.
-- lib/ash_pplan/reactor/durable/steps/await.ex — durable wait exception | none.
+- lib/ash_pplan/reactor/durable/steps/dispatch.ex (AshPPlan.Reactor.Durable.Steps.Await; merged) — durable wait exception | none.
 - lib/ash_pplan/reactor/durable/steps/dispatch.ex — durable child-run step |
   none.
 - lib/ash_pplan/reactor/durable/steps/poll.ex — interval poll step | none.
@@ -266,38 +267,38 @@ judgment deferred. Candidates queue for the next ERRC pass.
   chicago-tdd-tools-pack candidate.
 - lib/ash_pplan/reactor/durable/unwind.ex — take back standing work, newest
   checkpoint first | none.
-- lib/ash_pplan/reactor/durable/verifier.ex — refuses nested durable wait in
+- lib/ash_pplan/reactor/durable/checkpointed.ex (AshPPlan.Reactor.Durable.Verifier; merged) — refuses nested durable wait in
   private composites | none.
-- lib/ash_pplan/reactor/middleware/evidence.ex — binds run evidence to the
+- lib/ash_pplan/reactor/middleware/middleware.ex (AshPPlan.Reactor.Middleware.Evidence; merged) — binds run evidence to the
   subject | none.
-- lib/ash_pplan/reactor/middleware/identity.ex — refuses subject-less runs |
+- lib/ash_pplan/reactor/middleware/middleware.ex (AshPPlan.Reactor.Middleware.Identity; merged) — refuses subject-less runs |
   none.
-- lib/ash_pplan/reactor/middleware/observation.ex — observes every step to the
+- lib/ash_pplan/reactor/middleware/middleware.ex (AshPPlan.Reactor.Middleware.Observation; merged) — observes every step to the
   task subject (291 LOC) | UNSUPPORTED (generator-capability): the only
   Reactor-middleware template class is the local static
   `telemetry_middleware.ex.eex`; zero `use Reactor.Middleware` or
   ledger_events-emitting templates across all 300 packs (ERRC RA1,
   2026-10-04, receipts/ra1-reclassifications-2026-10-04.md).
-- lib/ash_pplan/reactor/step/return_terminals.ex — return-terminals step |
+- lib/ash_pplan/reactor/steps/steps.ex (AshPPlan.Reactor.Step.ReturnTerminals; merged) — return-terminals step |
   none.
-- lib/ash_pplan/reactor/steps/actuate.ex — actuation intent, never executes |
+- lib/ash_pplan/reactor/steps/steps.ex (AshPPlan.Reactor.Steps.Actuate; merged) — actuation intent, never executes |
   none.
-- lib/ash_pplan/reactor/steps/await.ex — provider-polled await/observe step |
+- lib/ash_pplan/reactor/steps/steps.ex (AshPPlan.Reactor.Steps.Await; merged) — provider-polled await/observe step |
   none.
-- lib/ash_pplan/reactor/steps/command.ex — named local handler invocation |
+- lib/ash_pplan/reactor/steps/steps.ex (AshPPlan.Reactor.Steps.Command; merged) — named local handler invocation |
   none.
 - lib/ash_pplan/reactor/steps/domain_action.ex — one Ash action as a step |
   none.
-- lib/ash_pplan/reactor/steps/propose.ex — SA2A candidate step (authority:
+- lib/ash_pplan/reactor/steps/steps.ex (AshPPlan.Reactor.Steps.Propose; merged) — SA2A candidate step (authority:
   none) | sa2a-semantic-evidence-pack candidate.
-- lib/ash_pplan/reactor/steps/telemetry.ex — telemetry observation step | none.
+- lib/ash_pplan/reactor/steps/steps.ex (AshPPlan.Reactor.Steps.Telemetry; merged) — telemetry observation step | none.
 - lib/ash_pplan/realization.ex — capability realization description, Reactor-
   independent | none.
 - lib/ash_pplan/release_receipt.ex — content-addressed release-head evidence |
   receipt-provenance-unification-pack candidate.
-- lib/ash_pplan/sa2a/capability.ex — planner capabilities for the SA2A waist |
+- lib/ash_pplan/sa2a/provider.ex (AshPPlan.SA2A.Capability; merged) — planner capabilities for the SA2A waist |
   none.
-- lib/ash_pplan/sa2a/policy_candidate.ex — owner-side SA2A candidate
+- lib/ash_pplan/sa2a/provider.ex (AshPPlan.SA2A.PolicyCandidate; merged) — owner-side SA2A candidate
   manufacture | UNSUPPORTED (generator-capability): sa2a-semantic-evidence-pack
   is no longer template-less — it now ships
   `templates/lib/sa2a_evidence_contract.ex.tmpl` (static descriptor echo +
@@ -341,21 +342,21 @@ judgment deferred. Candidates queue for the next ERRC pass.
   introspection surface (describe_resource/1 reading Info.*) is not. Reopen
   if the pack gains a resource-projection template class (R4b falsifier,
   receipts/r4b-state-transition-falsifier-2026-10-04.md, 2026-10-04).
-- lib/ash_pplan/state_machine/charts.ex — delegates to AshStateMachine.Charts
+- lib/ash_pplan/state_machine.ex (AshPPlan.StateMachine.Charts; merged) — delegates to AshStateMachine.Charts
   | none.
 - lib/ash_pplan/workflow.ex — Spark DSL for semantic workflows |
   ash-extension-core-pack candidate.
-- lib/ash_pplan/workflow/authority.ex — workflow authority admission | none.
+- lib/ash_pplan/workflow/model.ex (AshPPlan.Workflow.Authority; merged) — workflow authority admission | none.
 - lib/ash_pplan/workflow/dsl/extension.ex — Spark extension behind `use
   AshPPlan.Workflow` | ash-extension-core-pack candidate.
-- lib/ash_pplan/workflow/dsl/info.ex — DSL introspection/lenient construction
+- lib/ash_pplan/workflow/dsl/extension.ex (AshPPlan.Workflow.Dsl.Info; merged) — DSL introspection/lenient construction
   | none.
-- lib/ash_pplan/workflow/dsl/method.ex — method DSL struct | none.
-- lib/ash_pplan/workflow/dsl/task.ex — task DSL struct | none.
-- lib/ash_pplan/workflow/dsl/transformers/generate_model.ex — builds the
+- lib/ash_pplan/workflow/dsl/extension.ex (AshPPlan.Workflow.Dsl.Method; merged) — method DSL struct | none.
+- lib/ash_pplan/workflow/dsl/extension.ex (AshPPlan.Workflow.Dsl.Task; merged) — task DSL struct | none.
+- lib/ash_pplan/workflow/dsl/extension.ex (AshPPlan.Workflow.Dsl.Transformers.GenerateModel; merged) — builds the
   canonical model in a Spark transformer | ash-extension-core-pack candidate.
-- lib/ash_pplan/workflow/dsl/verifiers/{acyclic_dependencies,
-  capabilities_parse,helpers,outcome_closure,unique_ids}.ex (5 files) — Spark
+- lib/ash_pplan/workflow/dsl/verifiers.ex (AshPPlan.Workflow.Dsl.Verifiers.{AcyclicDependencies,
+  CapabilitiesParse,Helpers,OutcomeClosure,UniqueIds}; 5 modules merged) — Spark
   DSL verifiers | ash-extension-core-pack candidate (as a family).
 - lib/ash_pplan/workflow/evidence.ex — evidence profile bound to one subject |
   UNSUPPORTED (generator-capability): evidence-capital-realization-pack ships
@@ -363,22 +364,22 @@ judgment deferred. Candidates queue for the next ERRC pass.
   marketplace emits PROV-O N-Triples or subject-bound evidence verification
   (bind/verify/prov, 236 LOC) (ERRC E3, 2026-10-04,
   receipts/e3-falsifier-batch-2026-10-04.md).
-- lib/ash_pplan/workflow/explain.ex — PRD s37 explainability answers | none.
-- lib/ash_pplan/workflow/method.ex — HTN method struct |
+- lib/ash_pplan/workflow/evidence.ex (AshPPlan.Workflow.Explain; merged) — PRD s37 explainability answers | none.
+- lib/ash_pplan/workflow/model.ex (AshPPlan.Workflow.Method; merged) — HTN method struct |
   planning-federation-pack candidate.
 - lib/ash_pplan/workflow/model.ex — canonical normalized workflow model | none.
-- lib/ash_pplan/workflow/project/fond.ex — model→FOND domain projection |
+- lib/ash_pplan/workflow/project.ex (AshPPlan.Workflow.Project.FOND; merged) — model→FOND domain projection |
   UNSUPPORTED (generator-capability): planning-federation-pack ships Python +
   JSON-IR templates only (projector.py.tera et al.) — no Elixir
-  FOND-projection template class; consistent with the fond.ex/hddl.ex
+  FOND-projection template class; consistent with the fond.ex/project.ex
   rejections (ERRC RA1, 2026-10-04,
   receipts/ra1-reclassifications-2026-10-04.md).
-- lib/ash_pplan/workflow/project/hddl.ex — HDDL projection of the model |
+- lib/ash_pplan/workflow/project.ex (AshPPlan.Workflow.Project.HDDL; merged) — HDDL projection of the model |
   UNSUPPORTED (generator-capability): planning-federation-pack's nearest
   analog is a JSON IR template; no text-dialect/s-expression template class
   and no render→parse→compare court semantics (ERRC R4, 2026-10-04).
-- lib/ash_pplan/workflow/project/p_plan.ex — model→compiler plan map | none.
-- lib/ash_pplan/workflow/project/reactor.ex — model→Reactor projection |
+- lib/ash_pplan/workflow/project.ex (AshPPlan.Workflow.Project.PPlan; merged) — model→compiler plan map | none.
+- lib/ash_pplan/workflow/project.ex (AshPPlan.Workflow.Project.Reactor; merged) — model→Reactor projection |
   UNSUPPORTED (generator-capability): runtime projection layer (plan/1 +
   multi-clause project/3 with typed refusals + Subject IRI minting +
   Compiler.compile_spec/2 delegation); all 300 packs' reactor templates emit
@@ -390,7 +391,7 @@ judgment deferred. Candidates queue for the next ERRC pass.
   observe/resume/explain (546 LOC) | none — CONFIRMED PERMANENT RESIDUE
   (2026-10-04): no marketplace pack covers the workflow lifecycle facade.
   Reopen only if a pack ships a lifecycle-API Elixir template class.
-- lib/ash_pplan/workflow/subject.ex — content-addressed workflow identity |
+- lib/ash_pplan/workflow/evidence.ex (AshPPlan.Workflow.Subject; merged) — content-addressed workflow identity |
   UNSUPPORTED (generator-capability): cs2-exact-subject-pack ships TTL-only
   templates (consumer-binding.ttl.tmpl); nearest Elixir analog
   (ash-runtime-integration-contract-pack `exact_subject.ex.tmpl`) is a 9-line
@@ -398,20 +399,20 @@ judgment deferred. Candidates queue for the next ERRC pass.
   projection-verification library (correspondence/order/acyclicity over
   :pplan/:hddl/:fond/:reactor) (ERRC E3, 2026-10-04,
   receipts/e3-falsifier-batch-2026-10-04.md).
-- lib/ash_pplan/workflow/task.ex — workflow task struct | none.
+- lib/ash_pplan/workflow/model.ex (AshPPlan.Workflow.Task; merged) — workflow task struct | none.
 - lib/ash_pplan/fond.ex — FOND policy semantics (416 LOC) |
   UNSUPPORTED (generator-capability): planning-federation-pack ships Python +
   JSON-IR templates only; nearest Elixir analog (state-transition-pack
   `fsm.ex.tmpl`) is a deterministic FSM — no nondeterministic-outcome /
   strong-cyclic / TLA-rendering class (ERRC E2, 2026-10-04; re-confirmed E3,
   2026-10-04, receipts/e3-falsifier-batch-2026-10-04.md).
-- lib/ash_pplan/fond/corpus.ex — seeded FOND corpus generator |
+- lib/ash_pplan/fond/subject.ex (AshPPlan.FOND.Corpus; merged) — seeded FOND corpus generator |
   UNSUPPORTED (generator-capability): workflow-corpus-pack ships NO templates/
   at all (ontology.ttl + SPARQL gates only) — generation impossible a priori;
   nearest analog (tokyo-depeg-burn-in-pack `corpus.ex.eex`) is a
   class-disjoint depeg burn-in corpus (ERRC E3, 2026-10-04,
   receipts/e3-falsifier-batch-2026-10-04.md).
-- lib/ash_pplan/fond/counterexample.ex — typed counterexample normalization |
+- lib/ash_pplan/fond/differential.ex (AshPPlan.FOND.Counterexample; merged) — typed counterexample normalization |
   chicago-graphlaw-court-pack candidate.
 - lib/ash_pplan/fond/differential.ex — native validator vs independent TLA+
   court | chicago-graphlaw-court-pack candidate.
@@ -420,20 +421,20 @@ judgment deferred. Candidates queue for the next ERRC pass.
   at all (pack.toml + ontology.ttl + gates + profiles only) — generation
   impossible a priori (ERRC RA1, 2026-10-04,
   receipts/ra1-reclassifications-2026-10-04.md).
-- lib/ash_pplan/fond/policy_supervisor/offers.ex — selection among admitted
+- lib/ash_pplan/fond/policy_supervisor.ex (AshPPlan.FOND.PolicySupervisor.Offers; merged) — selection among admitted
   policy offers | UNSUPPORTED (generator-capability): same a-priori bar as
   policy_supervisor.ex — planning-policy-pack has zero templates (ERRC RA1,
   2026-10-04, receipts/ra1-reclassifications-2026-10-04.md).
-- lib/ash_pplan/fond/policy_switch.ex — deterministic policy-mode selection |
+- lib/ash_pplan/fond/supervision_session.ex (AshPPlan.FOND.PolicySwitch; merged) — deterministic policy-mode selection |
   UNSUPPORTED (generator-capability): same a-priori bar as
   policy_supervisor.ex — planning-policy-pack has zero templates (ERRC RA1,
   2026-10-04, receipts/ra1-reclassifications-2026-10-04.md).
-- lib/ash_pplan/fond/projection.ex — provider-neutral subject disposition
+- lib/ash_pplan/fond/subject.ex (AshPPlan.FOND.Projection; merged) — provider-neutral subject disposition
   projection | none.
-- lib/ash_pplan/fond/provider_registry.ex — pure FOND runtime provider catalog
+- lib/ash_pplan/fond/supervision_session.ex (AshPPlan.FOND.ProviderRegistry; merged) — pure FOND runtime provider catalog
   | none.
-- lib/ash_pplan/fond/recovery.ex — typed recovery routing | none.
-- lib/ash_pplan/fond/replay.ex — deterministic FOND/TLA replay bundle |
+- lib/ash_pplan/fond/supervision_session.ex (AshPPlan.FOND.Recovery; merged) — typed recovery routing | none.
+- lib/ash_pplan/fond/differential.ex (AshPPlan.FOND.Replay; merged) — deterministic FOND/TLA replay bundle |
   counterfactual-frontier-replay-pack candidate.
 - lib/ash_pplan/fond/subject.ex — exact-subject identity for FOND courts |
   cs2-exact-subject-pack candidate.
@@ -446,13 +447,13 @@ judgment deferred. Candidates queue for the next ERRC pass.
   algorithms over an in-memory %FOND{} — not a projection of admitted RDF
   (ERRC R4, 2026-10-04).
 - lib/ash_pplan/fond/tla.ex — TLA+ projection of a FOND domain | none.
-- lib/ash_pplan/fond/tla/json.ex — JSON envelope for TLA+ artifacts | none.
-- lib/ash_pplan/fond/tla/manifest.ex — content-addressed TLA+ manifest | none.
-- lib/ash_pplan/fond/tla/mutation.ex — deterministic negative mutations |
+- lib/ash_pplan/fond/tla.ex (AshPPlan.FOND.TLA.JSON; merged) — JSON envelope for TLA+ artifacts | none.
+- lib/ash_pplan/fond/tla.ex (AshPPlan.FOND.TLA.Manifest; merged) — content-addressed TLA+ manifest | none.
+- lib/ash_pplan/fond/tla.ex (AshPPlan.FOND.TLA.Mutation; merged) — deterministic negative mutations |
   chicago-tdd-tools-pack candidate.
-- lib/ash_pplan/fond/trace.ex — bounded graph traces | none.
+- lib/ash_pplan/fond/differential.ex (AshPPlan.FOND.Trace; merged) — bounded graph traces | none.
 
-Former top-5 candidates (fond/synthesis.ex, workflow/project/hddl.ex,
+Former top-5 candidates (fond/synthesis.ex, workflow/project.ex (AshPPlan.Workflow.Project.HDDL),
 reactor/durable/counterfactual.ex, reactor/durable/ledger_ocel.ex,
 execution_receipt.ex) were reclassified UNSUPPORTED
 (generator-capability) by the R4 falsifier wave — see receipts/
@@ -462,7 +463,7 @@ status.ex to GENERATED.
 - RA4 no-reopen closeout (2026-10-04): this cycle's reopen sweep CLOSED —
   standing/cached.ex + standing/sj_bridge.ex re-confirmed UNSUPPORTED
   (generator-capability) on the standing-ladder-pack markdown-only falsifier
-  (R5, 2026-10-04); fond.ex re-confirmed (E2/E3) and fond/corpus.ex + the
+  (R5, 2026-10-04); fond.ex re-confirmed (E2/E3) and fond/subject.ex (AshPPlan.FOND.Corpus) + the
   workflow-corpus-pack surface (no templates/ at all) confirmed on the E3
   falsifier (2026-10-04,
   receipts/e3-falsifier-batch-2026-10-04.md); state_machine.ex stays PARTIAL

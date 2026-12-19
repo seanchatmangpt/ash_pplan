@@ -134,6 +134,17 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
     entry = {seq, run_id, step_name, output, meta, now_us}
     :ets.insert(@table_name, entry)
 
+    # Re-check the ack watermark after insert to close the push/prune resurrection
+    # race: if do_prune/1 advanced ack past seq before our insert became visible,
+    # delete the just-inserted row so entries <= ack never remain observable.
+    case :ets.lookup(@table_name, @meta_key) do
+      [{@meta_key, _head, ack}] when seq <= ack ->
+        :ets.delete(@table_name, seq)
+
+      _ ->
+        :ok
+    end
+
     if rem(seq, @evict_stride) == 0 do
       evict_through(seq - capacity())
     end
@@ -195,6 +206,8 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
         do_read_batch(from_seq, limit)
     end
   end
+
+  defp do_read_batch(_from_seq, limit) when not is_integer(limit) or limit <= 0, do: []
 
   defp do_read_batch(from_seq, limit) do
     current_head = head_seq_raw()
@@ -265,20 +278,22 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
         ack_seq = min(ack_seq, head)
 
         if ack_seq > old_ack do
-          # Single select_delete over integer keys in old_ack..ack_seq (inclusive).
+          # Advance ack watermark monotonically BEFORE deleting rows, without
+          # overwriting the live head counter in slot 2. A concurrent do_push/4
+          # that inserts seq <= ack_seq after our select_delete will observe the
+          # raised ack watermark and delete its own row.
+          :ets.select_replace(@table_name, [
+            {{@meta_key, :"$1", :"$2"}, [{:<, :"$2", ack_seq}], [{{@meta_key, :"$1", ack_seq}}]}
+          ])
+
+          # Single select_delete over all integer keys <= ack_seq (no lower
+          # bound, so rows <= ack_seq can never leak across concurrent prunes).
           # The meta row is a 3-tuple keyed by an atom: it fails both the 6-tuple
           # head and the is_integer guard, so it survives.
           col = :"$1"
 
           :ets.select_delete(@table_name, [
-            {{col, :_, :_, :_, :_, :_},
-             [{:is_integer, col}, {:>=, col, old_ack}, {:"=<", col, ack_seq}], [true]}
-          ])
-
-          # Advance ack watermark monotonically without overwriting the live
-          # decentralized head counter in slot 2.
-          :ets.select_replace(@table_name, [
-            {{@meta_key, :"$1", :"$2"}, [{:<, :"$2", ack_seq}], [{{@meta_key, :"$1", ack_seq}}]}
+            {{col, :_, :_, :_, :_, :_}, [{:is_integer, col}, {:"=<", col, ack_seq}], [true]}
           ])
         end
 
@@ -296,13 +311,19 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
     alias AshPPlan.Reactor.Durable.RingBuffer.TableOwner
 
     @table_name :ash_pplan_ring_buffer
+    @initial_backoff_ms 5
+    @max_backoff_ms 1_000
+    @max_hand_back_retries 20
 
-    @spec ensure_started() :: pid()
-    def ensure_started do
+    @spec ensure_started(non_neg_integer()) :: pid()
+    def ensure_started(retries \\ 5)
+
+    def ensure_started(retries) do
       case GenServer.start(__MODULE__, :ok, name: __MODULE__) do
         {:ok, pid} -> pid
         {:error, {:already_started, pid}} -> pid
-        {:error, _} -> ensure_started()
+        {:error, _reason} when retries > 0 -> ensure_started(retries - 1)
+        {:error, reason} -> raise "RingBuffer.TableHeir failed to start: #{inspect(reason)}"
       end
     end
 
@@ -310,43 +331,90 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
     def init(:ok) do
       Process.flag(:trap_exit, true)
       Process.flag(:priority, :high)
-      {:ok, %{}}
+      {:ok, %{retry_timer: nil, retry_attempt: 0}}
     end
 
     @impl GenServer
     def handle_info({:"ETS-TRANSFER", tab, _from_pid, _gift_data}, state) do
-      hand_back(tab)
+      state = state |> cancel_retry_timer() |> then(&hand_back(tab, &1))
       {:noreply, state}
     end
 
     def handle_info(:retry_hand_back, state) do
-      case :ets.whereis(@table_name) do
-        :undefined ->
-          :ok
+      state = %{state | retry_timer: nil}
 
-        tab ->
-          if :ets.info(tab, :owner) == self() do
-            hand_back(tab)
-          end
-      end
+      state =
+        case :ets.whereis(@table_name) do
+          :undefined ->
+            %{state | retry_attempt: 0}
+
+          tab ->
+            if :ets.info(tab, :owner) == self() do
+              hand_back(tab, state)
+            else
+              %{state | retry_attempt: 0}
+            end
+        end
 
       {:noreply, state}
     end
 
     def handle_info(_msg, state), do: {:noreply, state}
 
-    defp hand_back(tab) do
-      owner = TableOwner.ensure_started()
+    defp hand_back(tab, state) do
+      case safe_start_owner() do
+        {:ok, owner} when is_pid(owner) and owner != self() ->
+          try do
+            :ets.setopts(tab, {:heir, self(), :ring_buffer_heir})
+            :ets.give_away(tab, owner, :ring_buffer_restore)
+            cancel_retry_timer(state)
+          rescue
+            ArgumentError ->
+              schedule_hand_back_retry(state)
+          end
 
-      if is_pid(owner) and owner != self() do
-        try do
-          :ets.setopts(tab, {:heir, self(), :ring_buffer_heir})
-          :ets.give_away(tab, owner, :ring_buffer_restore)
-        rescue
-          ArgumentError ->
-            Process.send_after(self(), :retry_hand_back, 1)
-        end
+        _ ->
+          schedule_hand_back_retry(state)
       end
+    end
+
+    defp safe_start_owner do
+      {:ok, TableOwner.ensure_started()}
+    rescue
+      _ -> :error
+    catch
+      _, _ -> :error
+    end
+
+    defp schedule_hand_back_retry(%{retry_timer: ref} = state) when is_reference(ref), do: state
+
+    defp schedule_hand_back_retry(%{retry_attempt: attempt} = state)
+         when attempt >= @max_hand_back_retries do
+      state
+    end
+
+    defp schedule_hand_back_retry(%{retry_attempt: attempt} = state) do
+      delay = min(@initial_backoff_ms * Bitwise.bsl(1, attempt), @max_backoff_ms)
+      timer = Process.send_after(self(), :retry_hand_back, delay)
+      %{state | retry_timer: timer, retry_attempt: attempt + 1}
+    end
+
+    defp cancel_retry_timer(%{retry_timer: nil} = state), do: %{state | retry_attempt: 0}
+
+    defp cancel_retry_timer(%{retry_timer: ref} = state) do
+      case Process.cancel_timer(ref) do
+        false ->
+          receive do
+            :retry_hand_back -> :ok
+          after
+            0 -> :ok
+          end
+
+        _ ->
+          :ok
+      end
+
+      %{state | retry_timer: nil, retry_attempt: 0}
     end
   end
 
@@ -358,13 +426,19 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
 
     @table_name :ash_pplan_ring_buffer
     @meta_key :__seq_meta__
+    @initial_backoff_ms 5
+    @max_backoff_ms 1_000
+    @max_heir_retries 20
 
-    @spec ensure_started() :: pid()
-    def ensure_started do
+    @spec ensure_started(non_neg_integer()) :: pid()
+    def ensure_started(retries \\ 5)
+
+    def ensure_started(retries) do
       case GenServer.start(__MODULE__, :ok, name: __MODULE__) do
         {:ok, pid} -> pid
         {:error, {:already_started, pid}} -> pid
-        {:error, _} -> ensure_started()
+        {:error, _reason} when retries > 0 -> ensure_started(retries - 1)
+        {:error, reason} -> raise "RingBuffer.TableOwner failed to start: #{inspect(reason)}"
       end
     end
 
@@ -385,7 +459,7 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
     def init(:ok) do
       Process.flag(:trap_exit, true)
       Process.flag(:priority, :high)
-      state = bind_live_heir(%{heir: nil, ref: nil})
+      state = bind_live_heir(%{heir: nil, ref: nil, retry_timer: nil, retry_attempt: 0})
       state = ensure_ets_table(state)
       {:ok, state}
     end
@@ -407,57 +481,131 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
       {:noreply, state}
     end
 
+    def handle_info(:retry_bind_heir, state) do
+      state = %{state | retry_timer: nil} |> bind_live_heir()
+      {:noreply, state}
+    end
+
     def handle_info(_msg, state), do: {:noreply, state}
 
-    defp bind_live_heir(%{heir: heir, ref: ref} = state) do
+    defp bind_live_heir(state, retries \\ 5)
+
+    defp bind_live_heir(%{heir: heir, ref: ref} = state, retries) do
       state =
         if is_pid(heir) and Process.alive?(heir) do
-          state
+          cancel_retry_timer(state)
         else
           if is_reference(ref), do: Process.demonitor(ref, [:flush])
-          new_heir = TableHeir.ensure_started()
-          %{state | heir: new_heir, ref: Process.monitor(new_heir)}
+
+          case safe_start_heir() do
+            {:ok, new_heir} ->
+              state
+              |> cancel_retry_timer()
+              |> Map.merge(%{heir: new_heir, ref: Process.monitor(new_heir)})
+
+            :error ->
+              %{state | heir: nil, ref: nil}
+              |> schedule_heir_retry()
+          end
         end
 
-      case :ets.whereis(@table_name) do
-        :undefined ->
-          state
-
-        tab ->
-          if :ets.info(tab, :owner) == self() do
-            try do
-              :ets.setopts(tab, {:heir, state.heir, :ring_buffer_heir})
-              state
-            rescue
-              ArgumentError ->
-                if is_reference(state.ref), do: Process.demonitor(state.ref, [:flush])
-                bind_live_heir(%{state | heir: nil, ref: nil})
-            end
-          else
+      if is_pid(state.heir) do
+        case :ets.whereis(@table_name) do
+          :undefined ->
             state
-          end
+
+          tab ->
+            if :ets.info(tab, :owner) == self() do
+              try do
+                :ets.setopts(tab, {:heir, state.heir, :ring_buffer_heir})
+                cancel_retry_timer(state)
+              rescue
+                ArgumentError ->
+                  if is_reference(state.ref), do: Process.demonitor(state.ref, [:flush])
+                  cleared = %{state | heir: nil, ref: nil}
+
+                  if retries > 0 do
+                    bind_live_heir(cleared, retries - 1)
+                  else
+                    schedule_heir_retry(cleared)
+                  end
+              end
+            else
+              state
+            end
+        end
+      else
+        state
       end
     end
 
-    defp ensure_ets_table(state) do
+    defp safe_start_heir do
+      {:ok, TableHeir.ensure_started()}
+    rescue
+      _ -> :error
+    catch
+      _, _ -> :error
+    end
+
+    defp schedule_heir_retry(%{retry_timer: ref} = state) when is_reference(ref), do: state
+
+    defp schedule_heir_retry(%{retry_attempt: attempt} = state)
+         when attempt >= @max_heir_retries do
+      state
+    end
+
+    defp schedule_heir_retry(%{retry_attempt: attempt} = state) do
+      delay = min(@initial_backoff_ms * Bitwise.bsl(1, attempt), @max_backoff_ms)
+      timer = Process.send_after(self(), :retry_bind_heir, delay)
+      %{state | retry_timer: timer, retry_attempt: attempt + 1}
+    end
+
+    defp cancel_retry_timer(%{retry_timer: nil} = state), do: %{state | retry_attempt: 0}
+
+    defp cancel_retry_timer(%{retry_timer: ref} = state) do
+      case Process.cancel_timer(ref) do
+        false ->
+          receive do
+            :retry_bind_heir -> :ok
+          after
+            0 -> :ok
+          end
+
+        _ ->
+          :ok
+      end
+
+      %{state | retry_timer: nil, retry_attempt: 0}
+    end
+
+    defp table_opts(heir) do
+      base = [
+        :set,
+        :public,
+        :named_table,
+        {:write_concurrency, true},
+        {:read_concurrency, true},
+        # OTP 26+ decentralized_counters reduces contention on ETS's internal
+        # table-level counters (size/memory), not on row-level update_counter/4.
+        # Sequence allocation on @meta_key remains serialized at the row/bucket
+        # level to preserve dense, gap-free 1..head sequences.
+        {:decentralized_counters, true}
+      ]
+
+      if is_pid(heir) do
+        base ++ [{:heir, heir, :ring_buffer_heir}]
+      else
+        base
+      end
+    end
+
+    defp ensure_ets_table(state, retries \\ 5)
+
+    defp ensure_ets_table(state, retries) do
       case :ets.whereis(@table_name) do
         :undefined ->
           try do
-            :ets.new(@table_name, [
-              :set,
-              :public,
-              :named_table,
-              {:write_concurrency, true},
-              {:read_concurrency, true},
-              # OTP 26+ decentralized counters: `:ets.update_counter/4` keeps its
-              # exact semantics (unique, consecutive increments from 0 -> dense
-              # 1..head, no gaps, no dupes) while the counter update work is
-              # sharded across schedulers internally — removing the single-row
-              # write-lock contention that dominated the 8-writer tail.
-              {:decentralized_counters, true},
-              {:heir, state.heir, :ring_buffer_heir}
-            ])
-
+            :ets.new(@table_name, table_opts(state.heir))
             :ets.insert_new(@table_name, {@meta_key, 0, 0})
             state
           rescue
@@ -465,20 +613,34 @@ defmodule AshPPlan.Reactor.Durable.RingBuffer do
               if :ets.whereis(@table_name) == :undefined do
                 if is_reference(state.ref), do: Process.demonitor(state.ref, [:flush])
 
-                state
-                |> Map.merge(%{heir: nil, ref: nil})
-                |> bind_live_heir()
-                |> ensure_ets_table()
+                if retries > 0 do
+                  state
+                  |> Map.merge(%{heir: nil, ref: nil})
+                  |> bind_live_heir()
+                  |> ensure_ets_table(retries - 1)
+                else
+                  reraise ArgumentError, __STACKTRACE__
+                end
               else
-                :ets.insert_new(@table_name, {@meta_key, 0, 0})
-                bind_live_heir(state)
+                ensure_meta_and_bind(@table_name, state, retries)
               end
           end
 
         tab ->
-          :ets.insert_new(tab, {@meta_key, 0, 0})
-          bind_live_heir(state)
+          ensure_meta_and_bind(tab, state, retries)
       end
+    end
+
+    defp ensure_meta_and_bind(tab, state, retries) do
+      :ets.insert_new(tab, {@meta_key, 0, 0})
+      bind_live_heir(state)
+    rescue
+      ArgumentError ->
+        if retries > 0 do
+          ensure_ets_table(state, retries - 1)
+        else
+          state
+        end
     end
   end
 end

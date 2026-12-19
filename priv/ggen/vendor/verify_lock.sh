@@ -24,9 +24,6 @@ import hashlib, json, os, subprocess, sys
 here, market = sys.argv[1], sys.argv[2]
 lock = json.load(open(os.path.join(here, "PACKS.lock.json")))
 bad = []
-for pack in lock["packs"] + lock["generated"]:
-    for f in pack["files"] if "files" in pack else pack and []:
-        pass
 for pack in lock["packs"]:
     for f in pack["files"]:
         p = os.path.join(here, f["path"])
@@ -38,9 +35,12 @@ for pack in lock["packs"]:
                 bad.append((f["path"], f"sha256 {got} != {f['sha256']}"))
 for f in lock["generated"]:
     p = os.path.join(here, f["path"])
-    got = hashlib.sha256(open(p, "rb").read()).hexdigest()
-    if got != f["sha256"]:
-        bad.append((f["path"], f"sha256 {got} != {f['sha256']}"))
+    if not os.path.exists(p):
+        bad.append((f["path"], "missing"))
+    else:
+        got = hashlib.sha256(open(p, "rb").read()).hexdigest()
+        if got != f["sha256"]:
+            bad.append((f["path"], f"sha256 {got} != {f['sha256']}"))
 if bad:
     for path, why in bad:
         print(f"verify_lock: MISMATCH {path}: {why}", file=sys.stderr)

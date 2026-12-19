@@ -11,3 +11,7 @@ config :ash_pplan, :extra_adapters, %{
 config :ash_pplan,
        :extra_capability_families,
        ~w(actuator agent human order payment repository schedule shipment work)a
+
+# Explicitly declare the durable store for test runs (single-node, non-persistent
+# reference backend) instead of relying on the unset fallback in AshPPlan.Config.
+config :ash_pplan, :durable_store_module, AshPPlan.Reactor.Durable.Store.Ets

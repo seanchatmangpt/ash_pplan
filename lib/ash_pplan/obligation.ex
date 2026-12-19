@@ -42,7 +42,7 @@ defmodule AshPPlan.Obligation do
   """
   @spec mint(String.t(), term(), atom(), map(), keyword()) :: t()
   def mint(run_id, step_name, intent, payload, opts \\ []) when is_map(payload) do
-    binary_repr = :erlang.term_to_binary({run_id, step_name, intent, payload})
+    binary_repr = :erlang.term_to_binary({run_id, step_name, intent, payload}, [:deterministic])
     raw = :crypto.hash(:sha512, binary_repr)
     digest = Base.url_encode64(raw, padding: false)
     id = "obl-" <> binary_part(Base.encode16(raw, case: :lower), 0, 16)
@@ -75,7 +75,7 @@ defmodule AshPPlan.Obligation do
         payload: payload,
         digest: "ni:///sha-512;" <> expected_hash
       }) do
-    binary_repr = :erlang.term_to_binary({run_id, step_name, intent, payload})
+    binary_repr = :erlang.term_to_binary({run_id, step_name, intent, payload}, [:deterministic])
     actual_hash = :crypto.hash(:sha512, binary_repr) |> Base.url_encode64(padding: false)
     actual_hash == expected_hash
   end

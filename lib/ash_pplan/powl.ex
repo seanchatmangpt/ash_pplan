@@ -52,7 +52,7 @@ defmodule AshPPlan.POWL do
     years = Map.get(meta, :horizon_years, 0)
 
     cond do
-      is_integer(years) and years > 400 ->
+      not is_integer(years) or years < 0 or years > 400 ->
         {:error, :"0xE88F"}
 
       Map.get(meta, :unbounded, false) == true ->
@@ -154,17 +154,24 @@ defmodule AshPPlan.POWL do
 
         Enum.map(preds, fn p -> {to_id(p), step_id} end)
       end)
-      |> Enum.filter(fn {s, t} -> MapSet.member?(ids, s) and MapSet.member?(ids, t) end)
 
-    root_id = "po_" <> root_suffix(steps)
+    case Enum.find(edges, :__missing__, fn {s, t} ->
+           not MapSet.member?(ids, s) or not MapSet.member?(ids, t)
+         end) do
+      :__missing__ ->
+        root_id = "po_" <> root_suffix(steps)
 
-    {:ok,
-     %Node{
-       id: root_id,
-       operator: :partial_order,
-       children: children,
-       order_edges: edges
-     }}
+        {:ok,
+         %Node{
+           id: root_id,
+           operator: :partial_order,
+           children: children,
+           order_edges: edges
+         }}
+
+      {s, t} ->
+        {:error, %{reason: :unknown_predecessor, edge: {s, t}}}
+    end
   end
 
   def normalize(_other), do: {:error, %{reason: :unsupported_powl_shape}}

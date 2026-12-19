@@ -30,6 +30,12 @@ mode: file
     |> Enum.sort()
     |> Enum.map(fn {{_o, name, term}, keys} -> {name, term, Enum.uniq(keys)} end)
 
+  field_atom_pairs =
+    fields
+    |> Enum.flat_map(fn {name, _term, keys} -> [name | keys] end)
+    |> Enum.uniq()
+    |> Enum.map_join(",\n", fn s -> "    #{inspect(s)} => :#{s}" end)
+
   layers = layers |> normalize.() |> Enum.map(&{&1["name"], &1["broken_term"]})
   standings = standings |> normalize.() |> Enum.map(& &1["name"])
   ceilings = ceilings |> normalize.()
@@ -54,9 +60,9 @@ defmodule AshPPlan.Standing.Receipt do
   @do_ceilings <%= inspect(do_ceilings, limit: :infinity) %>
 
   # Compile-time field string -> atom map; runtime never mints atoms from field names.
-  @field_atoms (for {name, _, keys} <- @fields, s <- [name | keys], into: %{} do
-                  {s, String.to_atom(s)}
-                end)
+  @field_atoms %{
+<%= field_atom_pairs %>
+  }
 
   @type t :: %__MODULE__{
           identity: map() | nil,

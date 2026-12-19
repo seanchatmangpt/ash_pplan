@@ -2,9 +2,10 @@ defmodule AshPPlan.ManufactureTargets do
   @moduledoc """
   Single source of truth for the ggen_igniter manufacture manifest.
 
-  `bin/manufacture` renders this module's data; the release contract court
-  (`test/release_contract_test.exs`) diffs and marker-checks the same data, so
-  the manifest cannot drift between the manufacturer and its courts.
+  `bin/manufacture` renders this module's data. Historically, the release
+  contract court (`test/release_contract_test.exs`, now absent on disk) diffed
+  and marker-checked the same data so the manifest could not drift between the
+  manufacturer and its courts.
 
   All paths are `@root`-relative.
   """

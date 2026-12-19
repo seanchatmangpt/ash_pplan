@@ -35,9 +35,7 @@ defmodule AshPPlan.MirrorSim.KillRegistryPowlTest do
       assert reg.sealed == %{}
       assert reg.generation == 0
     end
-  end
 
-  describe "providers registry (alternative mutations)" do
     test "PR-01 alt: sealing two modules keeps both reasons (accumulate, not replace)" do
       reg =
         Registry.new([ProvA, ProvB, ProvC])
@@ -82,25 +80,28 @@ defmodule AshPPlan.MirrorSim.KillRegistryPowlTest do
     end
   end
 
-  describe "POWL (alternative mutations)" do
-    test "PW-01 alt: zero and non-zero bare indices normalize, operator is :choice_graph" do
-      node =
+  describe "POWL" do
+    test "PW-01: bare integer 0 and non-zero indices normalize, operator is :choice_graph" do
+      node = POWL.choice_graph("cg", [POWL.activity("a")], [{:start, 0}, {0, :end}])
+      assert node.edges == [{:start, {:child, 0}}, {{:child, 0}, :end}]
+
+      multi =
         POWL.choice_graph(
           "cg",
           [POWL.activity("a"), POWL.activity("b"), POWL.activity("c")],
           [{:start, 0}, {2, :end}, {1, 2}]
         )
 
-      assert node.operator == :choice_graph
+      assert multi.operator == :choice_graph
 
-      assert node.edges == [
+      assert multi.edges == [
                {:start, {:child, 0}},
                {{:child, 2}, :end},
                {{:child, 1}, {:child, 2}}
              ]
     end
 
-    test "PW-03 alt: dangling-source edges dropped, surviving edges keep step order" do
+    test "PW-03: dangling-source edges are refused fail-closed; valid edges keep step order" do
       plan = %{
         steps: [
           %{iri: "a", label: "a", predecessors: []},
@@ -109,12 +110,26 @@ defmodule AshPPlan.MirrorSim.KillRegistryPowlTest do
         ]
       }
 
-      assert {:ok, node} = POWL.normalize(plan)
+      assert {:error, %{reason: :unknown_predecessor, edge: {"ghost", "b"}}} =
+               POWL.normalize(plan)
+
+      valid = %{
+        steps: [
+          %{iri: "a", label: "a", predecessors: []},
+          %{iri: "b", label: "b", predecessors: ["a"]},
+          %{iri: "c", label: "c", predecessors: ["b", "a"]}
+        ]
+      }
+
+      assert {:ok, node} = POWL.normalize(valid)
       assert node.order_edges == [{"a", "b"}, {"b", "c"}, {"a", "c"}]
       assert node.operator == :partial_order
     end
 
-    test "PW-04 alt: root id replaces runs of non-word characters with one underscore" do
+    test "PW-04: empty-steps id is po_empty and non-word runs collapse to one underscore" do
+      assert {:ok, empty} = POWL.normalize(%{steps: []})
+      assert empty.id == "po_empty"
+
       assert {:ok, node} =
                POWL.normalize(%{steps: [%{iri: "my step!!x-y", label: "l", predecessors: []}]})
 
@@ -126,72 +141,34 @@ defmodule AshPPlan.MirrorSim.KillRegistryPowlTest do
       assert labelled.id == "po_do_it_now"
     end
 
-    test "PW-05 alt: loop operator is :loop" do
+    test "PW-05: loop operator is :loop and children are ordered [body, redo]" do
       node = POWL.loop("l", POWL.activity("body"), POWL.activity("redo"))
       assert node.operator == :loop
-    end
-  end
-
-  describe "FOND (alternative mutations)" do
-    test "FO-06 alt: missing policy entry at a non-initial reachable state is refused" do
-      {:ok, domain} = FOND.new(%{a: %{go: [:b]}, b: %{go: [:g]}}, [:g])
-
-      assert {:error, %{reason: :missing_policy_action, state: :b}} =
-               FOND.validate_policy(domain, %{a: :go}, :a, :strong)
-
-      assert {:ok, _} = FOND.validate_policy(domain, %{a: :go, b: :go}, :a, :strong)
-    end
-  end
-
-  describe "authority gate (alternative mutations)" do
-    test "RC-07 alt: non-map inputs refuse as :missing_action" do
-      for input <- [nil, "CONSTRUCT", [action: "CONSTRUCT"], 42, :construct] do
-        assert AuthorityGate.authorize(input) == {:error, {:refused, :authority, :missing_action}}
-      end
-    end
-  end
-
-  describe "POWL" do
-    test "PW-01: bare integer 0 endpoint normalizes to {:child, 0}" do
-      node = POWL.choice_graph("cg", [POWL.activity("a")], [{:start, 0}, {0, :end}])
-      assert node.edges == [{:start, {:child, 0}}, {{:child, 0}, :end}]
-    end
-
-    test "PW-03: order edges with a dangling endpoint are dropped" do
-      plan = %{
-        steps: [
-          %{iri: "a", label: "a", predecessors: []},
-          %{iri: "b", label: "b", predecessors: ["ghost", "a"]}
-        ]
-      }
-
-      assert {:ok, node} = POWL.normalize(plan)
-      assert node.order_edges == [{"a", "b"}]
-    end
-
-    test "PW-04: empty-steps catalog plan has root id po_empty" do
-      assert {:ok, node} = POWL.normalize(%{steps: []})
-      assert node.id == "po_empty"
-    end
-
-    test "PW-05: loop children are ordered [body, redo]" do
-      node = POWL.loop("l", POWL.activity("body"), POWL.activity("redo"))
       assert Enum.map(node.children, & &1.id) == ["body", "redo"]
     end
   end
 
   describe "FOND" do
-    test "FO-06: reachable non-goal state without a policy entry is :missing_policy_action" do
-      {:ok, domain} = FOND.new(%{a: %{go: [:g]}}, [:g])
+    test "FO-06: missing policy entry at initial or reachable non-goal state is refused" do
+      {:ok, d1} = FOND.new(%{a: %{go: [:g]}}, [:g])
 
       assert {:error, %{reason: :missing_policy_action, state: :a}} =
-               FOND.validate_policy(domain, %{}, :a, :strong)
+               FOND.validate_policy(d1, %{}, :a, :strong)
+
+      {:ok, d2} = FOND.new(%{a: %{go: [:b]}, b: %{go: [:g]}}, [:g])
+
+      assert {:error, %{reason: :missing_policy_action, state: :b}} =
+               FOND.validate_policy(d2, %{a: :go}, :a, :strong)
+
+      assert {:ok, _} = FOND.validate_policy(d2, %{a: :go, b: :go}, :a, :strong)
     end
   end
 
   describe "runtime contract authority gate" do
-    test "RC-07: input without an action key is refused as :missing_action" do
-      assert AuthorityGate.authorize(%{}) == {:error, {:refused, :authority, :missing_action}}
+    test "RC-07: missing action or non-map input refuses as :missing_action" do
+      for input <- [%{}, nil, "CONSTRUCT", [action: "CONSTRUCT"], 42, :construct] do
+        assert AuthorityGate.authorize(input) == {:error, {:refused, :authority, :missing_action}}
+      end
 
       # Real behavior: an action key without a policy hits the second clause, which
       # echoes the action (not :missing_action). Only the third clause is mutated.

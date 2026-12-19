@@ -67,7 +67,12 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate.ConformEngine do
     case :persistent_term.get(key, :missing) do
       :missing ->
         verdict = run_ggen(dir)
-        :persistent_term.put(key, verdict)
+
+        case verdict do
+          {:error, {:unreachable, _}} -> :ok
+          _ -> :persistent_term.put(key, verdict)
+        end
+
         verdict
 
       verdict ->
@@ -108,8 +113,8 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate.ConformEngine do
     case @admitted_path
          |> String.split(":")
          |> Enum.map(&Path.join(&1, "ggen"))
-         |> Enum.find(&File.exists?/1) do
-      nil -> {:error, {:unreachable, {:ggen_not_found, @admitted_path}}}
+         |> Enum.find(:__missing__, &File.exists?/1) do
+      :__missing__ -> {:error, {:unreachable, {:ggen_not_found, @admitted_path}}}
       path -> {:ok, path}
     end
   end
@@ -122,7 +127,12 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate.ConformEngine do
     case :persistent_term.get(key, :missing) do
       :missing ->
         bounds = read_bounds(dir)
-        :persistent_term.put(key, bounds)
+
+        case bounds do
+          {:error, {:unreachable, _}} -> :ok
+          _ -> :persistent_term.put(key, bounds)
+        end
+
         bounds
 
       bounds ->
@@ -415,7 +425,10 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate do
   end
 
   defp bound(pairs, name) do
-    Enum.find_value(pairs, fn {key, value} -> if key == name, do: value end)
+    case Enum.find(pairs, :__missing__, fn {key, _value} -> key == name end) do
+      :__missing__ -> nil
+      {_key, value} -> value
+    end
   end
 
   defp check_clock(clock, bounds, context) do
@@ -448,31 +461,39 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate do
       %DateTime{} = started_at ->
         max_bound = bound(bounds, "maxDuration")
         min_bound = bound(bounds, "minDuration")
-        deadline_bound = max_bound || min_bound
-        horizon = DateTime.shift(started_at, Duration.from_iso8601!(deadline_bound))
-        verdict = DateTime.compare(now, horizon)
 
-        cond do
-          max_bound != nil and verdict == :gt ->
-            refuse(%{
-              code:
-                "REFUSED(STATUTORY_CLOCK_EXPIRED): elapsed time exceeds the pinned statutory bound",
-              clock: clock,
-              elapsed_ms: DateTime.diff(now, started_at, :millisecond),
-              bound: deadline_bound
-            })
+        with {:ok, max_duration} <- parse_duration(clock, "maxDuration", max_bound),
+             {:ok, min_duration} <- parse_duration(clock, "minDuration", min_bound) do
+          max_exceeded? =
+            max_duration != nil and
+              DateTime.compare(now, DateTime.shift(started_at, max_duration)) == :gt
 
-          min_bound != nil and verdict == :lt ->
-            refuse(%{
-              code:
-                "REFUSED(STATUTORY_CLOCK_NOT_YET_DUE): elapsed time is below the pinned statutory minimum",
-              clock: clock,
-              elapsed_ms: DateTime.diff(now, started_at, :millisecond),
-              bound: deadline_bound
-            })
+          min_unmet? =
+            min_duration != nil and
+              DateTime.compare(now, DateTime.shift(started_at, min_duration)) == :lt
 
-          true ->
-            :ok
+          cond do
+            max_exceeded? ->
+              refuse(%{
+                code:
+                  "REFUSED(STATUTORY_CLOCK_EXPIRED): elapsed time exceeds the pinned statutory bound",
+                clock: clock,
+                elapsed_ms: DateTime.diff(now, started_at, :millisecond),
+                bound: max_bound
+              })
+
+            min_unmet? ->
+              refuse(%{
+                code:
+                  "REFUSED(STATUTORY_CLOCK_NOT_YET_DUE): elapsed time is below the pinned statutory minimum",
+                clock: clock,
+                elapsed_ms: DateTime.diff(now, started_at, :millisecond),
+                bound: min_bound
+              })
+
+            true ->
+              :ok
+          end
         end
 
       other ->
@@ -483,6 +504,35 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate do
           started_at: other
         })
     end
+  end
+
+  defp parse_duration(_clock, _bound_name, nil), do: {:ok, nil}
+
+  defp parse_duration(clock, bound_name, iso) when is_binary(iso) do
+    case Duration.from_iso8601(iso) do
+      {:ok, duration} ->
+        {:ok, duration}
+
+      {:error, reason} ->
+        refuse(%{
+          code:
+            "REFUSED(STATUTORY_DURATION_INVALID): pinned statutory duration is not valid ISO 8601",
+          clock: clock,
+          bound_name: bound_name,
+          bound: iso,
+          reason: inspect(reason)
+        })
+    end
+  end
+
+  defp parse_duration(clock, bound_name, other) do
+    refuse(%{
+      code:
+        "REFUSED(STATUTORY_DURATION_INVALID): pinned statutory duration is not valid ISO 8601",
+      clock: clock,
+      bound_name: bound_name,
+      bound: other
+    })
   end
 
   # ---- config ----
@@ -526,10 +576,9 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate do
   end
 
   defp priv_candidate_root do
-    try do
-      Path.expand("..", :code.priv_dir(:ash_pplan))
-    rescue
-      _ -> nil
+    case :code.priv_dir(:ash_pplan) do
+      dir when is_list(dir) or is_binary(dir) -> Path.expand("..", dir)
+      {:error, _} -> nil
     end
   end
 
@@ -589,8 +638,8 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate do
   end
 
   defp one_line(out) do
-    case out |> String.split("\n") |> Enum.find(&(&1 != "")) do
-      nil -> ""
+    case out |> String.split("\n") |> Enum.find(:__missing__, &(&1 != "")) do
+      :__missing__ -> ""
       line -> String.slice(line, 0, 200)
     end
   end

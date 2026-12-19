@@ -27,7 +27,7 @@ WHERE {
     # LEAF-SHAPE: compound tasks are exempt (see header).
     ?subject a ap:Task .
     OPTIONAL { ?subject ap:compound ?p_compound }
-    FILTER (!BOUND(?p_compound))
+    FILTER (!BOUND(?p_compound) || ?p_compound != true)
     OPTIONAL { ?subject ap:requiresCapability ?p_cap }
     FILTER (!BOUND(?p_cap))
     BIND("ap:requiresCapability" AS ?missing_property)
@@ -37,7 +37,7 @@ WHERE {
     # LEAF-SHAPE: compound tasks are exempt (see header).
     ?subject a ap:Task .
     OPTIONAL { ?subject ap:compound ?p_compound }
-    FILTER (!BOUND(?p_compound))
+    FILTER (!BOUND(?p_compound) || ?p_compound != true)
     OPTIONAL { ?subject ap:authorityCeiling ?p_authority }
     FILTER (!BOUND(?p_authority))
     BIND("ap:authorityCeiling" AS ?missing_property)
@@ -58,7 +58,7 @@ WHERE {
     # LEAF-SHAPE: compound tasks are exempt (see header).
     ?subject a ap:Task .
     OPTIONAL { ?subject ap:compound ?p_compound }
-    FILTER (!BOUND(?p_compound))
+    FILTER (!BOUND(?p_compound) || ?p_compound != true)
     OPTIONAL { ?subject ap:order ?p_order }
     FILTER (!BOUND(?p_order))
     BIND("ap:order" AS ?missing_property)
@@ -77,7 +77,7 @@ WHERE {
     # CROSS-HOP (LEAF-SHAPE): a leaf Task with no incoming ap:hasTask edge is orphaned.
     ?subject a ap:Task .
     OPTIONAL { ?subject ap:compound ?p_compound }
-    FILTER (!BOUND(?p_compound))
+    FILTER (!BOUND(?p_compound) || ?p_compound != true)
     OPTIONAL { ?w ap:hasTask ?subject }
     FILTER (!BOUND(?w))
     BIND("ap:hasTask(in)" AS ?missing_property)

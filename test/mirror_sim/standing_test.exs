@@ -38,6 +38,13 @@ defmodule AshPPlan.MirrorSim.StandingTest do
 
   defp post(base, path, body), do: call(:post, base, path, body)
 
+  defp assert_refused(base, path, body, term) do
+    {422, resp} = post(base, path, body)
+    assert resp["refused"] == true
+    assert resp["broken_term"] == term
+    resp
+  end
+
   defp json_run(overrides \\ %{}) do
     Map.merge(
       %{
@@ -134,7 +141,8 @@ defmodule AshPPlan.MirrorSim.StandingTest do
 
     {200, %{"verdicts" => vs}} = post(base, "/standing/verdicts", %{"run" => bad})
     assert vs["plan_correct"] == "ok"
-    assert vs["execution_correct"]["error"] =~ "wanted" or is_map(vs["execution_correct"])
+    assert %{"error" => err} = vs["execution_correct"]
+    assert is_binary(err) and err != ""
   end
 
   test "dependency order violation loses the plan layer", %{base: base} do
@@ -168,21 +176,16 @@ defmodule AshPPlan.MirrorSim.StandingTest do
     assert r["standing"]["derived_from"] == direct.standing.derived_from
   end
 
-  test "receipt without replay commands is refused R_missing_replay", %{base: base} do
-    {422, body} = post(base, "/standing/receipt", %{"run" => json_run()})
-    assert body["refused"] == true
-    assert body["broken_term"] == "R_missing_replay"
-  end
-
-  test "receipt without identity is refused R_missing_identity", %{base: base} do
-    run = json_run() |> Map.delete("run_id")
-    {422, body} = post(base, "/standing/receipt", receipt_req(run))
-    assert body["broken_term"] == "R_missing_identity"
-  end
-
-  test "authority ceiling DO is refused at issue time", %{base: base} do
-    {422, body} = post(base, "/standing/receipt", receipt_req(json_run(), %{"ceiling" => "DO"}))
-    assert body["broken_term"] == "R_missing_authority"
+  test "receipt issuance refuses missing replay, missing identity, and DO ceiling", %{
+    base: base
+  } do
+    for {req, term} <- [
+          {%{"run" => json_run()}, "R_missing_replay"},
+          {receipt_req(Map.delete(json_run(), "run_id")), "R_missing_identity"},
+          {receipt_req(json_run(), %{"ceiling" => "DO"}), "R_missing_authority"}
+        ] do
+      assert_refused(base, "/standing/receipt", req, term)
+    end
   end
 
   test "cached receipt is byte-identical to the uncached receipt", %{base: base} do
@@ -217,9 +220,7 @@ defmodule AshPPlan.MirrorSim.StandingTest do
     ]
 
     for {term, tampered} <- tampers do
-      {422, body} = post(base, "/standing/receipt/validate", %{"receipt" => tampered})
-      assert body["refused"] == true
-      assert body["broken_term"] == term, "expected #{term}, got #{inspect(body)}"
+      assert_refused(base, "/standing/receipt/validate", %{"receipt" => tampered}, term)
     end
   end
 
@@ -231,16 +232,25 @@ defmodule AshPPlan.MirrorSim.StandingTest do
              post(base, "/standing/receipt/verify", %{"receipt" => r, "run" => run})
 
     bad_digest = put_in(r, ["replay", "ledger_digest"], String.duplicate("0", 64))
-    {422, b1} = post(base, "/standing/receipt/verify", %{"receipt" => bad_digest, "run" => run})
-    assert b1["broken_term"] == "R_replay_mismatch"
 
-    bad_standing = put_in(r, ["standing", "value"], "BLOCKED")
-    {422, b2} = post(base, "/standing/receipt/verify", %{"receipt" => bad_standing, "run" => run})
-    assert b2["broken_term"] == "R_replay_mismatch"
+    assert_refused(
+      base,
+      "/standing/receipt/verify",
+      %{"receipt" => bad_digest, "run" => run},
+      "R_replay_mismatch"
+    )
+
+    assert_refused(
+      base,
+      "/standing/receipt/verify",
+      %{"receipt" => put_in(r, ["standing", "value"], "BLOCKED"), "run" => run},
+      "R_replay_mismatch"
+    )
 
     other_run = json_run(%{"events" => tl(run["events"])})
-    {422, b3} = post(base, "/standing/receipt/verify", %{"receipt" => r, "run" => other_run})
-    assert b3["refused"] == true
+
+    assert {422, %{"refused" => true}} =
+             post(base, "/standing/receipt/verify", %{"receipt" => r, "run" => other_run})
   end
 
   test "ladder over the wire equals the direct ladder", %{base: base} do
@@ -270,27 +280,30 @@ defmodule AshPPlan.MirrorSim.StandingTest do
     {200, %{"admitted" => a}} = post(base, "/standing/ladder/admit", good)
     assert a["state"] == "OBSERVED"
 
-    skipped = Map.put(good, "state", "VALIDATED")
-    {422, s} = post(base, "/standing/ladder/admit", skipped)
-    assert s["broken_term"] == "STL_missing_rung"
+    for {path, req, term} <- [
+          {"/standing/ladder/admit", Map.put(good, "state", "VALIDATED"), "STL_missing_rung"},
+          {"/standing/ladder/admit", Map.put(good, "state", "NOPE"), "STL_unknown_state"},
+          {"/standing/ladder/admit", Map.put(good, "fact", nil), "STL_dangling_fact"},
+          {"/standing/ladder/index", %{"state" => "NOPE"}, "STL_unknown_state"}
+        ] do
+      assert_refused(base, path, req, term)
+    end
 
-    {422, u} = post(base, "/standing/ladder/admit", Map.put(good, "state", "NOPE"))
-    assert u["broken_term"] == "STL_unknown_state"
-
-    {422, d} = post(base, "/standing/ladder/admit", Map.put(good, "fact", nil))
-    assert d["broken_term"] == "STL_dangling_fact"
-
-    {422, i} = post(base, "/standing/ladder/index", %{"state" => "NOPE"})
-    assert i["broken_term"] == "STL_unknown_state"
     assert {200, %{"index" => 1}} = post(base, "/standing/ladder/index", %{"state" => "OBSERVED"})
   end
 
   test "chain build matches direct Chain and any tampered entry breaks verify", %{base: base} do
-    pairs = [%{"event_id" => "e1", "task" => "a"}, %{"event_id" => "e2", "task" => "b"}]
+    pairs = [
+      %{"event_id" => "e1", "task" => "a", "standing" => "ALIVE"},
+      %{"event_id" => "e2", "task" => "b", "standing" => "ALIVE"}
+    ]
+
     req = %{"pairs" => pairs, "standing" => "ALIVE", "subject" => "s"}
     {200, built} = post(base, "/standing/chain/build", req)
 
-    {:ok, direct} = Chain.build_sealed([{"e1", "a"}, {"e2", "b"}], "seal", "ALIVE", "s")
+    {:ok, direct} =
+      Chain.build_sealed([{"e1", "a", "ALIVE"}, {"e2", "b", "ALIVE"}], "seal", "ALIVE", "s")
+
     assert built["head"] == Chain.head(direct)
     assert built["verified"] == true
     assert built["algorithm"] == Chain.algorithm()
@@ -462,12 +475,20 @@ defmodule AshPPlan.MirrorSim.StandingTest do
           Map.put(env, "producer_head", @base),
           Map.put(env, "artifact_hash", "ni:///sha-512;" <> String.duplicate("A", 86))
         ] do
-      {422, t} = post(base, "/standing/frontier/verify", %{"envelope" => tampered})
-      assert t["broken_term"] == "digest_mismatch"
+      assert_refused(
+        base,
+        "/standing/frontier/verify",
+        %{"envelope" => tampered},
+        "digest_mismatch"
+      )
     end
 
-    {422, missing} = post(base, "/standing/frontier", Map.delete(req, "producer_head"))
-    assert missing["broken_term"] == "frontier_missing_producer_head"
+    assert_refused(
+      base,
+      "/standing/frontier",
+      Map.delete(req, "producer_head"),
+      "frontier_missing_producer_head"
+    )
   end
 
   test "runtime contract: exact subject, authority gate, receipt, replay, refusal", %{base: base} do

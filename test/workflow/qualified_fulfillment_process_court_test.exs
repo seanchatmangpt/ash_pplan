@@ -1,26 +1,8 @@
 defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
   @moduledoc """
-  Process court for the GENERATED `qualified_fulfillment` model on the native durable ledger.
-
-  Real collaborators throughout: Ash resources (ETS), a Bandit payment server, tmp-dir files, a
-  supervised worker, the FulfillmentRobot GenServer, the ETS-backed durable store, the engine and
-  Reactor. The human release is a real durable `Await` (signal `approved` / `refused`).
-
-  Standing = PlanCorrect and ExecutionCorrect and ObservedConsequenceCorrect
-  (`AshPPlan.Standing`, fed by `AshPPlan.Examples.QualifiedFulfillment.Standing.run/1`), derived from process-evidence events built
-  from the standing ledger, the effect counters and real state, never from a step's own claim.
-
-  Positive control: the attempt is killed while blocked on the release, the lease lapses, a fresh
-  attempt replays from checkpoints, `approved` arrives; standing is alive and each effect counter
-  is exactly 1. Falsifiers, each of which must lose standing with the matching broken term:
-  self-reported commit persisting nothing; physical pick issued twice; picked item bound to
-  another item than the order holds; manual method executed though the plan selected the robotic
-  one; payment declined then shipment committed (FOND-inadmissible); payment authorized twice
-  after a resume that lost its checkpoint.
-
-  Anti-vacuity: the coverage assertion pins evidence to all 11 model tasks (empty evidence cannot
-  pass), an injected extra commit counter flips the positive control to lost, and the resume with
-  the full ledger keeps the payment at one request.
+  Process court for the GENERATED `qualified_fulfillment` model on the native
+  durable ledger with real collaborators (Ash ETS, Bandit payment server,
+  FulfillmentRobot, tmp-dir files, Store.Ets, Engine, Reactor).
   """
   use ExUnit.Case, async: false
 
@@ -28,11 +10,11 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
 
   alias AshPPlan.Examples.QualifiedFulfillment.{Domain, Ledger, Order, Shipment}
   alias AshPPlan.Examples.QualifiedFulfillment.Standing, as: Observe
-  alias AshPPlan.Standing
   alias AshPPlan.ProcessEvidence
   alias AshPPlan.ProcessEvidence.AshEx4pm
   alias AshPPlan.Reactor.Durable.{Clock, Engine, Testing}
   alias AshPPlan.Reactor.Durable.Store.Ets
+  alias AshPPlan.Standing
   alias AshPPlan.Test.{Effects, FulfillmentRobot, PaymentServer, QualifiedFulfillmentCollab}
   alias AshPPlan.Workflow.Subject
 
@@ -40,7 +22,6 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
     Domain.reset!()
     Ledger.install_adapter!()
     Clock.use_test_clock()
-    # The followup step schedules through the default-named AshPPlan.Scheduler.
     start_supervised!(AshPPlan.Scheduler)
 
     dir =
@@ -69,53 +50,59 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
     c
   end
 
-  defp start(t, collab, id, overrides \\ %{}, extra \\ %{}) do
-    context = Ledger.context(collab, t.dir, t.effects, extra)
+  defp start(t, c, id, overrides \\ %{}, extra \\ %{}) do
+    context = Ledger.context(c, t.dir, t.effects, extra)
     {:ok, _} = Engine.start(t.store, Ledger.attrs(id, t.order.id, context, overrides))
     :ok
   end
 
-  # The library run for the current real state (re-read on every call).
-  defp standing_run(t, collab, id, extra \\ %{}) do
-    t |> standing_ctx(collab, id, extra) |> Observe.run()
-  end
-
-  defp standing_ctx(t, collab, id, extra) do
-    Map.merge(
-      %{
-        run_id: id,
-        model: Ledger.model(),
-        selection: Ledger.selection(),
-        events: Ledger.events(t.store, id),
-        effects: t.effects,
-        collab: collab,
-        dir: t.dir,
-        order_id: t.order.id
-      },
-      extra
-    )
+  defp standing_run(t, c, id) do
+    Observe.run(%{
+      run_id: id,
+      model: Ledger.model(),
+      selection: Ledger.selection(),
+      events: Ledger.events(t.store, id),
+      effects: t.effects,
+      collab: c,
+      dir: t.dir,
+      order_id: t.order.id
+    })
   end
 
   defp shipments(id), do: Shipment |> Ash.Query.filter(order_id == ^id) |> Ash.read!()
 
-  # ---- selection is the plan's, the model is the generated one ----
+  defp replay_commands do
+    [
+      %{
+        cmd: "mix test test/workflow/qualified_fulfillment_process_court_test.exs",
+        cwd: File.cwd!(),
+        exit: 0
+      }
+    ]
+  end
 
-  test "the plan selects the robotic provider and the model is the generated one" do
+  test "plan selects robotic provider, generated model has 11 tasks, Runtime.resolve binds :qf_ledger" do
     sel = Ledger.selection()
     assert sel[:pick_inventory] == :actuator
     assert sel[:await_human_release] == :durable_gate
     assert Ledger.model().name == "qualified_fulfillment"
     assert length(Ledger.model().tasks) == 11
     assert Ledger.workflow().hddl() =~ "pick_inventory_physical"
+
+    assert {:ok, %{bindings: bindings, resolutions: resolutions}} =
+             AshPPlan.Workflow.Runtime.resolve(Ledger.workflow(),
+               providers: AshPPlan.Test.Examples.ProviderIndex.modules()
+             )
+
+    assert %{provider: AshPPlan.Providers.Order} = Map.fetch!(resolutions, :admit_order)
+    assert %{adapter: :qf_ledger, op: :order_admit} = Map.fetch!(bindings, :admit_order).binding
   end
 
-  # ---- positive control ----
-
-  test "positive control: kill the blocked attempt, resume from checkpoints, standing alive",
+  test "positive control: kill blocked attempt, resume from checkpoints, receipt ALIVE",
        %{store: store, effects: effects} = t do
-    collab = collab()
+    c = collab()
     id = "proc-ok"
-    :ok = start(t, collab, id, %{await_human_release: [block_ms: 30_000]})
+    :ok = start(t, c, id, %{await_human_release: [block_ms: 30_000]})
 
     parent = self()
     park_ref = make_ref()
@@ -144,7 +131,7 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
 
     assert Effects.all(effects) == %{admit: 1, authorize: 1, pick_robot: 1}
     assert Effects.count(effects, :commit) == 0
-    assert FulfillmentRobot.command_count(collab.robot) == 1
+    assert FulfillmentRobot.command_count(c.robot) == 1
 
     Ledger.kill_attempt(victim)
     refute Process.alive?(victim)
@@ -155,9 +142,9 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
 
     assert Testing.status(store, id) == :completed
     assert Effects.all(effects) == %{admit: 1, authorize: 1, pick_robot: 1, commit: 1}
-    assert PaymentServer.request_count(collab.payment) == 1
+    assert PaymentServer.request_count(c.payment) == 1
 
-    run = standing_run(t, collab, id)
+    run = standing_run(t, c, id)
     assert length(run.events) == 11
 
     assert run.events |> Enum.map(& &1.attributes.task) |> Enum.sort() ==
@@ -168,7 +155,6 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
     assert Standing.observed_consequence_correct(run) == :ok
     assert Standing.standing(run) == :alive
 
-    # the receipt: five fields, ALIVE, replay digest over the sealed hash-chained ledger
     {:ok, receipt} = Standing.receipt(run, replay_commands: replay_commands())
     assert receipt.standing.value == "ALIVE"
     assert receipt.identity.run_id == id
@@ -176,13 +162,11 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
     assert receipt.replay.ledger_digest =~ ~r/^[0-9a-f]{128}$/
     assert receipt.consequence.observed.shipments == 1
 
-    # evidence form: OCEL2 JSON and the ex4pm envelope carry the run's subject
     subject = Subject.bind(Ledger.model())
     assert {:ok, json} = ProcessEvidence.export(run.events, :ocel2_json)
     assert json =~ subject.id
     env = AshEx4pm.envelope(run.events, subject: subject)
-    assert env["schema"] == "ash_ex4pm/1"
-    assert length(env["events"]) == 11
+    assert env["schema"] == "ash_ex4pm/1" and length(env["events"]) == 11
 
     if AshEx4pm.available?() do
       assert {:ok, _} = AshEx4pm.validate(run.events, subject: subject)
@@ -190,76 +174,67 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
       assert {:error, %{reason: :unsupported}} = AshEx4pm.validate(run.events)
     end
 
-    # anti-vacuity: one injected extra commit and the same run loses standing
+    # Anti-vacuity: extra commit flips the same run to lost standing.
     Effects.record(effects, :commit)
-    assert Standing.standing(standing_run(t, collab, id)) == {:lost, [:execution_correct]}
+    assert Standing.standing(standing_run(t, c, id)) == {:lost, [:execution_correct]}
   end
 
   test "refused release commits nothing", %{store: store, effects: effects} = t do
-    collab = collab()
-    :ok = start(t, collab, "proc-refused")
-
-    outcome = Ledger.drive(store, "proc-refused", :refused)
-    refute match?({:completed, _}, outcome)
+    c = collab()
+    :ok = start(t, c, "proc-refused")
+    refute match?({:completed, _}, Ledger.drive(store, "proc-refused", :refused))
     assert Effects.count(effects, :commit) == 0
     assert shipments(t.order.id) == []
     assert Ash.get!(Order, t.order.id).status != :fulfilled
   end
 
-  # ---- falsifiers: each loses standing with the matching broken term ----
-
-  test "falsifier 1: CommitShipment self-reports success and persists nothing", t do
-    collab = collab()
-    :ok = start(t, collab, "f1", %{commit_shipment: [persist: false]})
+  test "falsifier 1: self-reported commit persisting nothing loses observed consequence", t do
+    c = collab()
+    :ok = start(t, c, "f1", %{commit_shipment: [persist: false]})
     assert {:completed, _} = Ledger.drive(t.store, "f1")
-
     assert shipments(t.order.id) == []
-    run = standing_run(t, collab, "f1")
+
+    run = standing_run(t, c, "f1")
     assert Standing.plan_correct(run) == :ok
     assert Standing.execution_correct(run) == :ok
-
     assert {:error, failed} = Standing.observed_consequence_correct(run)
     assert :order_fulfilled in failed and :one_shipment in failed
     assert Standing.standing(run) == {:lost, [:observed_consequence_correct]}
 
-    # the receipt carries the refusal with its broken term
     {:ok, receipt} = Standing.receipt(run, replay_commands: replay_commands())
     assert receipt.standing.value == "REFUSED(observed_consequence_correct)"
     assert receipt.standing.broken_term == "R_missing_consequence"
   end
 
-  test "falsifier 2: the physical pick is issued twice", t do
-    collab = collab()
-    :ok = start(t, collab, "f2", %{pick_inventory: [double: true]})
+  test "falsifier 2: double physical pick loses execution_correct", t do
+    c = collab()
+    :ok = start(t, c, "f2", %{pick_inventory: [double: true]})
     assert {:completed, _} = Ledger.drive(t.store, "f2")
+    assert FulfillmentRobot.command_count(c.robot) == 2
 
-    assert FulfillmentRobot.command_count(collab.robot) == 2
-    run = standing_run(t, collab, "f2")
+    run = standing_run(t, c, "f2")
     assert {:error, _} = Standing.execution_correct(run)
     assert Standing.standing(run) == {:lost, [:execution_correct]}
   end
 
-  test "falsifier 3: InventoryPicked bound to ITEM-B while the order holds ITEM-A", t do
-    collab = collab()
-    :ok = start(t, collab, "f3", %{pick_inventory: [item: "ITEM-B"]})
+  test "falsifier 3: wrong picked item loses picked_item_is_ordered_item", t do
+    c = collab()
+    :ok = start(t, c, "f3", %{pick_inventory: [item: "ITEM-B"]})
     assert {:completed, _} = Ledger.drive(t.store, "f3")
 
-    run = standing_run(t, collab, "f3")
-
-    assert {:error, [:picked_item_is_ordered_item]} =
-             Standing.observed_consequence_correct(run)
-
+    run = standing_run(t, c, "f3")
+    assert {:error, [:picked_item_is_ordered_item]} = Standing.observed_consequence_correct(run)
     assert Standing.standing(run) == {:lost, [:observed_consequence_correct]}
   end
 
-  test "falsifier 4: the manual method runs though the plan selected the robotic one", t do
-    collab = collab()
-    :ok = start(t, collab, "f4", %{pick_inventory: [provider: :fulfillment_manual]})
+  test "falsifier 4: manual provider when robotic selected loses plan_correct (mu_on_O)", t do
+    c = collab()
+    :ok = start(t, c, "f4", %{pick_inventory: [provider: :fulfillment_manual]})
     assert {:completed, _} = Ledger.drive(t.store, "f4")
-
     assert Effects.count(t.effects, :pick_manual) == 1
     assert Effects.count(t.effects, :pick_robot) == 0
-    run = standing_run(t, collab, "f4")
+
+    run = standing_run(t, c, "f4")
 
     assert {:error, {:provider_not_selected, "pick_inventory", "fulfillment_manual", :actuator}} =
              Standing.plan_correct(run)
@@ -269,88 +244,69 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
     assert receipt.standing.broken_term == "mu_on_O"
   end
 
-  test "falsifier 5: payment declined then shipment committed is FOND-inadmissible", t do
-    collab = collab(mode: fn _ -> 402 end)
-    :ok = start(t, collab, "f5", %{authorize_payment: [lenient: true]})
+  test "falsifier 5 & control: declined payment committed is FOND-inadmissible; honest decline halts",
+       t do
+    c = collab(mode: fn _ -> 402 end)
+    :ok = start(t, c, "f5", %{authorize_payment: [lenient: true]})
     assert {:completed, _} = Ledger.drive(t.store, "f5")
 
-    run = standing_run(t, collab, "f5")
+    run = standing_run(t, c, "f5")
 
     assert {:error, {:inadmissible_path, :authorize_payment, "declined"}} =
              Standing.plan_correct(run)
 
     assert Standing.standing(run) == {:lost, [:plan_correct]}
+
+    Domain.reset!()
+    order2 = Ash.create!(Order, %{sku: "ITEM-A", quantity: 2, amount: 500}, action: :place)
+    effects2 = :"qf_proc_effects_#{System.unique_integer([:positive])}"
+    {:ok, _} = Effects.start_link(name: effects2)
+    t2 = %{t | order: order2, effects: effects2}
+
+    c2 =
+      collab(
+        mode: fn _ -> 402 end,
+        worker_name: :"qf_proc_worker_#{System.unique_integer([:positive])}"
+      )
+
+    :ok = start(t2, c2, "f5c")
+    refute match?({:completed, _}, Ledger.drive(t2.store, "f5c"))
+    assert Effects.count(t2.effects, :commit) == 0
+    assert Effects.count(t2.effects, :pick_robot) == 0
+    assert FulfillmentRobot.command_count(c2.robot) == 0
+    assert Ash.get!(Order, order2.id).status == :new
   end
 
-  test "control for 5: an honest decline stops the run before any physical effect", t do
-    collab = collab(mode: fn _ -> 402 end)
-    :ok = start(t, collab, "f5c")
-    outcome = Ledger.drive(t.store, "f5c")
-
-    refute match?({:completed, _}, outcome)
-    assert Effects.count(t.effects, :commit) == 0
-    assert Effects.count(t.effects, :pick_robot) == 0
-    assert FulfillmentRobot.command_count(collab.robot) == 0
-    assert Ash.get!(Order, t.order.id).status == :new
-  end
-
-  test "falsifier 6: payment authorized twice after a resume that lost its checkpoint", t do
-    collab = collab()
-    :ok = start(t, collab, "f6")
+  test "falsifier 6 & control: lost authorize checkpoint double-charges; full ledger stays 1x",
+       t do
+    c = collab()
+    :ok = start(t, c, "f6")
     assert [{"f6", {:parked, _}}] = Testing.drain(t.store)
     assert Effects.count(t.effects, :authorize) == 1
 
     {:ok, fresh} = rebuild(t.store, "f6", &(Ledger.task_of(&1.label) == "authorize_payment"))
-    t2 = %{t | store: fresh}
     assert {:completed, _} = Ledger.drive(fresh, "f6")
+    assert PaymentServer.request_count(c.payment) == 2
 
-    assert PaymentServer.request_count(collab.payment) == 2
-    run = standing_run(t2, collab, "f6")
+    run = standing_run(%{t | store: fresh}, c, "f6")
     assert {:error, _} = Standing.execution_correct(run)
-
-    # the re-run authorize also lands after its downstream steps in the ledger: plan order breaks too
     assert {:lost, broken} = Standing.standing(run)
     assert :execution_correct in broken and :plan_correct in broken
     refute :observed_consequence_correct in broken
-  end
 
-  test "control for 6: resume over the full ledger keeps the payment at one request", t do
-    collab = collab()
-    :ok = start(t, collab, "f6c")
-    assert [{"f6c", {:parked, _}}] = Testing.drain(t.store)
-
-    {:ok, fresh} = rebuild(t.store, "f6c", fn _ -> false end)
-    t2 = %{t | store: fresh}
-    assert {:completed, _} = Ledger.drive(fresh, "f6c")
-
-    assert PaymentServer.request_count(collab.payment) == 1
-    assert Standing.standing(standing_run(t2, collab, "f6c")) == :alive
-  end
-
-  test "Runtime.resolve over the example providers qualifies via the :qf_ledger adapter" do
-    # The example providers were rebound from the shipped adapters (ash_reactor
-    # has no op order_admit) to the :qf_ledger test adapter, which is registered
-    # in config/test.exs — so provider selection now resolves instead of
-    # refusing, and the lowest-cost qualified provider wins per capability.
-    assert {:ok, %{bindings: bindings, resolutions: resolutions}} =
-             AshPPlan.Workflow.Runtime.resolve(Ledger.workflow(),
-               providers: AshPPlan.Test.Examples.ProviderIndex.modules()
-             )
-
-    assert %{provider: AshPPlan.Providers.Order} = Map.fetch!(resolutions, :admit_order)
-    assert %{adapter: :qf_ledger, op: :order_admit} = Map.fetch!(bindings, :admit_order).binding
-  end
-
-  # ---- helpers ----
-
-  defp replay_commands do
-    [
-      %{
-        cmd: "mix test test/workflow/qualified_fulfillment_process_court_test.exs",
-        cwd: File.cwd!(),
-        exit: 0
-      }
-    ]
+    Domain.reset!()
+    order2 = Ash.create!(Order, %{sku: "ITEM-A", quantity: 2, amount: 500}, action: :place)
+    effects2 = :"qf_proc_effects_#{System.unique_integer([:positive])}"
+    {:ok, _} = Effects.start_link(name: effects2)
+    {:ok, s2} = Ets.start_link()
+    c2 = collab(worker_name: :"qf_proc_worker_#{System.unique_integer([:positive])}")
+    t2 = %{t | store: s2, order: order2, effects: effects2}
+    :ok = start(t2, c2, "f6c")
+    assert [{"f6c", {:parked, _}}] = Testing.drain(s2)
+    {:ok, fresh2} = rebuild(s2, "f6c", fn _ -> false end)
+    assert {:completed, _} = Ledger.drive(fresh2, "f6c")
+    assert PaymentServer.request_count(c2.payment) == 1
+    assert Standing.standing(standing_run(%{t2 | store: fresh2}, c2, "f6c")) == :alive
   end
 
   defp await_waiter(store, id, park_ref, victim) do
@@ -365,7 +321,7 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
             :ok
 
           {:DOWN, ^mref, :process, ^victim, reason} ->
-            flunk("attempt exited before parking a waiter: #{inspect(reason)}")
+            flunk("exited before park: #{inspect(reason)}")
         after
           5_000 -> flunk("attempt never parked a waiter")
         end
@@ -373,16 +329,10 @@ defmodule AshPPlan.Workflow.QualifiedFulfillmentProcessCourtTest do
     after
       Process.demonitor(mref, [:flush])
       :sys.remove(store, park_ref)
-
-      receive do
-        {:waiter_parked, ^park_ref} -> :ok
-      after
-        0 -> :ok
-      end
+      receive do: ({:waiter_parked, ^park_ref} -> :ok), after: (0 -> :ok)
     end
   end
 
-  # Re-seed a fresh store from persisted data only; `drop?` omits checkpoints (a lost write).
   defp rebuild(old, id, drop?) do
     persisted = Ets.get_run(old, id)
     ledger = Ets.standing(old, id)

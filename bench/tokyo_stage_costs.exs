@@ -337,9 +337,21 @@ rows = [
 ]
 
 rows = Enum.reverse(rows)
-IO.puts(JSON.encode!(%{schema: "ash_pplan/tokyo-stage-costs/1", date: "2026-10-03", rows: rows}))
+
+bench_json =
+  JSON.encode!(%{
+    schema: "ash_pplan/tokyo-stage-costs/1",
+    date: Date.utc_today() |> Date.to_iso8601(),
+    otp: System.otp_release(),
+    elixir: System.version(),
+    system: to_string(:erlang.system_info(:system_architecture)),
+    schedulers: System.schedulers_online(),
+    rows: rows
+  })
+
+IO.puts(bench_json)
 
 case System.argv() do
-  [path] -> File.write!(path, json)
+  [path] -> File.write!(path, bench_json)
   _ -> :ok
 end

@@ -232,7 +232,7 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
         boundary: is_map(segment) && Map.get(segment, :boundary_step)
       }
 
-      delta_uri = Gate.hash_ni_sha512(:erlang.term_to_binary(delta_payload))
+      delta_uri = Gate.hash_ni_sha512(:erlang.term_to_binary(delta_payload, [:deterministic]))
       new_uri = Gate.hash_ni_sha512(prior <> "|" <> delta_uri)
       issued_at = Keyword.get_lazy(opts, :issued_at, &Clock.now/0)
 
@@ -247,15 +247,13 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
         seal_mode: "SHA-512-CHAIN-PHASE0"
       }
 
-      digest = Gate.hash_ni_sha512(:erlang.term_to_binary(body))
+      digest = Gate.hash_ni_sha512(:erlang.term_to_binary(body, [:deterministic]))
       receipt = Map.put(body, :envelope_digest_ni, digest)
 
       with :ok <- Unwind.verify_pre_tau_forward_receipt(receipt),
            :ok <- maybe_record_in_durable_store(receipt, seg_name, opts),
            :ok <- maybe_invoke_persist_mfa(receipt, Keyword.get(opts, :persist_mfa)) do
         {:ok, receipt}
-      else
-        _ -> {:error, :"0xE897"}
       end
     end
   end
@@ -423,8 +421,10 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
   end
 
   defp wire_boundary_wait_for(dsl_state, boundary_name, fwd_name) do
-    case Enum.find(Dsl.reactor_steps(dsl_state), &(Map.get(&1, :name) == boundary_name)) do
-      nil ->
+    steps = Dsl.reactor_steps(dsl_state)
+
+    case Enum.find(steps, :__missing__, &(Map.get(&1, :name) == boundary_name)) do
+      :__missing__ ->
         dsl_state
 
       step when is_map(step) ->
@@ -647,7 +647,13 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
     end
   end
 
-  defp build_segment(idx, seg_steps, boundary, segmented?, cfg) do
+  # Compile-time Spark transformer contract: Reactor.Dsl.Step names, forward receipt
+  # steps, and compensator keys must be deterministic atoms (:seg_0,
+  # :__powl_forward_receipt_seg_0, :compensate_seg_0, ...). `idx` is strictly a
+  # non-negative integer 0..N-1 from `partition_segments/2` (never arbitrary user text),
+  # bounded by the number of :tau / INPUT_REQUIRED boundaries in the step list.
+  defp build_segment(idx, seg_steps, boundary, segmented?, cfg)
+       when is_integer(idx) and idx >= 0 do
     seg_name = :"seg_#{idx}"
     step_names = Enum.map(seg_steps, &Map.fetch!(&1, :name))
 
@@ -666,20 +672,22 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
       |> Enum.map(&extract_compensator_payload(&1, cfg))
       |> Enum.reject(&is_nil/1)
 
-    seg_known_comp = :"compensate_#{seg_name}"
-
-    known_comps =
+    {seg_known_comp, known_comps} =
       if payloads != [] do
-        base = %{seg_known_comp => {__MODULE__, :run_segment_compensator, [payloads]}}
+        comp_key = :"compensate_#{seg_name}"
+        base = %{comp_key => {__MODULE__, :run_segment_compensator, [payloads]}}
 
-        Enum.reduce(payloads, base, fn p, acc ->
-          case p.known_compensator do
-            nil -> acc
-            key -> Map.put(acc, key, {__MODULE__, :run_segment_compensator, [[p]]})
-          end
-        end)
+        comps =
+          Enum.reduce(payloads, base, fn p, acc ->
+            case p.known_compensator do
+              nil -> acc
+              key -> Map.put(acc, key, {__MODULE__, :run_segment_compensator, [[p]]})
+            end
+          end)
+
+        {comp_key, comps}
       else
-        %{}
+        {nil, %{}}
       end
 
     %{
@@ -694,7 +702,7 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
       forward_receipt_required?: forward_required?,
       forward_receipt_refusal: :"0xE897",
       forward_receipt_step: fwd_step,
-      known_compensator: if(payloads != [], do: seg_known_comp, else: nil),
+      known_compensator: seg_known_comp,
       compensator_payloads: payloads,
       known_compensators: known_comps
     }
@@ -975,11 +983,13 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
         apply(m, f, [args | a])
 
       true ->
-        :ok
+        {:error, {:missing_or_invalid_compensator, comp}}
     end
   end
 
-  defp execute_builtin_payload(%{kind: :ash_action}, _args, _ctx), do: :ok
+  defp execute_builtin_payload(%{kind: :ash_action, step: step}, _args, _ctx) do
+    {:error, {:unexecuted_ash_compensation, step}}
+  end
 
   defp call_undo_fun(fun, val, _args, _ctx) when is_function(fun, 1), do: fun.(val)
   defp call_undo_fun(fun, val, args, _ctx) when is_function(fun, 2), do: fun.(val, args)

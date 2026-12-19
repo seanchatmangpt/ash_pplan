@@ -12,12 +12,12 @@ defmodule AshPPlan.Chaos.KillBeforeReleaseClaimTest do
   never killed fires zero kills.
   """
   use ExUnit.Case, async: false
-  @moduletag :slow
   use ExUnitProperties
 
   alias AshPPlan.Test.Chaos.{Generators, Harness, Invariants}
 
   @moduletag :chaos
+  @moduletag :slow
   @moduletag timeout: 300_000
 
   setup do
@@ -48,7 +48,7 @@ defmodule AshPPlan.Chaos.KillBeforeReleaseClaimTest do
 
     killed = Harness.run(%{scenario | ops: [{:kill, :before_release_claim, 1}]})
     unarmed = Harness.run(%{scenario | ops: [:attempt]})
-    assert killed.fired in [0, 1]
+    assert killed.fired == 1
     assert unarmed.fired == 0
     assert killed.final_status == :completed
   end

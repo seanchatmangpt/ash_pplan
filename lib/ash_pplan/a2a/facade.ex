@@ -81,7 +81,7 @@ defmodule AshPPlan.A2A.Facade do
        to a state instead of refusing typed.
     5. An engine `{:refused, reason}` surfaces as `:working`, `:failed`, or an
        error tuple instead of the terminal `:rejected` state (courts:
-       `test/a2a_facade_status_mapping_test.exs`).
+       `test/a2a_facade_test.exs`).
   """
 
   alias AshPPlan.Reactor.Durable.{Engine, Run, Status}
@@ -232,6 +232,7 @@ defmodule AshPPlan.A2A.Facade do
       :taken -> {:ok, :working, :claim_held}
       :ended -> ended_state(store, key, opts)
       :not_found -> {:error, :no_such_run}
+      {:error, _} = err -> err
     end
   end
 
@@ -331,7 +332,7 @@ defmodule AshPPlan.A2A.Facade do
   def waiters(store, key, opts \\ []) do
     store_mod = Run.store_module(engine_opts(opts))
 
-    if function_exported?(store_mod, :waiters, 2) do
+    if Code.ensure_loaded?(store_mod) and function_exported?(store_mod, :waiters, 2) do
       store_mod
       |> apply(:waiters, [store, key])
       |> Enum.filter(&(&1.kind == :signal))
@@ -348,6 +349,7 @@ defmodule AshPPlan.A2A.Facade do
   defp ended_state(store, key, opts) do
     case Engine.fetch(store, key, engine_opts(opts)) do
       nil -> {:error, :no_such_run}
+      %{status: :failed} = record -> {:ok, to_state!(:failed), record.error}
       %{status: status} = record -> {:ok, to_state!(status), record.result}
     end
   end
@@ -360,6 +362,7 @@ defmodule AshPPlan.A2A.Facade do
         case waiters(store, key, opts) do
           [name] -> {:ok, name}
           [] -> {:error, :no_signal_waiter}
+          :unknown -> {:error, :unknown_waiters}
           names -> {:error, {:ambiguous_waiters, names}}
         end
 

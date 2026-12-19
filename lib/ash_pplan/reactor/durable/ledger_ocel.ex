@@ -32,10 +32,10 @@ defmodule AshPPlan.Reactor.Durable.LedgerOCEL do
 
   @spec events(term(), String.t(), keyword()) :: {:ok, [Event.t()]} | {:error, map()}
   def events(store, run_id, opts \\ []) do
-    opts = Keyword.put_new(opts, :store_module, AshPPlan.Reactor.Durable.Store.Ets)
-    mod = opts[:store_module]
+    mod = AshPPlan.Reactor.Durable.Run.store_module(opts)
+    opts = Keyword.put(opts, :store_module, mod)
 
-    if function_exported?(mod, :snapshot, 2) do
+    if Code.ensure_loaded?(mod) and function_exported?(mod, :snapshot, 2) do
       # O(1)-call snapshotted read: the store hands back the run and its standing
       # already seq-ascending from inside one GenServer message — no per-call sort.
       case mod.snapshot(store, run_id) do
@@ -64,11 +64,19 @@ defmodule AshPPlan.Reactor.Durable.LedgerOCEL do
     # only sample the clock when the run was never claimed. `:export` = legacy
     # export-time sampling.
     now =
-      with :stored <- Keyword.get(opts, :timestamps, :stored),
-           %DateTime{} = claimed <- Map.get(run, :claimed_at) do
-        claimed
-      else
-        _ -> Clock.now()
+      case {Keyword.get(opts, :timestamps, :stored), Map.get(run, :claimed_at)} do
+        {:stored, %DateTime{} = claimed} ->
+          claimed
+
+        {:stored, nil} ->
+          Clock.now()
+
+        {:export, _claimed_at} ->
+          Clock.now()
+
+        {mode, claimed_at} ->
+          raise ArgumentError,
+                "invalid timestamp anchor: #{inspect(mode)}, #{inspect(claimed_at)}"
       end
 
     run_ref = "run:" <> run.id
@@ -107,7 +115,8 @@ defmodule AshPPlan.Reactor.Durable.LedgerOCEL do
             undone: not is_nil(cp.undone_at),
             seq: cp.seq,
             output_digest:
-              AshPPlan.Digest.hash(:erlang.term_to_binary(cp.output)) |> AshPPlan.Digest.hex()
+              AshPPlan.Digest.hash(:erlang.term_to_binary(cp.output, [:deterministic]))
+              |> AshPPlan.Digest.hex()
           },
           subject_id: subject
         }
@@ -147,7 +156,7 @@ defmodule AshPPlan.Reactor.Durable.LedgerOCEL do
       {:ok,
        events
        |> Enum.map(&{&1.id, &1.activity, &1.attributes})
-       |> :erlang.term_to_binary()
+       |> :erlang.term_to_binary([:deterministic])
        |> then(&AshPPlan.Digest.hash(&1))
        |> AshPPlan.Digest.hex()}
     end

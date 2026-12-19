@@ -66,7 +66,7 @@ defmodule AshPPlan.Reactor.Durable.Checkpointed do
   defp pre_check(arguments, context, options) do
     case options[:health_gate] do
       module when is_atom(module) and not is_nil(module) ->
-        if function_exported?(module, :pre_check, 2) do
+        if Code.ensure_loaded?(module) and function_exported?(module, :pre_check, 2) do
           case module.pre_check(arguments, context) do
             :ok -> :ok
             # {:ok, _} admits too (gates may report detail alongside admission)
@@ -89,7 +89,7 @@ defmodule AshPPlan.Reactor.Durable.Checkpointed do
   defp post_telemetry(value, arguments, context, options) do
     case options[:health_gate] do
       module when is_atom(module) and not is_nil(module) ->
-        if function_exported?(module, :post_telemetry, 3) do
+        if Code.ensure_loaded?(module) and function_exported?(module, :post_telemetry, 3) do
           case module.post_telemetry(value, arguments, context) do
             :ok -> :ok
             {:ok, _} -> :ok
@@ -170,6 +170,9 @@ defmodule AshPPlan.Reactor.Durable.Checkpointed do
               :ok
           end
         end
+
+      other ->
+        other
     end
   end
 
@@ -256,4 +259,155 @@ defmodule AshPPlan.Reactor.Durable.Checkpointed do
       topic: run_id
     )
   end
+end
+
+defmodule AshPPlan.Reactor.Durable.Verifier do
+  @moduledoc """
+  Refuses a reactor that nests a durable wait step inside a composite that runs a private reactor.
+
+  `group`, `around`, `recurse` and `compose` run their steps inline in a reactor of their own,
+  which never reaches the outer plan: such a step holds no checkpoint and cannot halt to park.
+  Rather than let it fail obscurely at run time, the plan is walked before it runs and refused
+  loudly with `%{reason: :durable_step_in_nesting_composite, composite: name, step: name}`.
+
+  Design derived from mbuhot/magma (MIT per its mix.exs).
+  """
+
+  @nesting [Reactor.Step.Group, Reactor.Step.Around, Reactor.Step.Recurse, Reactor.Step.Compose]
+  @durable [
+    AshPPlan.Reactor.Durable.Steps.Await,
+    AshPPlan.Reactor.Durable.Steps.Poll,
+    AshPPlan.Reactor.Durable.Steps.Dispatch
+  ]
+
+  @spec verify(Reactor.t()) :: :ok | {:error, map()}
+  def verify(%Reactor{steps: steps}) do
+    Enum.find_value(steps, :ok, fn step ->
+      case check(step, nil) do
+        :ok -> nil
+        error -> error
+      end
+    end)
+  end
+
+  defp check(%Reactor.Step{} = step, composite) do
+    case safe_unwrap(step) do
+      {:error, _} = error -> error
+      {:ok, {module, _opts}} -> check_module(step, module, composite)
+    end
+  end
+
+  defp check(_other, _composite), do: :ok
+
+  defp check_module(step, module, composite) do
+    cond do
+      composite != nil and module in @durable ->
+        {:error,
+         %{
+           reason: :durable_step_in_nesting_composite,
+           composite: composite,
+           step: step.name,
+           module: module
+         }}
+
+      true ->
+        composite = if module in @nesting, do: composite || step.name, else: composite
+
+        case nested(step) do
+          {:ok, nested} ->
+            Enum.find_value(nested, :ok, fn child ->
+              case check(child, composite) do
+                :ok -> nil
+                error -> error
+              end
+            end)
+
+          {:error, _} = error ->
+            error
+        end
+    end
+  end
+
+  defp safe_unwrap(%Reactor.Step{impl: impl} = step) do
+    {:ok, unwrap(impl)}
+  rescue
+    e in [FunctionClauseError, KeyError] ->
+      {:error, %{reason: :unverifiable_nesting, step: step.name, exception: e}}
+  end
+
+  # Children a step carries: what `nested_steps/1` reports (map, switch) plus the steps or
+  # reactors held in its options (group, around, recurse and compose keep theirs there).
+  defp nested(%Reactor.Step{impl: impl} = step) do
+    {module, opts} = unwrap(impl)
+
+    declared =
+      if Code.ensure_loaded?(module) and function_exported?(module, :nested_steps, 1),
+        do: module.nested_steps(opts),
+        else: []
+
+    {:ok, declared ++ Enum.flat_map(opts, fn {_key, value} -> held(value) end)}
+  rescue
+    e in [FunctionClauseError, UndefinedFunctionError, Protocol.UndefinedError, KeyError] ->
+      {:error, %{reason: :unverifiable_nesting, step: step.name, exception: e}}
+  end
+
+  defp held(%Reactor{steps: steps}), do: steps
+
+  defp held([%Reactor.Step{} | _] = steps), do: Enum.filter(steps, &is_struct(&1, Reactor.Step))
+  defp held(_), do: []
+
+  # Look through a Checkpointed wrapper to the step it carries.
+  defp unwrap({AshPPlan.Reactor.Durable.Checkpointed, opts}),
+    do: opts |> Keyword.fetch!(:durable_inner) |> normalize()
+
+  defp unwrap(impl), do: normalize(impl)
+
+  defp normalize({m, o}), do: {m, o}
+  defp normalize(m) when is_atom(m), do: {m, []}
+end
+
+defmodule AshPPlan.Reactor.Durable.Middleware do
+  @moduledoc """
+  Reactor middleware of a durable run.
+
+  A step failure that nothing can compensate is written to the run's row from here, before the
+  rollback it triggers takes anything back, so an attempt that finds a rollback under way
+  still has the cause on record (first error wins: the guarded `:unwinding` transition is
+  refused once the run is already rolling back).
+
+  Design derived from mbuhot/magma (MIT per its mix.exs).
+  """
+  use Reactor.Middleware
+
+  alias AshPPlan.Reactor.Durable.Run
+
+  @impl true
+  def event({:run_error, error}, step, context) do
+    unless Reactor.Step.can?(step, :compensate), do: Run.record_error(context, error)
+    :ok
+  end
+
+  def event({:compensate_error, error}, _step, context), do: Run.record_error(context, error)
+  def event(_event, _step, _context), do: :ok
+end
+
+defmodule AshPPlan.Reactor.Durable.ChildError do
+  @moduledoc """
+  How a dispatched child's failure reaches the run that dispatched it.
+
+  `run_id` names the child, `error` is the child's own error. A chain of dispatches nests one of
+  these inside the next, so the outermost message reads down to the cause.
+
+  Design derived from mbuhot/magma (MIT per its mix.exs).
+  """
+  defexception [:run_id, :error]
+
+  @type t :: %__MODULE__{run_id: String.t(), error: term()}
+
+  @impl true
+  def message(%__MODULE__{run_id: run_id, error: error}),
+    do: "child run #{run_id} failed: #{describe(error)}"
+
+  defp describe(error) when is_exception(error), do: Exception.message(error)
+  defp describe(error), do: inspect(error)
 end

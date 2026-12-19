@@ -85,7 +85,7 @@ defmodule Bench.FleetSoak do
       events_us_per_event: events_us / @iters / event_count,
       export_us_per_event: export_us / @iters / event_count,
       digest_us_per_event: digest_us / @iters / event_count,
-      validate_us_per_event: validate_us / @iters / event_count,
+      validate_us_per_call: validate_us / @iters,
       ingest_us_per_event: ingest_us / @iters / event_count,
       mem_write_mb: mem_write / 1_048_576
     }
@@ -93,11 +93,15 @@ defmodule Bench.FleetSoak do
 
   defp timed(f) do
     :erlang.garbage_collect()
-    before_mem = :erlang.memory(:processes)
+    before_mem = total_vm_mem()
     {us, _} = :timer.tc(f)
     :erlang.garbage_collect()
-    after_mem = :erlang.memory(:processes)
+    after_mem = total_vm_mem()
     {us, max(after_mem - before_mem, 0)}
+  end
+
+  defp total_vm_mem do
+    :erlang.memory(:processes) + :erlang.memory(:ets) + :erlang.memory(:binary)
   end
 
   defp tap_row(r) do

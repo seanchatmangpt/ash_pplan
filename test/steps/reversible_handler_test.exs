@@ -64,7 +64,7 @@ defmodule AshPPlan.Steps.ReversibleHandlerTest do
 
   # steps: [{name, opts}] chained linearly; each step receives :log plus the
   # previous step's result as :prev.
-  defp build_chain(steps, extra_step_opts \\ []) do
+  defp build_chain(steps, extra_step_opts) do
     reactor = Reactor.Builder.new() |> ok!(&Reactor.Builder.add_input(&1, :log))
 
     {reactor, _prev} =

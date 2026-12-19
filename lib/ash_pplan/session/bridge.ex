@@ -32,11 +32,13 @@ defmodule AshPPlan.Session.Bridge do
         {:error, :no_such_run}
 
       _record ->
-        {:ok, _waiter} = mod.park(store, run_id, name, :signal, nil, [])
-
         case mod.transition(store, run_id, [:pending, :waiting, :polling], :waiting, %{}) do
-          {:ok, _} -> hydrate(store, run_id, opts)
-          {:error, reason} -> {:error, reason}
+          {:ok, _} ->
+            {:ok, _waiter} = mod.park(store, run_id, name, :signal, nil, [])
+            hydrate(store, run_id, opts)
+
+          {:error, reason} ->
+            {:error, reason}
         end
     end
   end
@@ -73,14 +75,19 @@ defmodule AshPPlan.Session.Bridge do
   def signal(store, run_id, name, payload, opts \\ []) when is_binary(name) do
     mod = Run.store_module(opts)
 
-    with %{} <- mod.get_run(store, run_id) || {:error, :no_such_run},
+    with %{} = record <- mod.get_run(store, run_id) || {:error, :no_such_run},
+         false <- AshPPlan.Reactor.Durable.Status.terminal?(record.status),
          :ok <- require_waiter(mod, store, run_id, name),
          :ok <- require_first_delivery(mod, store, run_id, name),
          {:ok, sig} <- Engine.signal(store, run_id, name, payload, opts) do
       _ = Engine.wake(store, run_id, opts)
-      status = mod.get_run(store, run_id).status
-      {:ok, %{signal: sig, status: status}}
+
+      case mod.get_run(store, run_id) do
+        nil -> {:error, :no_such_run}
+        after_rec -> {:ok, %{signal: sig, status: after_rec.status}}
+      end
     else
+      true -> {:error, :terminal}
       {:error, _} = err -> err
     end
   end

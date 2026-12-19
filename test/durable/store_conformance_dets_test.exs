@@ -64,11 +64,6 @@ defmodule AshPPlan.Reactor.Durable.StoreConformanceAntiVacuityTest do
         defdelegate signals(s, i), to: Ets
         defdelegate renew_claim(s, i, c, l), to: Ets
         defdelegate mark_undone(s, i, k, n), to: Ets
-        defdelegate park(s, i, n, k, d, o), to: Ets
-        defdelegate get_waiter(s, i, n), to: Ets
-        defdelegate waiters(s, i), to: Ets
-        defdelegate release(s, i, n), to: Ets
-        defdelegate release_all(s, i), to: Ets
         defoverridable AshPPlan.Reactor.Durable.Store.behaviour_info(:callbacks)
       end
     end

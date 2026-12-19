@@ -104,6 +104,7 @@ for spec in "${RECIPES[@]}"; do
     --out "$out")
   if [ -n "$foreach" ]; then args+=(--for-each "$foreach"); fi
 
+  pack_fail=0
   for ext in md json; do
     # the report's parent directory must exist (dep gotcha: bare File.write! otherwise)
     mkdir -p "$(dirname "${report_md%.*}.$ext")"
@@ -111,11 +112,12 @@ for spec in "${RECIPES[@]}"; do
       echo "FAIL $pack: sync run ($ext) exited nonzero; log /tmp/adopt3-${pack}-${ext}.log" >&2
       tail -5 "/tmp/adopt3-${pack}-${ext}.log" >&2
       fail=1
-      continue
+      pack_fail=1
+      break
     fi
   done
 
-  if [ "$fail" -eq 0 ]; then
+  if [ "$pack_fail" -eq 0 ]; then
     if python3 bin/.ggen-engine-report-parse.py "$report_json"; then
       echo "OK   $pack — engines agree (canonical) — $report_md"
     else

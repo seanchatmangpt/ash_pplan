@@ -7,11 +7,6 @@ loud_skips =
     [
       if(System.find_executable("cargo") == nil,
         do: "cargo not on PATH (protocol_court stateright witness); install a Rust toolchain"
-      ),
-      if(
-        System.find_executable("id") != nil and
-          String.trim(elem(System.cmd("id", ["-u"]), 0)) == "0",
-        do: "running as root (dets_crash_court permission-denied court skips); run as non-root"
       )
     ],
     &is_nil/1
@@ -25,8 +20,9 @@ if loud_skips != [] and System.get_env("ASH_PPLAN_LOUD_SKIP_STRICT") == "1" do
 end
 
 # Two tiers (budgets: fast <= 5s, full <= 30s wall). `mix test` is the fast tier and
-# excludes `:slow`; `ASH_PPLAN_TIER=full mix test` (alias: `mix test.full`) runs every
-# test with no exclusion. Anything tagged `:slow` must still fit the full budget.
+# excludes `:slow` plus hardware/external-oracle tags; `ASH_PPLAN_TIER=full mix test`
+# (alias: `mix test.full`) excludes `:demonstration_court`, `:hsm_hardware`, and
+# `:external_oracle`. Anything tagged `:slow` must still fit the full budget.
 tier_env = System.get_env("ASH_PPLAN_TIER")
 
 if tier_env not in [nil, "full"] do
@@ -46,11 +42,16 @@ tier_exclude =
     do: [:demonstration_court, :hsm_hardware, :external_oracle],
     else: [:slow, :hsm_hardware, :external_oracle]
 
-if tier == :full do
-  IO.puts(
-    :stderr,
-    "EXCLUDED: demonstration_court (recursive whole-suite run; use bin/demonstrate)"
-  )
+for tag <- tier_exclude do
+  detail =
+    case tag do
+      :demonstration_court -> "recursive whole-suite run; use bin/demonstrate"
+      :slow -> "fast tier; run mix test.full to include"
+      :hsm_hardware -> "requires physical HSM hardware"
+      :external_oracle -> "requires external oracle daemon/tool (e.g. TLC / Airbus oracle)"
+    end
+
+  IO.puts(:stderr, "EXCLUDED: #{tag} (#{detail})")
 end
 
 ExUnit.after_suite(fn counts ->
@@ -60,7 +61,7 @@ ExUnit.after_suite(fn counts ->
 
   case tier do
     :full -> IO.puts("TIER=full " <> line)
-    :fast -> IO.puts("TIER=fast excluded=#{counts[:excluded]}")
+    :fast -> IO.puts("TIER=fast " <> line)
   end
 end)
 

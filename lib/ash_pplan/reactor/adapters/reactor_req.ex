@@ -39,7 +39,12 @@ defmodule AshPPlan.Reactor.Adapters.ReactorReq do
   def apply_policy(arguments, policy \\ @policy) do
     ceiling = Keyword.fetch!(policy, :receive_timeout)
     cap = Keyword.fetch!(policy, :max_body_bytes)
-    timeout = min(Keyword.get(arguments, :receive_timeout) || ceiling, ceiling)
+
+    timeout =
+      case Keyword.get(arguments, :receive_timeout) do
+        t when is_integer(t) and t > 0 -> min(t, ceiling)
+        _ -> ceiling
+      end
 
     arguments
     |> Keyword.merge(
@@ -52,17 +57,31 @@ defmodule AshPPlan.Reactor.Adapters.ReactorReq do
 
   defp capped_into(cap) do
     fn {:data, data}, {req, resp} ->
-      have = IO.iodata_length(resp.body || "")
+      {chunks, have} =
+        case Map.get(resp.private, :ash_pplan_body_acc) do
+          {c, h} ->
+            {c, h}
+
+          nil ->
+            {if(resp.body in [nil, ""], do: [], else: [resp.body]),
+             IO.iodata_length(resp.body || "")}
+        end
 
       if have + byte_size(data) > cap do
         keep = binary_part(data, 0, max(cap - have, 0))
+        body = [keep | chunks] |> Enum.reverse() |> IO.iodata_to_binary()
 
         {:halt,
          {req,
-          %{resp | body: IO.iodata_to_binary([resp.body || "", keep])}
+          %{resp | body: body}
           |> Req.Response.put_private(:ash_pplan_body_truncated, true)}}
       else
-        {:cont, {req, %{resp | body: IO.iodata_to_binary([resp.body || "", data])}}}
+        new_chunks = [data | chunks]
+
+        {:cont,
+         {req,
+          %{resp | body: IO.iodata_to_binary(Enum.reverse(new_chunks))}
+          |> Req.Response.put_private(:ash_pplan_body_acc, {new_chunks, have + byte_size(data)})}}
       end
     end
   end

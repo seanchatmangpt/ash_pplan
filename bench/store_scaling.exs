@@ -69,24 +69,28 @@ defmodule Bench.StoreScaling do
   defp signal_dispatch_ops_per_s(impl, store, run_id, readers) do
     rounds = 25
     signals = for i <- 1..readers, do: "sig-#{readers}-#{i}"
-
-    Enum.each(signals, fn name ->
-      {:ok, _} = impl.deliver_signal(store, run_id, name, nil)
-    end)
+    parent = self()
 
     tasks =
       Enum.map(signals, fn name ->
         Task.async(fn ->
-          # re-deliver on each round so consume_signal always has a pending signal
-          Enum.each(1..rounds, fn _ ->
-            {:ok, sig} = impl.deliver_signal(store, run_id, name, nil)
-            {:ok, _} = impl.consume_signal(store, sig.id, now())
-          end)
+          receive do
+            :go ->
+              Enum.each(1..rounds, fn _ ->
+                {:ok, sig} = impl.deliver_signal(store, run_id, name, nil)
+                {:ok, _} = impl.consume_signal(store, sig.id, now())
+              end)
+          end
         end)
       end)
 
-    {us, _} = :timer.tc(fn -> Enum.each(tasks, &Task.await(&1, :infinity)) end)
+    {us, _} =
+      :timer.tc(fn ->
+        Enum.each(tasks, &send(&1.pid, :go))
+        Enum.each(tasks, &Task.await(&1, :infinity))
+      end)
 
+    _ = parent
     rate(readers * rounds, us)
   end
 
@@ -101,7 +105,8 @@ defmodule Bench.StoreScaling do
   end
 
   defp start_store(:dets, n) do
-    path = ~c"/tmp/ash_pplan_bench_dets_#{n}.dets"
+    suffix = System.unique_integer([:positive])
+    path = String.to_charlist("/tmp/ash_pplan_bench_dets_#{n}_#{suffix}.dets")
     File.rm(path)
     File.rm(path ++ ~c".tmp")
     {:ok, pid} = Dets.start_link(path: path)
@@ -117,8 +122,14 @@ defmodule Bench.StoreScaling do
   defp timed(f), do: elem(:timer.tc(f), 0)
 
   defp median_us(f, times) do
-    samples = for _ <- 1..times, do: elem(:timer.tc(f), 0)
-    samples |> Enum.sort() |> Enum.at(div(times, 2))
+    sorted = for(_ <- 1..times, do: elem(:timer.tc(f), 0)) |> Enum.sort()
+    mid = div(times, 2)
+
+    if rem(times, 2) == 0 do
+      (Enum.at(sorted, mid - 1) + Enum.at(sorted, mid)) / 2
+    else
+      Enum.at(sorted, mid)
+    end
   end
 
   defp rate(ops, us) when us > 0, do: round(ops / (us / 1_000_000))

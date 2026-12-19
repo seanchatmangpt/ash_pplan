@@ -5,17 +5,13 @@ defmodule AshPPlan.ThrottleCompileTest do
 
   @moduletag :slow
 
-  defmodule Noop do
-    use Reactor.Step
-    @impl true
-    def run(_a, _c, _o), do: {:ok, :done}
-  end
+  alias AshPPlan.Reactor.Steps.Telemetry
 
   defp compile(body) do
     mod = Module.concat(__MODULE__, "R#{System.unique_integer([:positive])}")
 
-    ExUnit.CaptureIO.capture_io(:stderr, fn ->
-      result =
+    {result, _io} =
+      ExUnit.CaptureIO.with_io(:stderr, fn ->
         try do
           Code.compile_string("""
           defmodule #{inspect(mod)} do
@@ -28,16 +24,10 @@ defmodule AshPPlan.ThrottleCompileTest do
         rescue
           e -> {:raised, e}
         end
+      end)
 
-      send(self(), {:r, result})
-    end)
-
-    receive do
-      {:r, r} -> r
-    end
+    result
   end
-
-  defp steps, do: "step :a, #{inspect(Noop)}\nstep :b, #{inspect(Noop)}"
 
   defp graph(extra) do
     """
@@ -48,38 +38,22 @@ defmodule AshPPlan.ThrottleCompileTest do
       edge :b, :end
       #{extra}
     end
-    #{steps()}
+    step :a, #{inspect(Telemetry)}
+    step :b, #{inspect(Telemetry)}
     """
   end
 
   setup_all do
     %{
       acyclic: compile(graph("")),
-      back_edge: compile(graph("edge :b, :a")),
-      retry:
-        compile("""
-        powl do
-          kind :choice_graph
-          edge :start, :a
-          edge :a, :b
-          edge :b, :a
-          edge :b, :end
-        end
-        #{steps()}
-        """)
+      cyclic: compile(graph("edge :b, :a"))
     }
   end
 
-  test "acyclic choice graph compiles; the same graph plus a back edge is refused", ctx do
+  test "acyclic choice graph compiles; adding a back edge fails with the exact error", ctx do
     assert :ok = ctx.acyclic
 
-    # Falsifier: proves the extension is active, so the :ok above is not vacuous.
-    assert {:raised, %Spark.Error.DslError{message: msg}} = ctx.back_edge
-    assert msg =~ "POWL throttle: cyclic choice-graph retry"
-  end
-
-  test "cyclic choice-graph retry fails compile with the exact error", ctx do
-    assert {:raised, %Spark.Error.DslError{message: msg}} = ctx.retry
+    assert {:raised, %Spark.Error.DslError{message: msg}} = ctx.cyclic
 
     assert msg =~
              "POWL throttle: cyclic choice-graph retry :a -> :b -> :a; " <>

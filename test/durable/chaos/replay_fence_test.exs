@@ -44,9 +44,8 @@ end
 
 defmodule AshPPlan.Reactor.Durable.ReplayFence.FenceStore do
   @moduledoc """
-  A real `AshPPlan.Reactor.Durable.Store` (hand-written, not a mock): every
-  callback delegates to the ETS store; the armed boundaries fire inside
-  `claim/5` and `record/6`. All state lives in the real ETS store.
+  Real `AshPPlan.Reactor.Durable.Store` delegating to `Store.Ets` with kill boundaries
+  in `claim/5` and `record/6`.
   """
   @behaviour AshPPlan.Reactor.Durable.Store
 
@@ -54,16 +53,45 @@ defmodule AshPPlan.Reactor.Durable.ReplayFence.FenceStore do
   alias AshPPlan.Reactor.Durable.Store.Ets
 
   @impl true
-  def start_run(s, a), do: Ets.start_run(s, a)
-
+  defdelegate start_run(s, a), to: Ets
   @impl true
-  def get_run(s, id), do: Ets.get_run(s, id)
-
+  defdelegate get_run(s, id), to: Ets
   @impl true
-  def list_runs(s), do: Ets.list_runs(s)
-
+  defdelegate list_runs(s), to: Ets
   @impl true
-  def transition(s, id, from, to, attrs), do: Ets.transition(s, id, from, to, attrs)
+  defdelegate transition(s, id, from, to, attrs), to: Ets
+  @impl true
+  defdelegate release_claim(s, id, claimer), to: Ets
+  @impl true
+  defdelegate checkpoints(s, id), to: Ets
+  @impl true
+  defdelegate standing(s, id), to: Ets
+  @impl true
+  defdelegate claim_undo(s, id, key, now), to: Ets
+  @impl true
+  defdelegate mark_undone(s, id, key, now), to: Ets
+  @impl true
+  defdelegate release_undo(s, id, key), to: Ets
+  @impl true
+  defdelegate take_signal(s, id, name, step_key, label, meta, now), to: Ets
+  @impl true
+  defdelegate deliver_signal(s, id, name, payload), to: Ets
+  @impl true
+  defdelegate pending_signal(s, id, name), to: Ets
+  @impl true
+  defdelegate consume_signal(s, sid, now), to: Ets
+  @impl true
+  defdelegate park(s, id, name, kind, deadline, opts), to: Ets
+  @impl true
+  defdelegate get_waiter(s, id, name), to: Ets
+  @impl true
+  defdelegate waiters(s, id), to: Ets
+  @impl true
+  defdelegate release(s, id, name), to: Ets
+  @impl true
+  defdelegate release_all(s, id), to: Ets
+  @impl true
+  defdelegate signals(s, id), to: Ets
 
   @impl true
   def claim(s, id, claimer, lease, now) do
@@ -73,62 +101,15 @@ defmodule AshPPlan.Reactor.Durable.ReplayFence.FenceStore do
   end
 
   @impl true
-  def release_claim(s, id, claimer), do: Ets.release_claim(s, id, claimer)
-
-  @impl true
-  def checkpoints(s, id), do: Ets.checkpoints(s, id)
-
-  @impl true
-  def standing(s, id), do: Ets.standing(s, id)
-
-  @impl true
   def record(s, id, key, label, output, meta) do
     result = Ets.record(s, id, key, label, output, meta)
 
-    # `$intent` rows are intent metadata, not the effect's checkpoint: the
-    # :after_record kill boundary fires only on OUTPUT records, so an intent
-    # record can never satisfy the "record survived" premise.
+    # `$intent` rows are metadata, not effect checkpoints; :after_record fires on output rows only.
     unless AshPPlan.Reactor.Durable.Key.intent_row?(%{label: label}),
       do: FenceKill.maybe_kill(:after_record)
 
     result
   end
-
-  @impl true
-  def claim_undo(s, id, key, now), do: Ets.claim_undo(s, id, key, now)
-
-  @impl true
-  def mark_undone(s, id, key, now), do: Ets.mark_undone(s, id, key, now)
-
-  @impl true
-  def release_undo(s, id, key), do: Ets.release_undo(s, id, key)
-
-  @impl true
-  def deliver_signal(s, id, name, payload), do: Ets.deliver_signal(s, id, name, payload)
-
-  @impl true
-  def pending_signal(s, id, name), do: Ets.pending_signal(s, id, name)
-
-  @impl true
-  def consume_signal(s, sid, now), do: Ets.consume_signal(s, sid, now)
-
-  @impl true
-  def park(s, id, name, kind, deadline, opts), do: Ets.park(s, id, name, kind, deadline, opts)
-
-  @impl true
-  def get_waiter(s, id, name), do: Ets.get_waiter(s, id, name)
-
-  @impl true
-  def waiters(s, id), do: Ets.waiters(s, id)
-
-  @impl true
-  def release(s, id, name), do: Ets.release(s, id, name)
-
-  @impl true
-  def release_all(s, id), do: Ets.release_all(s, id)
-
-  @impl true
-  def signals(s, id), do: Ets.signals(s, id)
 end
 
 defmodule AshPPlan.Reactor.Durable.ReplayFence.FenceEffect do
@@ -343,43 +324,33 @@ defmodule AshPPlan.Reactor.Durable.ReplayFenceTest do
   # -- model / bindings ------------------------------------------------------
 
   defp model do
-    tasks = [
-      %{
-        id: :fx_a,
-        capability: "domain.alpha",
-        depends_on: [],
-        outcomes: [:success],
-        terminal_outcomes: [:success]
-      },
-      %{
-        id: :fx_b,
-        capability: "domain.beta",
-        depends_on: [:fx_a],
-        outcomes: [:success],
-        terminal_outcomes: [:success]
-      },
-      %{
-        id: :fx_c,
-        capability: "domain.gamma",
-        depends_on: [:fx_b],
-        outcomes: [:success],
-        terminal_outcomes: [:success]
-      }
-    ]
+    tasks =
+      for {id, cap, deps} <- [
+            {:fx_a, "domain.alpha", []},
+            {:fx_b, "domain.beta", [:fx_a]},
+            {:fx_c, "domain.gamma", [:fx_b]}
+          ] do
+        %{
+          id: id,
+          capability: cap,
+          depends_on: deps,
+          outcomes: [:success],
+          terminal_outcomes: [:success]
+        }
+      end
 
-    AshPPlan.Workflow.Model.new(
-      name: "replay_fence_chain",
-      goal: "fx_done",
-      tasks: tasks,
-      methods: [%{id: :chain, task: "fx_done", subtasks: [:fx_a, :fx_b, :fx_c]}]
-    )
-    |> case do
-      {:ok, m} -> m
-      {:error, e} -> raise "court model invalid: #{inspect(e)}"
-    end
+    {:ok, m} =
+      AshPPlan.Workflow.Model.new(
+        name: "replay_fence_chain",
+        goal: "fx_done",
+        tasks: tasks,
+        methods: [%{id: :chain, task: "fx_done", subtasks: [:fx_a, :fx_b, :fx_c]}]
+      )
+
+    m
   end
 
-  defp bindings(kill_point, use_token \\ false) do
+  defp bindings(kill_point, use_token) do
     ops = [
       fx_a: {:fx_a_op, "domain.alpha"},
       fx_b: {:fx_b_op, "domain.beta"},

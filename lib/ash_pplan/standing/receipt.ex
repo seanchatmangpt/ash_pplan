@@ -37,9 +37,25 @@ defmodule AshPPlan.Standing.Receipt do
   @do_ceilings ["DO"]
 
   # Compile-time field string -> atom map; runtime never mints atoms from field names.
-  @field_atoms (for {name, _, keys} <- @fields, s <- [name | keys], into: %{} do
-                  {s, String.to_atom(s)}
-                end)
+  @field_atoms %{
+    "identity" => :identity,
+    "run_id" => :run_id,
+    "subject" => :subject,
+    "authority" => :authority,
+    "actor" => :actor,
+    "ceiling" => :ceiling,
+    "grant" => :grant,
+    "consequence" => :consequence,
+    "commits" => :commits,
+    "files_changed" => :files_changed,
+    "remote_effects" => :remote_effects,
+    "replay" => :replay,
+    "commands" => :commands,
+    "ledger_digest" => :ledger_digest,
+    "standing" => :standing,
+    "derived_from" => :derived_from,
+    "value" => :value
+  }
 
   @type t :: %__MODULE__{
           identity: map() | nil,

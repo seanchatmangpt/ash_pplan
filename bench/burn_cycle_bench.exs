@@ -136,24 +136,28 @@ defmodule Bench.BurnCycle do
         {us, _} =
           :timer.tc(fn ->
             Enum.each(run_ids, fn run_id ->
-              {:ok, _} = Engine.start(store, attrs(run_id, model, bindings))
+              {:ok, _} =
+                Engine.start(store, attrs(run_id, model, bindings), store_module: impl(kind))
+
               {:completed, _} = Engine.attempt(store, run_id, opts)
               :ok
             end)
           end)
 
         fx_total = fx_total + @runs_per_cycle
-        total_cp = cycle * @runs_per_cycle * @tasks_per_run
+        total_step_cp = cycle * @runs_per_cycle * @tasks_per_run
+        total_ledger_rows = total_step_cp * 2
 
-        # each run executes task t1 exactly once
+        # each run executes every task t1..t20 exactly once
         assert_fx(fx, fx_total)
 
         row = %{
           cycle: cycle,
           runs: @runs_per_cycle,
           cumulative_runs: cycle * @runs_per_cycle,
-          cumulative_checkpoints: total_cp,
-          wall_ms: div(us, 1000),
+          cumulative_checkpoints: total_step_cp,
+          cumulative_ledger_rows: total_ledger_rows,
+          wall_ms: Float.round(us / 1000, 2),
           orders_per_s: Float.round(@runs_per_cycle / (us / 1_000_000), 1)
         }
 
@@ -166,17 +170,26 @@ defmodule Bench.BurnCycle do
         {row, fx_total}
       end)
 
+    total_all_effects = Effects.all(fx) |> Map.values() |> Enum.sum()
     cleanup.()
     Agent.stop(fx)
 
-    %{store: kind, cycles: cycle_rows, total_effects: total_effects}
+    %{
+      store: kind,
+      cycles: cycle_rows,
+      total_runs: total_effects,
+      total_effects: total_all_effects
+    }
   end
 
   defp assert_fx(fx, expected) do
-    n = Effects.count(fx, :t1)
+    for i <- 1..@tasks_per_run do
+      task = :"t#{i}"
+      n = Effects.count(fx, task)
 
-    if n != expected do
-      raise "effect counter drifted: t1=#{n}, expected #{expected}"
+      if n != expected do
+        raise "effect counter drifted: #{task}=#{n}, expected #{expected}"
+      end
     end
   end
 

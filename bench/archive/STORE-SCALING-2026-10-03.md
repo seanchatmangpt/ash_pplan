@@ -36,8 +36,8 @@ Note: ets write at n=100 (52k vs 458k) is first-batch warmup on the tiny run, no
 1. **Dets write ceiling ~600 ops/s, degrading to 145 at 10k checkpoints.** Every call
    (read or write) is followed by `:dets.sync/1` (`store/dets.ex:112`), so throughput is
    sync-bound and flat — and degrades as the file grows (auto-repair/rehash cost grows
-   with file size). ~800x gap vs Ets (490k ops/s) at 10k.
-2. **Dets concurrent signal dispatch collapses: 313 -> 45 ops/s from N=1 to N=32 at 1k
+   with file size). ~3,378x gap vs Ets (490k ops/s) at 10k (~765x at 1k).
+2. **Dets concurrent signal dispatch collapses: 295 -> 45 ops/s from N=1 to N=32 at 1k
    checkpoints (ets: flat at ~180-210k).** The store mailbox is a single serialization
    point for both stores; DETS's per-call `sync` turns the shared GenServer into a
    sync-per-dispatch bottleneck, and contention amplifies it.

@@ -474,7 +474,7 @@ actions/resource transitions; Reactor executes the graph; receipts observe conse
 
 `AshPPlan.FrontierEvidence.from_control_plane/3` is a deterministic FrontierEvidence v1 projection
 of control-plane data: it takes already-resolved control-plane descriptors and FOND validation
-results and emits a schema-`frontier-evidence/v1`, content-addressed (`sha256:` `artifact_hash`)
+results and emits a schema-`frontier-evidence/v1`, content-addressed (`ni:///sha-512;` `artifact_hash`)
 evidence envelope carrying a `CONSTRUCT` authority ceiling, for a downstream admission court. The
 adapter refuses nothing and actuates nothing: no Ash action, lifecycle transition, Oban
 job scheduling, Reactor execution, or durable run attempt.
@@ -522,7 +522,7 @@ plan is `test/support/marketplace_sim/lifecycle_plan.ttl`. See `docs/gcp-lifecyc
 
 ## Simulation and dashboard surfaces
 
-- Marketplace sim courts: `test/support/marketplace_sim/metering_billing_court_test.exs` and
+- Marketplace sim courts: `test/marketplace_sim/metering_billing_court_test.exs` and
   `test/support/marketplace_sim/pubsub_portal_court_test.exs`.
 - Lifecycle plan structural and execution court: `test/courts/gcp_lifecycle_plan_court_test.exs`.
 - Petal web dashboard: GCP lifecycle explorer (`/`) and real-time fleet dashboard (`/dashboard`,
@@ -534,7 +534,7 @@ plan is `test/support/marketplace_sim/lifecycle_plan.ttl`. See `docs/gcp-lifecyc
 - Protocol court: TLA+, Stateright and Elixir transition surfaces rendered from one protocol-court
   pack ontology; manufacture with `bin/manufacture-protocol-court`, gate with
   `test/durable/protocol_court_test.exs`.
-- Pack-inventory court (`ggen.toml` against on-disk packs): `test/courts/pack_inventory_court_test.exs`.
+- Pack-inventory court (`ggen.toml` against on-disk packs): `test/courts/pack_inventory_court_test.exs` (absent/retired on disk; deleted in `1993d43`).
 - Realization-adapter court: `test/courts/realization_adapter_court_test.exs`.
 - Catalog-execution court: `test/courts/catalog_execution_court_test.exs`.
 - Runtime contract courts: zero-row cross-contract courts over the SPARQL queries in
@@ -550,11 +550,11 @@ plan is `test/support/marketplace_sim/lifecycle_plan.ttl`. See `docs/gcp-lifecyc
 | Field | Value | How it was derived |
 |---|---|---|
 | Release version | `26.12.18` | `mix.exs` `@version` |
-| Standing target | `ALIVE_PHASE0` (`ga_eligible = false`) | Pending human push (`SAC_MANUAL_PUSH_ACK=1`, `0xE541`) and exact-head CI; `planlaw` surface held for other agents |
+| Standing target | `PARTIAL_ALIVE` (pending exact-head CI; `ga_eligible = false`) | Pending human push (`SAC_MANUAL_PUSH_ACK=1`, `0xE541`) and exact-head CI; local runs never grant `ALIVE` |
 | Branch | `main` | `git branch --show-current`; remote `https://github.com/seanchatmangpt/ash_pplan.git` |
-| Source files (`lib/` + `test/`) | `417` `.ex` + `275` `.exs` | `find lib test -name '*.ex'`, `find lib test -name '*.exs'` |
-| Test modules | `269` `*_test.exs` files | `find test -name '*_test.exs' \| wc -l` |
+| Source files (`lib/` + `test/`) | `418` `.ex` + `260` `.exs` | `find lib test -name '*.ex'`, `find lib test -name '*.exs'` |
+| Test modules | `254` `*_test.exs` files | `find test -name '*_test.exs' \| wc -l` |
 | Turtle ontologies | `147` `.ttl` files (`0` blank nodes) | `./scripts/audit_blank_nodes.sh` (`0xE880`) |
-| Last updated | `2026-12-18` | `v26.12.18` `ALIVE_PHASE0` closeout (verified green: `mix check` 2913 passed, 0 failed, 51 `:external_oracle` excluded) |
+| Last updated | `2026-12-18` | `v26.12.18` local audit (exact-head CI required for `ALIVE`; do not cite historical counts as live head standing) |
 
 <!-- v26.12.18 audit: 2026-12-18 -->

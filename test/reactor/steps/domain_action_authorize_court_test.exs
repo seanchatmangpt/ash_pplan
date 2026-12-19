@@ -78,60 +78,133 @@ defmodule AshPPlan.Reactor.Steps.DomainActionAuthorizeCourtTest do
     end
     """
 
-    result =
-      try do
-        Code.compile_string(source)
-        {:ok, mod}
-      rescue
-        e in Spark.Error.DslError -> {:refused, Exception.message(e)}
-      end
+    {result, _io} =
+      ExUnit.CaptureIO.with_io(:stderr, fn ->
+        try do
+          Code.compile_string(source)
+          {:ok, mod}
+        rescue
+          e in Spark.Error.DslError -> {:refused, Exception.message(e)}
+        end
+      end)
 
     result
   end
 
   @res "AshPPlan.Test.DomainActionTenantFixtures.TenantNote"
 
-  test "compile-time: reactor read step with authorize? false is refused naming the step" do
-    {result, _io} =
-      ExUnit.CaptureIO.with_io(:stderr, fn ->
-        compile_reactor("""
-        read :fetch, #{@res}, :read do
-          authorize? false
-        end
-        """)
-      end)
+  test "compile-time: read and create steps with authorize? false are refused naming the step" do
+    cases = [
+      {":fetch", "read :fetch, #{@res}, :read do\n  authorize? false\nend",
+       "sets `authorize?: false`"},
+      {":make",
+       "create :make, #{@res}, :create do\n  authorize? false\n  inputs %{body: value(\"x\")}\nend",
+       "authorization quarantine"}
+    ]
 
-    assert {:refused, message} = result
-    assert message =~ "`:fetch`"
-    assert message =~ "sets `authorize?: false`"
-    assert message =~ "authorization quarantine"
-  end
-
-  test "compile-time: mutating create step with authorize? false is refused too" do
-    {result, _io} =
-      ExUnit.CaptureIO.with_io(:stderr, fn ->
-        compile_reactor("""
-        create :make, #{@res}, :create do
-          authorize? false
-          inputs %{body: value("x")}
-        end
-        """)
-      end)
-
-    assert {:refused, message} = result
-    assert message =~ "`:make`"
-    assert message =~ "authorization quarantine"
+    for {step_name, body, detail} <- cases do
+      assert {:refused, message} = compile_reactor(body)
+      assert message =~ "`#{step_name}`"
+      assert message =~ detail
+      assert message =~ "authorization quarantine"
+    end
   end
 
   test "compile-time control: identical step without authorize? false compiles" do
-    {result, _io} =
-      ExUnit.CaptureIO.with_io(:stderr, fn ->
-        compile_reactor("""
-        read :fetch, #{@res}, :read
-        """)
-      end)
-
-    assert {:ok, mod} = result
+    assert {:ok, mod} = compile_reactor("read :fetch, #{@res}, :read")
     assert function_exported?(mod, :spark_dsl_config, 0)
+  end
+
+  test "duplicate authorize? keys with any non-true value are refused even for an allowed actor" do
+    ctx = %{@ctx | actor: @allowed}
+
+    for opts <- [[authorize?: false, authorize?: true], [authorize?: true, authorize?: false]] do
+      assert {:error, {:authorize_bypass_refused, false}} =
+               DomainAction.run(%{input: %{body: "dup"}}, ctx, @base ++ opts)
+    end
+
+    assert notes() == []
+  end
+
+  test "update and destroy refuse mismatched record structs and non-struct records" do
+    ctx = %{@ctx | actor: @allowed}
+    foreign = %AshPPlan.Test.DomainActionTenantFixtures.PlanGateway{}
+
+    assert {:error,
+            {:resource_mismatch,
+             %{
+               kind: :update,
+               expected: TenantNote,
+               got: AshPPlan.Test.DomainActionTenantFixtures.PlanGateway
+             }}} =
+             DomainAction.run(
+               %{record: foreign, input: %{body: "x"}},
+               ctx,
+               resource: TenantNote,
+               action: :update,
+               kind: :update
+             )
+
+    assert {:error,
+            {:resource_mismatch,
+             %{
+               kind: :destroy,
+               expected: TenantNote,
+               got: AshPPlan.Test.DomainActionTenantFixtures.PlanGateway
+             }}} =
+             DomainAction.run(
+               %{record: foreign},
+               ctx,
+               resource: TenantNote,
+               action: :destroy,
+               kind: :destroy
+             )
+
+    assert {:error, {:resource_mismatch, %{kind: :update, expected: TenantNote, got: %{id: "f"}}}} =
+             DomainAction.run(
+               %{record: %{id: "f"}, input: %{body: "x"}},
+               ctx,
+               resource: TenantNote,
+               action: :update,
+               kind: :update
+             )
+
+    assert notes() == []
+  end
+
+  test "explicit actor: nil and tenant: nil do not escalate to context or option values" do
+    # Explicit actor: nil in arguments overrides context/options actor.
+    assert {:error, %Ash.Error.Forbidden{}} =
+             DomainAction.run(
+               %{input: %{body: "arg-nil-actor"}, actor: nil},
+               %{@ctx | actor: @allowed},
+               @base ++ [actor: @allowed]
+             )
+
+    # Explicit actor: nil in context overrides options actor.
+    assert {:error, %Ash.Error.Forbidden{}} =
+             DomainAction.run(
+               %{input: %{body: "ctx-nil-actor"}},
+               %{@ctx | actor: nil},
+               @base ++ [actor: @allowed]
+             )
+
+    # Explicit tenant: nil in arguments overrides context/options tenant.
+    assert {:error, %Ash.Error.Invalid{}} =
+             DomainAction.run(
+               %{input: %{body: "arg-nil-tenant"}, tenant: nil},
+               %{@ctx | actor: @allowed},
+               @base ++ [tenant: "tenant-auth"]
+             )
+
+    # Explicit tenant: nil in context overrides options tenant.
+    assert {:error, %Ash.Error.Invalid{}} =
+             DomainAction.run(
+               %{input: %{body: "ctx-nil-tenant"}},
+               %{tenant: nil, actor: @allowed},
+               @base ++ [tenant: "tenant-auth"]
+             )
+
+    assert notes() == []
   end
 end

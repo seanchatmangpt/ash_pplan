@@ -30,6 +30,8 @@ defmodule AshPPlan.Telemetry.Emit.BufferingEmitter do
   use GenServer
   @behaviour AshPPlan.Telemetry.Emit
 
+  require Logger
+
   alias AshPPlan.Telemetry.Emit.Event
 
   @default_max 1024
@@ -81,38 +83,63 @@ defmodule AshPPlan.Telemetry.Emit.BufferingEmitter do
 
   @impl GenServer
   def init(opts) do
-    {:ok, %__MODULE__{max: Keyword.get(opts, :max, @default_max)}}
+    max = Keyword.get(opts, :max, @default_max)
+
+    if is_integer(max) and max >= 1 do
+      {:ok, %__MODULE__{max: max}}
+    else
+      {:stop, {:invalid_max, max}}
+    end
   end
 
   @impl GenServer
   def handle_call({:emit, event, topic}, _from, state) do
-    seq = state.seq + 1
+    classified =
+      try do
+        {:ok, Event.type_of(event), Event.run_id_of(event)}
+      rescue
+        exception in FunctionClauseError ->
+          Logger.warning(
+            "AshPPlan.Telemetry.Emit.BufferingEmitter dropped unsupported event " <>
+              "(topic=#{inspect(topic)} event=#{inspect(event)}): " <>
+              Exception.format(:error, exception, __STACKTRACE__)
+          )
 
-    envelope = %{
-      topic: topic,
-      type: Event.type_of(event),
-      run_id: Event.run_id_of(event),
-      seq: seq,
-      data: event,
-      emitted_at: AshPPlan.Reactor.Durable.Clock.now()
-    }
+          :unsupported
+      end
 
-    buffer = :queue.in(envelope, state.buffer)
+    case classified do
+      :unsupported ->
+        {:reply, :ok, state}
 
-    {buffer, buffered, evicted, by_type} =
-      evict_to_bound(buffer, state.buffered + 1, state.evicted, state.max, state.by_type)
+      {:ok, type, run_id} ->
+        seq = state.seq + 1
 
-    by_type = Map.update(by_type, envelope.type, 1, &(&1 + 1))
+        envelope = %{
+          topic: topic,
+          type: type,
+          run_id: run_id,
+          seq: seq,
+          data: event,
+          emitted_at: AshPPlan.Reactor.Durable.Clock.now()
+        }
 
-    {:reply, :ok,
-     %{
-       state
-       | buffer: buffer,
-         seq: seq,
-         buffered: buffered,
-         evicted: evicted,
-         by_type: by_type
-     }}
+        buffer = :queue.in(envelope, state.buffer)
+        by_type = Map.update(state.by_type, envelope.type, 1, &(&1 + 1))
+
+        {buffer, buffered, evicted, by_type} =
+          evict_to_bound(buffer, state.buffered + 1, state.evicted, state.max, by_type)
+
+        {:reply, :ok,
+         %{
+           state
+           | buffer: buffer,
+             seq: seq,
+             buffered: buffered,
+             evicted: evicted,
+             by_type: by_type
+         }}
+    end
   end
 
   def handle_call(:drain, _from, state) do

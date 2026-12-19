@@ -38,14 +38,14 @@ defmodule AshPPlan.MirrorSim.KillSA2ATest do
     assert {:error, %{code: :missing_subject}} = Replay.fond(request, %{})
   end
 
-  # SA-01/02 alt: guard widened with `or is_integer(subject)`.
-  test "SA-01/02 alt non-identity subjects are refused, atoms/binaries admitted" do
-    for bad <- [0, 42, -1, 1.5, {:a}, [:a], self()] do
-      assert {:error, %{code: :missing_subject}} = SubjectGuard.fetch(%{subject: bad})
+  # SA-01/02 alt: guard widened with `or is_integer(subject)`; whitespace-only binaries refused.
+  test "SA-01/02 alt non-identity and whitespace-only subjects are refused, atoms/non-blank binaries admitted" do
+    for bad <- [0, 42, -1, 1.5, {:a}, [:a], self(), " ", "\t\n"] do
+      assert {:error, %{code: :missing_subject, authority: :none}} =
+               SubjectGuard.fetch(%{subject: bad})
     end
 
-    # real code admits any non-empty binary, including whitespace-only
-    assert {:ok, " "} = SubjectGuard.fetch(%{subject: " "})
+    assert {:ok, "caller"} = SubjectGuard.fetch(%{subject: "caller"})
     assert {:ok, :caller} = SubjectGuard.fetch(%{subject: :caller})
     assert {:error, %{code: :missing_subject}} = SubjectGuard.fetch(%{})
   end

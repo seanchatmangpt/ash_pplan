@@ -90,7 +90,7 @@ defmodule AshPPlan.Standing.Ladder do
   def admit(%{fact: fact, state: state, transitions: transitions})
       when is_list(transitions) do
     cond do
-      is_nil(fact) ->
+      fact in [nil, false] ->
         {:error, %{broken_term: "STL_dangling_fact", reason: :stl_dangling_fact}}
 
       state not in @states ->
@@ -106,20 +106,45 @@ defmodule AshPPlan.Standing.Ladder do
   def admit(_claim),
     do: {:error, %{broken_term: "STL_malformed_claim", reason: :stl_malformed_claim}}
 
-  # The required rungs are 1..index(state); rung k needs from=states[k-1], to=states[k].
+  # The required rungs are 1..index(state); rung k needs from=states[k-1], to=states[k],
+  # in exact sequential order with no skipped, reversed, duplicate, or extra transitions.
   defp check_chain(transitions, state) do
     required = index(state)
 
-    missing =
-      Enum.find(1..required//1, fn k ->
-        not Enum.any?(transitions, fn t ->
-          valid_rung?(t, Enum.fetch!(@states, k - 1), Enum.fetch!(@states, k))
-        end)
-      end)
+    cond do
+      required == 0 and transitions == [] ->
+        {:ok, state}
 
-    if missing,
-      do: {:error, %{broken_term: "STL_missing_rung", missing_rung_index: missing}},
-      else: {:ok, state}
+      required == 0 ->
+        {:error, %{broken_term: "STL_extra_transitions", reason: :stl_extra_transitions}}
+
+      true ->
+        case check_rungs(transitions, 1, required) do
+          :ok -> {:ok, state}
+          {:error, _} = err -> err
+        end
+    end
+  end
+
+  defp check_rungs([], k, required) when k <= required do
+    {:error, %{broken_term: "STL_missing_rung", missing_rung_index: k}}
+  end
+
+  defp check_rungs([], _k, _required), do: :ok
+
+  defp check_rungs([_ | _], k, required) when k > required do
+    {:error, %{broken_term: "STL_extra_transitions", reason: :stl_extra_transitions}}
+  end
+
+  defp check_rungs([t | rest], k, required) do
+    from_state = Enum.fetch!(@states, k - 1)
+    to_state = Enum.fetch!(@states, k)
+
+    if valid_rung?(t, from_state, to_state) do
+      check_rungs(rest, k + 1, required)
+    else
+      {:error, %{broken_term: "STL_missing_rung", missing_rung_index: k}}
+    end
   end
 
   defp valid_rung?(%{from: from, to: to, evidence: ev}, from_state, to_state) do

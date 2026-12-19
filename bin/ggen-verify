@@ -24,16 +24,19 @@
 # and are NOT part of the `mix ggen_igniter.verify` surface, so the mix
 # verify run for them reports ENGINE-LIMIT -- sparql.ex 0.3.12 cannot execute
 # the EXISTS-family query shapes that remain in the pack's verify queries.
-# Scoring for these packs happens via the Oxigraph-backed courts
-# (test/courts/pack_state_transition_court_test.exs,
-# test/courts/standing_parity_court_test.exs). Rows below are ACCURATE
-# observations of the current toolchain, not wrapper failures:
+# Scoring for these packs previously relied on Oxigraph-backed courts deleted in
+# 1993d43 (pack_state_transition_court_test.exs, standing_parity_court_test.exs).
+# Rows below are ACCURATE observations of the current toolchain, not wrapper
+# failures:
 #   vendor/state-transition-pack        ENGINE-LIMIT expected (sparql.ex
-#                                       lacks EXISTS; scored by
-#                                       pack_state_transition_court_test)
-#   vendor/evidence-standing-pack       ENGINE-LIMIT expected (same engine
-#                                       limit; scored by
-#                                       standing_parity_court_test)
+#                                       lacks EXISTS; no in-tree Elixir court
+#                                       after 1993d43)
+#   vendor/evidence-standing-pack       empty gates/ (0 .rq files); upstream
+#                                       PACKS.lock.json (v26.9.14) ships no
+#                                       gates/ entries -- all 7 .rq queries live
+#                                       under verify/*.unbound.rq. Loud WARN +
+#                                       SKIP for vendor packs using verify/;
+#                                       non-vendor packs with empty gates/ FAIL.
 #   vendor/workflow-corpus-pack         offender-reporting + FILTER NOT EXISTS
 #                                       gates, ENGINE-LIMIT expected
 #   vendor/semantic-gate-witness-court-pack
@@ -43,7 +46,7 @@
 #
 # Env:
 #   MIX_BUILD_ROOT              inherited (default: mix's own default)
-#   GGEN_VERIFY_PACKS           space-separated pack names to override the default 7
+#   GGEN_VERIFY_PACKS           space-separated pack names to override the default 11
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -88,6 +91,21 @@ for pack in $PACKS; do
   pack_dir="priv/ggen/$pack"
   if [ ! -d "$pack_dir/gates" ]; then
     printf '%-40s %-10s %s\n' "$pack" "SKIP" "no gates/ directory"
+    continue
+  fi
+  gate_count="$(find "$pack_dir/gates" -maxdepth 1 -type f -name '*.rq' | wc -l | tr -d ' ')"
+  if [ "$gate_count" -eq 0 ]; then
+    verify_count=0
+    if [ -d "$pack_dir/verify" ]; then
+      verify_count="$(find "$pack_dir/verify" -maxdepth 1 -type f -name '*.rq' | wc -l | tr -d ' ')"
+    fi
+    if [[ "$pack" == vendor/* ]] && [ "$verify_count" -gt 0 ]; then
+      printf 'WARN: %s/gates/ is empty (0 .rq files); vendor pack uses verify/ (%s .rq files)\n' "$pack_dir" "$verify_count" >&2
+      printf '%-40s %-10s %s\n' "$pack" "SKIP" "vendor pack uses verify/ ($verify_count .rq files); gates/ is empty (0 .rq files)"
+      continue
+    fi
+    printf '%-40s %-10s %s\n' "$pack" "FAIL" "gates/ directory is empty (0 .rq files)"
+    overall=1
     continue
   fi
 

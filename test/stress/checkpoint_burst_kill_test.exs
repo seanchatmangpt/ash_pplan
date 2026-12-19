@@ -2,46 +2,27 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
   @moduledoc """
   STRESS: kill window INSIDE the checkpoint write path. 4 writers hammer `Engine.attempt` on
   `Store.Dets` continuously (3-step runs) while a killer fires 4 state-gated kill/reopen rounds.
-  Because every Dets `handle_call` is `:dets.insert` + `:dets.sync`, a kill under that load
-  lands mid-`record`/mid-`:dets.sync` with high probability. Sized for the fast-tier budget
-  (whole test <= ~5s, module timeout 60s); the invariants are unchanged from the 8-writer /
-  12-round original.
 
-  Pattern (ported from `EngineCancelStormTest`): the FIRST kill is gated on a barrier (every
-  writer has acked at least one op AND the acked-op counter is >= 1) with a killer-owned
-  deadline — a miss is a typed `KILLER_REFUSED`, never a hang; later rounds fire on the
-  interval under full write load. Writers run each op under a bounded timeout (30s
-  `Task.yield` + brutal kill; a miss is counted as a wedge and recovered by kill+reopen on
-  the same path). The reopened store is owned by an unlinked keeper, and the final court runs
-  in bounded sweeps with typed `DRAIN_REFUSED` refusals. Volume (writers stop once 20 acked
-  attempts are in — court floor 10) is sized for the fast tier; all waits are bounded by
-  deadlines well inside the 60s module timeout.
-
-  Per-round assertions (in the killer, immediately after each reopen):
-
-    1. No zombie lock: the reopen completes in <30s (typed refusal naming the round otherwise).
-    2. Seq monotone across reopen: the post-reopen probe checkpoint's seq strictly exceeds the
-       max seq acked before the kill (no counter reset, no lost synced write ahead of it).
-    3. Zero acked-write loss for the kill window: every run that acked a write since the
-       previous kill still exists with all of its acked attempts' checkpoints intact.
-    4. Typed-only failures: writer failures observed in the window are kill-exits or typed
-       `{:error, reason}`; a raise/throw is logged as an untyped crash and fails the test.
-
-  A full-court final pass verifies ALL acked writes across all 4 rounds (not just windows),
-  drains every run to terminal status, asserts no zombie waiters and `:ended` refusal on
-  re-execution — every drain/sweep bounded, never skipped.
+  First kill is barrier-gated (all writers ready and >=1 acked op); subsequent rounds wait for
+  fresh writes in flight. Per-round courts: no zombie lock, monotone probe `seq`, zero
+  acked-write loss across the entire window since the previous kill, typed-only failures.
+  Final court drains every run to terminal status, asserts zero lost checkpoints, strictly
+  increasing seqs, zero zombie waiters, `:ended` refusal on re-execution, and non-vacuous
+  kill-exit coverage.
   """
 
   use ExUnit.Case, async: false
 
   @moduletag :slow
-
   @moduletag :stress
   @moduletag timeout: 60_000
 
   alias AshPPlan.Reactor.Durable.{Engine, Status}
   alias AshPPlan.Reactor.Durable.Store.Dets
   alias AshPPlan.{Realization, Workflow.Model}
+  alias AshPPlan.Test.DetsStressHelper, as: H
+
+  import H, only: [store_exit?: 1]
 
   @writers 4
   @rounds 4
@@ -51,16 +32,10 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
   @steps 3
   @target_checkpoints 40
   @writer_budget_ms 25_000
-  # Proven per-op bound (EngineCancelStormTest @op_timeout_ms): every Dets handle_call is
-  # insert + :dets.sync, so at 8 writers the server serialises a sync backlog and an op can
-  # legitimately take tens of seconds under load. The prior 10s bound misclassified
-  # healthy-but-slow ops as wedges, and each false wedge fired a kill+reopen recovery that
-  # made every subsequent op slower still — the wedge spiral behind "writer/killer timed out".
   @op_timeout_ms 10_000
   @sweep_timeout_ms 15_000
   @sweep_attempts 3
-  @pt :checkpoint_burst_kill
-  @keeper_tab :checkpoint_burst_kill_keepers
+  @state_tab :checkpoint_burst_kill_state
   @recovery_tab :checkpoint_burst_kill_recovery
 
   defmodule Fx do
@@ -80,57 +55,27 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
 
     @impl true
     def id, do: :cbk_fx
-
     @impl true
     def available?, do: true
-
     @impl true
     def ops, do: [:write]
-
     @impl true
-    def step(:write, options),
-      do: {:ok, {AshPPlan.Reactor.Durable.CheckpointBurstKillTest.Fx, options}}
+    def step(:write, options), do: {:ok, {Fx, options}}
   end
 
   setup do
-    previous = Application.get_env(:ash_pplan, :extra_adapters, %{})
-
-    Application.put_env(
-      :ash_pplan,
-      :extra_adapters,
-      Map.put(
-        Map.new(previous),
-        :cbk_fx,
-        AshPPlan.Reactor.Durable.CheckpointBurstKillTest.Adapter
-      )
-    )
-
-    on_exit(fn -> Application.put_env(:ash_pplan, :extra_adapters, previous) end)
-
-    :ets.new(@keeper_tab, [:named_table, :public, :set]) || :ok
-
-    :ets.new(@recovery_tab, [:named_table, :public, :set]) || :ok
-
-    path =
-      Path.join(
-        System.tmp_dir!(),
-        "checkpoint-burst-kill-#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}.dets"
-      )
-
-    File.rm(path)
-    File.rm(path <> ".lock")
-
+    H.install_extra_adapter!(:cbk_fx, Adapter)
+    H.reset_ets_table!(@state_tab)
+    H.reset_ets_table!(@recovery_tab)
+    path = H.tmp_dets_path!("checkpoint-burst-kill")
     {:ok, dets} = Dets.start_link(path: path)
 
-    :persistent_term.put(@pt, %{
-      dets: dets,
-      path: path,
-      rounds_done: 0,
-      last_kill_at: 0,
-      untyped: [],
-      ready: MapSet.new(),
-      t0: System.monotonic_time(:millisecond)
-    })
+    :ets.insert(@state_tab, [
+      {:dets, dets},
+      {:path, path},
+      {:in_flight, 0},
+      {:rounds_done, 0}
+    ])
 
     {:ok, _} =
       Agent.start_link(
@@ -138,17 +83,16 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
           %{
             acks: [],
             max_seq: 0,
+            last_kill_at: nil,
+            ready: MapSet.new(),
+            untyped: [],
+            keepers: %{},
+            t0: System.monotonic_time(:millisecond),
             counts: %{attempt: 0, start: 0, kill_exit: 0, typed_error: 0, untyped: 0, wedges: 0}
           }
         end,
         name: __MODULE__.Log
       )
-
-    on_exit(fn ->
-      :persistent_term.erase(@pt)
-      File.rm(path)
-      File.rm(path <> ".lock")
-    end)
 
     %{path: path, dets: dets}
   end
@@ -156,107 +100,71 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
   test "4-writer checkpoint burst survives 4 mid-write kill/reopen rounds with zero acked loss" do
     Process.flag(:trap_exit, true)
 
-    writers = for w <- 1..@writers, do: Task.async(fn -> writer(w) end)
+    try do
+      writers = for w <- 1..@writers, do: Task.async(fn -> writer(w) end)
 
-    killer =
-      Task.async(fn ->
-        for round <- 1..@rounds do
-          if round == 1 do
-            # Barrier: every writer has acked at least one op (its readiness) AND the acked-op
-            # counter is >= 1. A state barrier, not a wall-clock race; a killer-owned deadline
-            # turns a wedged pipeline into a typed refusal, never a hang.
-            wait_barrier()
-            IO.puts("[cbk] barrier open (all writers ready, >=1 acked op)")
+      killer =
+        Task.async(fn ->
+          for round <- 1..@rounds do
+            if round == 1, do: wait_barrier()
+            wait_write_window!()
+            kill_and_reopen(round)
           end
 
-          wait_write_window!(round)
-          kill_and_reopen(round)
-        end
-
-        put_pt(rounds_done: @rounds)
-        :ok
-      end)
-
-    # if the killer dies mid-storm, writers must stop instead of spinning to the 540s timeout
-    killer_mon = Process.monitor(killer.pid)
-
-    spawn(fn ->
-      receive do
-        {:DOWN, ^killer_mon, _, _, _} -> put_pt(rounds_done: @rounds)
-      end
-    end)
-
-    tasks = writers ++ [killer]
-
-    for {_ref, res} <- Task.yield_many(tasks, 50_000) do
-      case res do
-        {:ok, :ok} ->
+          :ets.insert(@state_tab, {:rounds_done, @rounds})
           :ok
+        end)
 
-        {:ok, other} ->
-          flunk("writer/killer failed: #{inspect(other, limit: 20)}")
+      # Stop writers promptly if the killer dies mid-storm.
+      killer_pid = killer.pid
 
-        {:exit, reason} ->
-          flunk("writer/killer exited: #{inspect(reason, limit: 30)}")
-
-        nil ->
-          log = Agent.get(log_name(), & &1)
-
-          IO.puts("""
-          [stall-dump] counts=#{inspect(log.counts)} rounds_done=#{pt().rounds_done} max_seq=#{log.max_seq} dets_alive=#{is_pid(dets!()) and Process.alive?(dets!())}
-          """)
-
-          flunk("writer/killer timed out")
-      end
-    end
-
-    final_court()
-  end
-
-  # -- killer ------------------------------------------------------------------------------------
-
-  # Retry open with yield inside the monotonic budget; a mid-sync kill can transiently leave the
-  # file unopenable. Reports the FIRST transient failure observed so the court keeps the evidence.
-  defp reopen_with_retry(me, round, path, deadline, first_error \\ nil) do
-    res =
-      try do
-        Dets.start_link(path: path)
-      rescue
-        e -> {:raised, e}
-      end
-
-    case res do
-      {:ok, pid} ->
-        IO.puts(
-          :stderr,
-          "[cbk-keeper] round=#{round} res={:ok, #{inspect(pid)}} retries_used=#{not is_nil(first_error)} " <>
-            "first_error=#{inspect(first_error, limit: 6)}"
-        )
-
-        send(me, {:reopened, pid})
+      spawn(fn ->
+        ref = Process.monitor(killer_pid)
 
         receive do
-          :done -> GenServer.stop(pid)
+          {:DOWN, ^ref, _, _, _} ->
+            if :ets.whereis(@state_tab) != :undefined do
+              :ets.insert(@state_tab, {:rounds_done, @rounds})
+            end
         end
+      end)
 
-      {:error, reason} = other ->
-        if System.monotonic_time(:millisecond) < deadline do
-          :erlang.yield()
-          reopen_with_retry(me, round, path, deadline, first_error || reason)
-        else
-          send(me, {:reopen_failed, round, first_error || other})
+      for {_ref, res} <- Task.yield_many(writers ++ [killer], 50_000) do
+        case res do
+          {:ok, :ok} ->
+            :ok
+
+          {:ok, other} ->
+            flunk("writer/killer failed: #{inspect(other, limit: 20)}")
+
+          {:exit, reason} ->
+            flunk("writer/killer exited: #{inspect(reason, limit: 30)}")
+
+          nil ->
+            log = log_get(& &1)
+            d = dets!()
+
+            flunk(
+              "writer/killer timed out: counts=#{inspect(log.counts)} " <>
+                "rounds_done=#{rounds_done()} max_seq=#{log.max_seq} " <>
+                "dets_alive=#{is_pid(d) and Process.alive?(d)}"
+            )
         end
+      end
 
-      other ->
-        send(me, {:reopen_failed, round, other})
+      final_court()
+    after
+      for {_, k} <- log_get(& &1.keepers), do: H.release_keeper(k)
+      H.stop_store(dets!())
     end
   end
 
-  defp wait_write_window!(_round) do
+  # -- killer -----------------------------------------------------------------------------------
+
+  defp wait_write_window! do
     store = dets!()
-    base_attempts = attempt_acks()
-    base_red = store_reductions(store)
-    min_attempts = base_attempts + @writers
+    min_attempts = log_get(& &1.counts.attempt) + @writers
+    base_red = H.store_reductions(store)
     deadline = System.monotonic_time(:millisecond) + @round_sync_timeout_ms
     do_wait_write_window(store, min_attempts, base_red, deadline)
   end
@@ -266,8 +174,8 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
       System.monotonic_time(:millisecond) > deadline ->
         :ok
 
-      attempt_acks() >= min_attempts and in_flight_writes() > 0 and
-          store_reductions(store) > base_red ->
+      log_get(& &1.counts.attempt) >= min_attempts and in_flight_writes() > 0 and
+          H.store_reductions(store) > base_red ->
         :ok
 
       true ->
@@ -276,212 +184,117 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
     end
   end
 
-  defp attempt_acks do
-    Agent.get(log_name(), fn s -> s.counts.attempt end)
-  end
-
-  defp in_flight_writes do
-    case :ets.lookup(@keeper_tab, :in_flight) do
-      [{:in_flight, n}] -> n
-      [] -> 0
-    end
-  end
-
-  defp store_reductions(pid) when is_pid(pid) do
-    case Process.info(pid, :reductions) do
-      {:reductions, r} -> r
-      nil -> 0
-    end
-  end
-
-  defp store_reductions(_), do: 0
-
-  # One kill/reopen round. After the barrier-gated first kill, kills fire once fresh writes
-  # have landed and writers are actively in flight, so they land inside the checkpoint write
-  # path (insert + sync) rather than between ops.
   defp kill_and_reopen(round) do
     old = dets!()
-    pre_max = Agent.get(log_name(), & &1.max_seq)
+    {pre_max, prev_kill_at} = log_get(fn s -> {s.max_seq, s.last_kill_at} end)
     now_ms = System.monotonic_time(:millisecond)
-    put_pt(last_kill_at: now_ms)
+    Agent.update(__MODULE__.Log, &%{&1 | last_kill_at: now_ms})
 
-    kill_and_await_down!(old, 10_000)
+    H.kill_and_await_down!(old, 10_000)
 
-    # Reopen under an unlinked keeper: the keeper's link must not tear the reopened store
-    # down with the killer task, and the reopen timing IS the zombie-lock assertion.
     t0 = System.monotonic_time(:millisecond)
-    me = self()
 
-    keeper =
-      spawn(fn ->
-        # trap BEFORE start_link: if the open fails (init {:stop, ...}), the store's exit
-        # signal would otherwise kill this keeper silently and the killer would see only a
-        # timeout instead of the typed open-failure reason.
-        Process.flag(:trap_exit, true)
+    {keeper, reopened} =
+      H.open_under_keeper!(path!(),
+        budget_ms: @reopen_budget_ms,
+        retry?: true,
+        label: "REOPEN_REFUSED[round=#{round}]"
+      )
 
-        receive do
-          {:open, path} ->
-            # A kill inside the write path can transiently leave the file unopenable
-            # ({:not_a_dets_file, ...}) while the dead owner's tail flush settles; a real
-            # supervisor retries. Retry inside the zombie-lock budget.
-            reopen_with_retry(
-              me,
-              round,
-              path,
-              System.monotonic_time(:millisecond) + @reopen_budget_ms
-            )
-        end
+    # Release the previous round's keeper after acquiring the new handle.
+    prev_keeper =
+      Agent.get_and_update(__MODULE__.Log, fn s ->
+        {Map.get(s.keepers, round - 1), %{s | keepers: Map.put(s.keepers, round, keeper)}}
       end)
 
-    :ets.insert(@keeper_tab, {round, keeper})
-
-    # release the previous round's keeper (its store was the one just killed)
-    case round > 1 && :ets.lookup(@keeper_tab, round - 1) do
-      [{_, prev_keeper}] when is_pid(prev_keeper) -> send(prev_keeper, :done)
-      _ -> :ok
-    end
-
-    send(keeper, {:open, pt().path})
-
-    reopened =
-      receive do
-        {:reopened, pid} ->
-          put_pt(dets: pid)
-          pid
-
-        {:reopen_failed, ^round, {:error, {:path_in_use, _}}} ->
-          tab = AshPPlan.Reactor.Durable.Store.Dets.PathLock
-          :erlang.yield()
-
-          slots =
-            case :ets.whereis(tab) do
-              :undefined ->
-                []
-
-              t ->
-                Enum.map(:ets.tab2list(t), fn {p, owner, _tick} ->
-                  {p, owner, alive: Process.alive?(owner)}
-                end)
-            end
-
-          flunk(
-            "REOPEN_REFUSED{:path_in_use, round=#{round}} old_alive=#{is_pid(old) and Process.alive?(old)} " <>
-              "dets=#{inspect(dets!())} dets_alive=#{is_pid(dets!()) and Process.alive?(dets!())} " <>
-              "slots=#{inspect(slots, limit: 20)}"
-          )
-
-        {:reopen_failed, ^round, reason} ->
-          flunk("REOPEN_REFUSED{:open_failed, round=#{round}, reason=#{inspect(reason)}}")
-      after
-        @reopen_budget_ms ->
-          {:backtrace, bin} =
-            case Process.info(keeper, :backtrace) do
-              nil -> {:backtrace, "keeper DEAD (was it killed?)"}
-              bt -> bt
-            end
-
-          flunk(
-            "REOPEN_REFUSED{:zombie_lock, round=#{round}, budget_ms=#{@reopen_budget_ms}}\n" <>
-              "keeper alive=#{Process.alive?(keeper)} backtrace:\n" <> bin
-          )
-      end
+    H.release_keeper(prev_keeper)
+    :ets.insert(@state_tab, {:dets, reopened})
 
     reopen_ms = System.monotonic_time(:millisecond) - t0
+    assert reopen_ms < @reopen_budget_ms, "round #{round}: reopen took #{reopen_ms}ms"
 
-    assert reopen_ms < @reopen_budget_ms,
-           "round #{round}: reopen took #{reopen_ms}ms (zombie lock)"
-
-    # All killer-side store ops are bounded sweeps: a reopened store that wedges is killed,
-    # recovered and the check redone -- the killer must never hang on an :infinity call.
-    {reopened, probe} =
-      bounded_sweep(reopened, "round #{round} probe", fn store ->
-        {:ok, probe} =
-          Dets.record(store, "probe-run", "round-#{round}", "probe", {:round, round}, %{})
-
-        {store, probe}
+    {_store, {:ok, probe}} =
+      sweep("round #{round} probe", fn store ->
+        Dets.record(store, "probe-run", "round-#{round}", "probe", {:round, round}, %{})
       end)
 
     assert probe.seq > pre_max,
-           "round #{round}: seq not monotone across reopen (probe=#{probe.seq}, pre-kill max=#{pre_max})"
+           "round #{round}: seq not monotone across reopen (probe=#{probe.seq}, pre=#{pre_max})"
 
-    Agent.update(log_name(), fn s -> %{s | max_seq: max(s.max_seq, probe.seq)} end)
+    Agent.update(__MODULE__.Log, fn s -> %{s | max_seq: max(s.max_seq, probe.seq)} end)
 
-    # zero acked-write loss in the kill window: everything acked since the previous kill must
-    # already be durable and present on the reopened store. Starts demand existence; attempts
-    # demand checkpoints. The whole window court is one bounded sweep; failures are collected
-    # and asserted HERE, on a completed sweep.
-    window =
-      Agent.get(log_name(), fn s -> Enum.filter(s.acks, fn a -> a.at > now_ms end) end)
+    # Zero acked-write loss across the entire kill window since the previous kill, checked
+    # against cumulative acked attempts per run.
+    {started, window_touched, totals} = window_snapshot(prev_kill_at)
 
-    started = window |> Enum.filter(&(&1.kind == :start)) |> MapSet.new(& &1.run)
-    attempt_runs = window_runs(window)
-
-    {^reopened, failures} =
-      bounded_sweep(reopened, "round #{round} window court", fn store ->
-        f =
+    {_store, failures} =
+      sweep("round #{round} window court", fn store ->
+        missing =
           for run_id <- started,
               Engine.fetch(store, run_id, store_module: Dets) == nil,
               do: "round #{round}: lost acked run #{run_id}"
 
-        f =
-          f ++
-            for {run_id, attempts} <- attempt_runs,
-                not is_nil(Engine.fetch(store, run_id, store_module: Dets)),
-                cps = Dets.checkpoints(store, run_id),
-                map_size(cps) < attempts,
-                do:
-                  "round #{round}: run #{run_id} has #{map_size(cps)} checkpoints, " <>
-                    "#{attempts} attempts were acked before the kill"
+        short =
+          for run_id <- window_touched,
+              not is_nil(Engine.fetch(store, run_id, store_module: Dets)),
+              expected = Map.get(totals, run_id, 0),
+              actual = map_size(Dets.checkpoints(store, run_id)),
+              actual < expected,
+              do: "round #{round}: run #{run_id} has #{actual} checkpoints < #{expected} acked"
 
-        {store, f}
+        missing ++ short
       end)
 
     assert failures == [], "window court failures: #{inspect(failures, limit: 10)}"
 
     IO.puts(
       "[cbk] round=#{round} reopen_ms=#{reopen_ms} probe_seq=#{probe.seq} pre_max=#{pre_max} " <>
-        "window_runs=#{map_size(window_runs(window))}"
+        "window_runs=#{MapSet.size(window_touched)}"
     )
   end
 
-  # -- writers -----------------------------------------------------------------------------------
+  defp window_snapshot(prev_kill_at) do
+    log_get(fn s ->
+      window =
+        if is_nil(prev_kill_at),
+          do: s.acks,
+          else: Enum.filter(s.acks, &(&1.at >= prev_kill_at))
+
+      started = window |> Enum.filter(&(&1.kind == :start)) |> MapSet.new(& &1.run)
+      touched = window |> Enum.filter(&(&1.kind == :attempt)) |> MapSet.new(& &1.run)
+
+      totals =
+        Enum.reduce(s.acks, %{}, fn
+          %{kind: :attempt, run: r}, acc -> Map.update(acc, r, 1, &(&1 + 1))
+          _, acc -> acc
+        end)
+
+      {started, touched, totals}
+    end)
+  end
+
+  # -- writers ----------------------------------------------------------------------------------
 
   defp writer(w) do
     :rand.seed(:exsss, {31 + w, w * 13, 7})
     writer_loop(w)
   end
 
-  # Writers stop when the killer is done AND the volume floor is in (or the writer budget is
-  # spent — a typed, bounded stop, never an unbounded spin to the module timeout).
   defp writer_loop(w) do
-    log = Agent.get(log_name(), & &1)
+    s = log_get(& &1)
+    volume_in = s.counts.attempt >= div(@target_checkpoints, 2)
+    done = rounds_done() >= @rounds
+    budget_spent = System.monotonic_time(:millisecond) - s.t0 > @writer_budget_ms
 
-    volume_in = log.counts.attempt >= @target_checkpoints / 2
-    rounds_done = pt().rounds_done >= @rounds
-    budget_spent = System.monotonic_time(:millisecond) - pt().t0 > @writer_budget_ms
-
-    cond do
-      rounds_done and volume_in ->
-        :ok
-
-      rounds_done and budget_spent ->
-        IO.puts(
-          :stderr,
-          "[cbk-writer] writer #{w} stopping on budget: attempts=#{log.counts.attempt} " <>
-            "(floor #{div(@target_checkpoints, 2)})"
-        )
-
-        :ok
-
-      true ->
-        run_one(w)
-        writer_loop(w)
+    if done and (volume_in or budget_spent) do
+      :ok
+    else
+      run_one(w)
+      writer_loop(w)
     end
   end
 
-  # One full 5-step run, continuously. Kill-straddling calls exit; the run is abandoned (its
-  # acked prefix is courted in the window check and the final court) and the writer starts a
-  # fresh run against the reopened store.
+  # Drive one 3-step run. Kill-straddling exits abandon the run (its acked prefix is courted).
   defp run_one(w) do
     id = "cbk-w#{w}-#{System.unique_integer([:positive])}"
 
@@ -494,7 +307,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
         drive(id, 0)
 
       {:ok, other} ->
-        log_typed(:start, id, other)
+        log_typed(other)
         mark_ready(w)
 
       :timeout ->
@@ -502,15 +315,14 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
         recover_store()
     end
   rescue
-    e ->
-      log_untyped(:raised, inspect(e, limit: 15), w)
+    e -> log_untyped(:raised, inspect(e, limit: 15), w)
   catch
     :throw, {:store_exit, reason} ->
       if store_exit?(reason) do
         log_kill_exit()
 
-        wait_until(
-          fn -> (is_pid(dets!()) and Process.alive?(dets!())) or pt().rounds_done >= @rounds end,
+        H.wait_until?(
+          fn -> (is_pid(dets!()) and Process.alive?(dets!())) or rounds_done() >= @rounds end,
           @reopen_budget_ms
         )
       else
@@ -538,10 +350,10 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
         log_ack(:attempt, id)
 
       {:ok, {:error, reason}} ->
-        log_typed(:attempt, id, reason)
+        log_typed(reason)
 
       {:ok, {:failed, reason}} ->
-        log_typed(:failed, id, reason)
+        log_typed(reason)
 
       :timeout ->
         log_wedge()
@@ -549,13 +361,10 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
     end
   end
 
-  # bounded/3: run fun in a supervised task; a store wedge (alive server, :infinity call that
-  # never replies) pins a writer forever otherwise. A timeout is brutal-killed, counted as a
-  # wedge, and triggers recovery — never an untyped failure of the writer itself.
   defp bounded(label, timeout_ms, fun) do
     task =
       Task.async(fn ->
-        :ets.update_counter(@keeper_tab, :in_flight, 1, {:in_flight, 0})
+        :ets.update_counter(@state_tab, :in_flight, 1, {:in_flight, 0})
 
         try do
           {:ok, fun.()}
@@ -564,7 +373,7 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
         catch
           :exit, e -> {:exit_caught, e}
         after
-          :ets.update_counter(@keeper_tab, :in_flight, -1, {:in_flight, 0})
+          dec_in_flight()
         end
       end)
 
@@ -580,131 +389,78 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
 
       nil ->
         Task.shutdown(task, :brutal_kill)
-        :ets.update_counter(@keeper_tab, :in_flight, -1, {:in_flight, 0})
+        dec_in_flight()
         IO.puts(:stderr, "[cbk-wedge] #{label} exceeded #{timeout_ms}ms")
         :timeout
     end
   end
 
-  defp log_wedge, do: Agent.update(log_name(), fn s -> update_in(s.counts.wedges, &(&1 + 1)) end)
-
-  # -- wedge recovery -----------------------------------------------------------------------------
-
-  defp wedged?(store) do
-    try do
-      GenServer.call(store, {:get_run, "__ping__"}, 2_000)
-      false
-    catch
-      :exit, _ -> true
+  defp dec_in_flight do
+    if :ets.whereis(@state_tab) != :undefined do
+      :ets.update_counter(@state_tab, :in_flight, {2, -1, 0, 0}, {:in_flight, 0})
     end
   end
 
-  # One recovery at a time via an ETS lock; everyone else keeps retrying against pt().dets,
-  # which the recovery swaps atomically. Mirrors the killer's keeper-open path.
-  defp recover_store do
-    unless :ets.insert_new(@recovery_tab, {:lock, System.unique_integer([:positive])}) do
-      wait_until(fn -> :ets.lookup(@recovery_tab, :lock) == [] end, @reopen_budget_ms)
-    else
+  defp recover_store(_dead \\ nil) do
+    if :ets.insert_new(@recovery_tab, {:lock, System.unique_integer([:positive])}) do
       try do
         old = dets!()
+        if is_pid(old) and Process.alive?(old) and H.wedged?(old), do: H.kill_and_await_down!(old)
 
-        if is_pid(old) and Process.alive?(old) and wedged?(old) do
-          kill_and_await_down!(old, 10_000)
-        end
+        current = dets!()
 
-        unless is_pid(dets!()) and Process.alive?(dets!()) and not wedged?(dets!()) do
-          me = self()
+        unless is_pid(current) and Process.alive?(current) and not H.wedged?(current) do
+          {keeper, pid} =
+            H.open_under_keeper!(path!(),
+              budget_ms: @reopen_budget_ms,
+              retry?: true,
+              label: "RECOVERY_REFUSED"
+            )
 
-          keeper =
-            spawn(fn ->
-              Process.flag(:trap_exit, true)
+          Agent.update(__MODULE__.Log, fn s ->
+            %{s | keepers: Map.put(s.keepers, {:recovery, make_ref()}, keeper)}
+          end)
 
-              receive do
-                {:open, path} ->
-                  case Dets.start_link(path: path) do
-                    {:ok, pid} ->
-                      send(me, {:reopened, pid})
-
-                      receive do
-                        :done -> GenServer.stop(pid)
-                      end
-
-                    other ->
-                      send(me, {:reopen_failed, other})
-                  end
-              end
-            end)
-
-          send(keeper, {:open, pt().path})
-
-          receive do
-            {:reopened, pid} ->
-              :ets.insert(@keeper_tab, {:recovery, keeper})
-              put_pt(dets: pid)
-
-            {:reopen_failed, reason} ->
-              flunk("RECOVERY_REFUSED{:open_failed, reason=#{inspect(reason, limit: 10)}}")
-          after
-            @reopen_budget_ms ->
-              flunk("RECOVERY_REFUSED{:reopen_timeout}")
-          end
+          :ets.insert(@state_tab, {:dets, pid})
         end
       after
         :ets.delete(@recovery_tab, :lock)
       end
+    else
+      H.wait_until!(fn -> :ets.lookup(@recovery_tab, :lock) == [] end, @reopen_budget_ms)
     end
   end
 
-  # typed-only failures: a store mid-kill answers with a plain exit (:killed / noproc from the
-  # dead GenServer). Anything else is untyped and fails the court.
-  defp store_exit?(reason) do
-    case reason do
-      {:killed, _} -> true
-      :killed -> true
-      {:noproc, _} -> true
-      :noproc -> true
-      :normal -> true
-      _ -> false
-    end
-  end
-
-  # -- final court -------------------------------------------------------------------------------
+  # -- final court ------------------------------------------------------------------------------
 
   defp final_court do
-    store = dets!()
-    log = Agent.get(log_name(), & &1)
-    acks = Enum.reverse(log.acks)
+    log = log_get(& &1)
 
     runs =
-      Enum.reduce(acks, %{}, fn
+      Enum.reduce(log.acks, %{}, fn
         %{kind: :attempt, run: r}, acc -> Map.update(acc, r, 1, &(&1 + 1))
-        %{kind: :start, run: r}, acc -> Map.put(acc, r, Map.get(acc, r, 0))
+        %{kind: :start, run: r}, acc -> Map.put_new(acc, r, 0)
       end)
 
     IO.puts(
-      "[cbk] acks=#{length(acks)} runs=#{map_size(runs)} kill_exits=#{log.counts.kill_exit} " <>
+      "[cbk] acks=#{length(log.acks)} runs=#{map_size(runs)} kill_exits=#{log.counts.kill_exit} " <>
         "typed_errors=#{log.counts.typed_error} max_seq=#{log.max_seq}"
     )
 
-    assert log.counts.untyped == 0 and pt().untyped == [],
-           "untyped failures observed: #{inspect(pt().untyped, limit: 10)}"
+    assert log.counts.untyped == 0 and log.untyped == [],
+           "untyped failures observed: #{inspect(log.untyped, limit: 10)}"
 
     assert log.counts.kill_exit > 0,
-           "no kill-straddling call was ever observed - the kill window missed the write path"
+           "no kill-straddling call was ever observed — kill window missed write path"
 
-    # drain every run to terminal, bounded: each pass is a supervised sweep; a wedged store
-    # times out, is recovered (kill + reopen on the same path) and the pass is redone
-    drain(runs |> Map.keys() |> Enum.sort(), @sweep_attempts)
+    run_ids = runs |> Map.keys() |> Enum.sort()
+    drain(run_ids, @sweep_attempts, System.monotonic_time(:millisecond) + 15_000)
 
-    # full-court zero-loss: every acked write across all rounds is present and intact. Each
-    # run is one bounded 30s op (fetch/checkpoints/waiters/attempt): a poison run that wedges
-    # the server costs one recovery + retry, not the whole court. Court failures are
-    # collected and asserted HERE, on completed per-run ops.
-    {store, court} =
-      Enum.reduce(Enum.sort(Map.keys(runs)), {store, %{checked: 0, failures: []}}, fn run_id,
-                                                                                      {store, acc} ->
-        {store, failures} = run_court_op(store, run_id, Map.fetch!(runs, run_id))
-        {store, %{acc | checked: acc.checked + 1, failures: failures ++ acc.failures}}
+    # Full-court zero-loss across every acked run on the post-drain live store handle.
+    court =
+      Enum.reduce(run_ids, %{checked: 0, failures: []}, fn run_id, acc ->
+        {_store, failures} = run_court_op(run_id, Map.fetch!(runs, run_id))
+        %{checked: acc.checked + 1, failures: failures ++ acc.failures}
       end)
 
     assert court.checked == map_size(runs),
@@ -713,35 +469,26 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
     assert court.failures == [],
            "final zero-loss court failures: #{inspect(Enum.take(court.failures, 10), limit: 30)}"
 
-    assert log.counts.attempt >= @target_checkpoints / 4,
-           "checkpoint volume too low: #{log.counts.attempt} acked attempts (~1+ checkpoint each)/#{@target_checkpoints}"
+    assert log.counts.attempt >= div(@target_checkpoints, 4),
+           "checkpoint volume too low: #{log.counts.attempt}/#{@target_checkpoints}"
 
-    # final store still serves and its seq counter dominates every acked seq
-    {store, {:ok, last}} =
-      bounded_sweep(store, "final probe", fn store ->
-        res = Dets.record(store, "probe-run", "final", "probe", :final, %{})
-        {store, res}
+    {_store, {:ok, last}} =
+      sweep("final probe", fn store ->
+        Dets.record(store, "probe-run", "final", "probe", :final, %{})
       end)
 
-    assert last.seq >= log.max_seq
-
-    # release keepers + final store
-    for {_, k} <- :ets.tab2list(@keeper_tab), is_pid(k), do: send(k, :done)
-
-    if is_pid(d = store) and Process.alive?(d), do: GenServer.stop(d)
+    assert last.seq > log.max_seq,
+           "final probe seq #{last.seq} did not advance past max acked seq #{log.max_seq}"
   end
 
-  # One run's slice of the final court: bounded 30s op, brutal-kill + store recovery + retry
-  # on a wedge; after 3 misses a typed refusal NAMING the run.
-  defp run_court_op(store, run_id, attempts, try \\ @sweep_attempts)
-
-  defp run_court_op(_store, run_id, _attempts, 0) do
-    flunk("DRAIN_REFUSED{final court run #{run_id}}: store wedged on every attempt")
-  end
-
-  defp run_court_op(store, run_id, attempts, try) do
-    task =
-      Task.async(fn ->
+  defp run_court_op(run_id, attempts) do
+    H.bounded_sweep(
+      &dets!/0,
+      "final court run #{run_id}",
+      10_000,
+      @sweep_attempts,
+      &recover_store/1,
+      fn store ->
         case Engine.fetch(store, run_id, store_module: Dets) do
           nil ->
             ["lost run #{run_id}"]
@@ -752,20 +499,16 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
 
             [
               if(map_size(cps) < attempts,
-                do: "run #{run_id}: #{map_size(cps)} checkpoints < #{attempts} acked attempts",
-                else: nil
+                do: "run #{run_id}: #{map_size(cps)} checkpoints < #{attempts} acked attempts"
               ),
               if(seqs != Enum.uniq(seqs),
-                do: "run #{run_id}: checkpoint seqs not strictly increasing",
-                else: nil
+                do: "run #{run_id}: checkpoint seqs not strictly increasing"
               ),
               if(not Status.terminal?(rec.status),
-                do: "run #{run_id} never reached a terminal status: #{inspect(rec.status)}",
-                else: nil
+                do: "run #{run_id} non-terminal: #{inspect(rec.status)}"
               ),
               if(Dets.waiters(store, run_id) != [],
-                do: "run #{run_id}: zombie waiters",
-                else: nil
+                do: "run #{run_id}: zombie waiters"
               ),
               case Engine.attempt(store, run_id, store_module: Dets) do
                 :ended -> nil
@@ -774,29 +517,13 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
             ]
             |> Enum.reject(&is_nil/1)
         end
-      end)
-
-    case Task.yield(task, 10_000) do
-      {:ok, failures} ->
-        {store, failures}
-
-      {:exit, reason} ->
-        flunk("DRAIN_REFUSED{final court run #{run_id}}: exited: #{inspect(reason, limit: 20)}")
-
-      nil ->
-        Task.shutdown(task, :brutal_kill)
-        IO.puts(:stderr, "[cbk-wedge] court op #{run_id} wedged; recovering")
-        recover_store()
-        run_court_op(dets!(), run_id, attempts, try - 1)
-    end
+      end
+    )
   end
 
-  defp drain(runs, passes),
-    do: drain(runs, passes, System.monotonic_time(:millisecond) + 15_000)
-
   defp drain(runs, min_passes, deadline) do
-    {store, {all_terminal, _remaining}} =
-      bounded_sweep(dets!(), "drain pass", fn store ->
+    {_store, all_terminal} =
+      sweep("drain pass", fn store ->
         remaining = Enum.filter(runs, &(not Status.terminal?(fetch_status(store, &1))))
 
         Enum.each(remaining, fn id ->
@@ -807,12 +534,11 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
           end
         end)
 
-        {store, {remaining == [], remaining}}
+        remaining == []
       end)
 
     cond do
       all_terminal ->
-        put_pt(dets: store)
         :ok
 
       min_passes <= 1 and System.monotonic_time(:millisecond) > deadline ->
@@ -824,86 +550,20 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
     end
   end
 
-  # bounded_sweep: run fun in a supervised task; a store wedge (alive server, :infinity call
-  # that never replies) would otherwise hang the court to the module timeout. A timeout is
-  # brutal-killed, the store recovered, and the sweep redone; after @sweep_attempts a typed
-  # refusal. An exited sweep is a typed refusal — a court failure inside the sweep must never
-  # be laundered into a retry.
-  defp bounded_sweep(_store, label, _fun, 0) do
-    flunk("DRAIN_REFUSED{#{label}}: store wedged on every attempt")
+  defp sweep(label, fun) do
+    H.bounded_sweep(&dets!/0, label, @sweep_timeout_ms, @sweep_attempts, &recover_store/1, fun)
   end
 
-  defp bounded_sweep(store, label, fun, attempts) do
-    task = Task.async(fn -> fun.(store) end)
-
-    case Task.yield(task, @sweep_timeout_ms) do
-      {:ok, {store2, value}} ->
-        {store2, value}
-
-      {:exit, reason} ->
-        flunk("DRAIN_REFUSED{#{label}}: sweep exited: #{inspect(reason, limit: 20)}")
-
-      nil ->
-        Task.shutdown(task, :brutal_kill)
-        IO.puts(:stderr, "[cbk-wedge] sweep #{label} exceeded #{@sweep_timeout_ms}ms; recovering")
-        recover_store()
-        bounded_sweep(dets!(), label, fun, attempts - 1)
-    end
-  end
-
-  defp bounded_sweep(store, label, fun), do: bounded_sweep(store, label, fun, @sweep_attempts)
-
-  # -- bookkeeping ---------------------------------------------------------------------------------
-
-  defp log_ack(:start, id, seq) do
-    now = System.monotonic_time(:millisecond)
-
-    Agent.update(log_name(), fn s ->
-      %{s | max_seq: max(s.max_seq, seq), acks: [%{kind: :start, run: id, at: now} | s.acks]}
-    end)
-
-    Agent.update(log_name(), fn s -> update_in(s.counts.start, &(&1 + 1)) end)
-  end
-
-  defp log_ack(:attempt, id) do
-    now = System.monotonic_time(:millisecond)
-
-    Agent.update(log_name(), fn s ->
-      %{s | acks: [%{kind: :attempt, run: id, at: now} | s.acks]}
-    end)
-
-    Agent.update(log_name(), fn s -> update_in(s.counts.attempt, &(&1 + 1)) end)
-  end
-
-  defp log_typed(_op, _id, _reason),
-    do: Agent.update(log_name(), fn s -> update_in(s.counts.typed_error, &(&1 + 1)) end)
-
-  defp log_kill_exit,
-    do: Agent.update(log_name(), fn s -> update_in(s.counts.kill_exit, &(&1 + 1)) end)
-
-  defp log_untyped(kind, reason, id) do
-    Agent.update(log_name(), fn s -> update_in(s.counts.untyped, &(&1 + 1)) end)
-    put_pt(untyped: [{kind, id, inspect(reason, limit: 20)} | pt().untyped])
-  end
-
-  # collapse attempt acks into %{run_id => acked attempt count}
-  defp window_runs(window) do
-    window
-    |> Enum.filter(&(&1.kind == :attempt))
-    |> Enum.reduce(%{}, fn %{run: run}, acc -> Map.update(acc, run, 1, &(&1 + 1)) end)
-  end
-
-  # -- spine --------------------------------------------------------------------------------------
+  # -- spine ------------------------------------------------------------------------------------
 
   defp spine(id) do
-    tids = for i <- 0..(@steps - 1), do: String.to_atom("s#{i}")
+    tids = for i <- 0..(@steps - 1), do: :"s#{i}"
 
     specs =
       tids
       |> Enum.with_index()
       |> Enum.map(fn {tid, i} ->
         base = [id: tid, capability: "File.Write", authority: :construct]
-
         if i == 0, do: base, else: base ++ [after: [Enum.at(tids, i - 1)]]
       end)
 
@@ -923,45 +583,74 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
     %{id: id, model: model, bindings: bindings, inputs: %{input: %{}}, context: %{}, parent: nil}
   end
 
-  # -- kill barrier ------------------------------------------------------------------------------
+  # -- barrier & bookkeeping --------------------------------------------------------------------
 
-  defp mark_ready(w), do: put_pt(ready: MapSet.put(pt().ready, w))
-
-  defp ready_count, do: MapSet.size(pt().ready)
-
-  # Killer-owned barrier deadline: a miss refuses with a typed reason instead of hanging to
-  # the module timeout, so a wedged pipeline surfaces in <= @barrier_deadline_ms.
   defp wait_barrier do
     deadline = System.monotonic_time(:millisecond) + @barrier_deadline_ms
-    wait_barrier_loop(deadline)
+    do_wait_barrier(deadline)
   end
 
-  defp wait_barrier_loop(deadline) do
+  defp do_wait_barrier(deadline) do
+    {ready, starts, attempts} =
+      log_get(fn s -> {MapSet.size(s.ready), s.counts.start, s.counts.attempt} end)
+
     cond do
-      barrier_open?() ->
+      ready >= @writers and starts + attempts >= 1 ->
         :ok
 
       System.monotonic_time(:millisecond) > deadline ->
-        attempts = Agent.get(log_name(), & &1.counts.attempt)
-
         flunk(
-          "KILLER_REFUSED{:barrier_timeout, ready=#{ready_count()}/#{@writers}, attempts=#{attempts}}"
+          "KILLER_REFUSED{:barrier_timeout, ready=#{ready}/#{@writers}, attempts=#{attempts}}"
         )
 
       true ->
         :erlang.yield()
-        wait_barrier_loop(deadline)
+        do_wait_barrier(deadline)
     end
   end
 
-  defp barrier_open? do
-    %{start: starts, attempt: attempts} = Agent.get(log_name(), & &1.counts)
-    ready_count() >= @writers and starts + attempts >= 1
+  defp log_get(fun), do: Agent.get(__MODULE__.Log, fun)
+
+  defp log_ack(:start, id, seq) do
+    now = System.monotonic_time(:millisecond)
+
+    Agent.update(__MODULE__.Log, fn s ->
+      %{s | max_seq: max(s.max_seq, seq), acks: [%{kind: :start, run: id, at: now} | s.acks]}
+      |> update_in([:counts, :start], &(&1 + 1))
+    end)
+
+    :ok
   end
 
-  # -- plumbing -------------------------------------------------------------------------------------
+  defp log_ack(:attempt, id) do
+    now = System.monotonic_time(:millisecond)
 
-  defp log_name, do: __MODULE__.Log
+    Agent.update(__MODULE__.Log, fn s ->
+      %{s | acks: [%{kind: :attempt, run: id, at: now} | s.acks]}
+      |> update_in([:counts, :attempt], &(&1 + 1))
+    end)
+
+    :ok
+  end
+
+  defp log_typed(_reason),
+    do: Agent.update(__MODULE__.Log, &update_in(&1.counts.typed_error, fn n -> n + 1 end))
+
+  defp log_kill_exit,
+    do: Agent.update(__MODULE__.Log, &update_in(&1.counts.kill_exit, fn n -> n + 1 end))
+
+  defp log_wedge,
+    do: Agent.update(__MODULE__.Log, &update_in(&1.counts.wedges, fn n -> n + 1 end))
+
+  defp log_untyped(kind, reason, id) do
+    Agent.update(__MODULE__.Log, fn s ->
+      %{s | untyped: [{kind, id, inspect(reason, limit: 20)} | s.untyped]}
+      |> update_in([:counts, :untyped], &(&1 + 1))
+    end)
+  end
+
+  defp mark_ready(w),
+    do: Agent.update(__MODULE__.Log, &%{&1 | ready: MapSet.put(&1.ready, w)})
 
   defp fetch_status(store, id) do
     case Engine.fetch(store, id, store_module: Dets) do
@@ -970,40 +659,1114 @@ defmodule AshPPlan.Reactor.Durable.CheckpointBurstKillTest do
     end
   end
 
-  defp dets!, do: pt().dets
+  defp dets!, do: :ets.lookup_element(@state_tab, :dets, 2)
+  defp path!, do: :ets.lookup_element(@state_tab, :path, 2)
+  defp rounds_done, do: :ets.lookup_element(@state_tab, :rounds_done, 2)
+  defp in_flight_writes, do: :ets.lookup_element(@state_tab, :in_flight, 2)
+end
 
-  defp pt, do: :persistent_term.get(@pt)
+defmodule AshPPlan.Reactor.Durable.StressTest do
+  @moduledoc """
+  Concurrency stress for the durable engine (`lib/ash_pplan/reactor/durable/`) over the real
+  `Store.Ets` GenServer, real `Engine`, real `Steps.Await/Poll/Dispatch` — no mocks, no test
+  clock (the real clock; the race window is the subject under stress).
 
-  defp put_pt(kvs), do: :persistent_term.put(@pt, Map.merge(pt(), Map.new(kvs)))
+  Courts:
+    1. 60 concurrent independent runs complete; measured throughput reported.
+    2. 32 racing attempts at one run: exactly one winner, losers `:taken`; effects run once.
+    3. 40-way signal + cancel + attempt storm on parked runs: every run reaches a terminal
+       status, nothing hangs.
+    4. Mixed-op store hammer: claim/release/signal/park/get/list concurrently; measured
+       ops/sec; the store answers after the storm.
+    5. `Steps.Await` under load: 100 concurrent parkers + signallers, each payload consumed
+       exactly once, waiters released.
+    6. `Steps.Poll` under load: conditions flip under concurrent pollers; waiter released.
+    7. `Steps.Dispatch` fan-out: parents dispatch children, children complete under concurrent
+       drains, every parent completes.
+    8. Soak: 200 mixed runs (half parking on Await) complete; nothing left runnable.
 
-  defp kill_and_await_down!(pid, timeout_ms) when is_pid(pid) do
-    if Process.alive?(pid) do
-      ref = Process.monitor(pid)
-      Process.exit(pid, :kill)
+  Numbers print to stdout: `mix test test/stress`.
+  """
 
-      receive do
-        {:DOWN, ^ref, :process, ^pid, _} -> :ok
+  use ExUnit.Case, async: false
+
+  @moduletag :slow
+
+  @moduletag :stress
+
+  Code.require_file("lane_b_fixture.exs", Path.join(__DIR__, "../durable"))
+
+  alias AshPPlan.Test.DetsStressHelper, as: H
+
+  # A self-contained dispatch parent fixture (prep -> Dispatch child), the same shape as
+  # AshPPlan.Test.DispatchFx, so the stress suite does not load the dispatch court file.
+  defmodule StressDispatchFx do
+    @moduledoc false
+    alias AshPPlan.Reactor.Durable.Steps
+    alias AshPPlan.Realization
+    alias AshPPlan.Test.DurableFx
+    alias AshPPlan.Workflow.Model
+
+    defmodule Adapter do
+      @moduledoc false
+      @behaviour AshPPlan.Reactor.Adapter
+
+      @impl true
+      def id, do: :stress_dispatch_fx
+      @impl true
+      def available?, do: true
+      @impl true
+      def ops, do: [:order_admit, :workflow_dispatch]
+
+      @impl true
+      def step(op, options) do
+        table = %{
+          order_admit: {DurableFx.Effect, [effect: :parent_prep]},
+          workflow_dispatch: {Steps.Dispatch, []}
+        }
+
+        AshPPlan.Reactor.Adapter.resolve(__MODULE__, table, op, options)
+      end
+    end
+
+    def child_spec(_arguments, _context, child_effects),
+      do: %{model: DurableFx.model(), bindings: DurableFx.bindings(child_effects)}
+
+    def install_adapter! do
+      AshPPlan.Test.DetsStressHelper.install_extra_adapter!(:stress_dispatch_fx, Adapter)
+    end
+
+    def model do
+      {:ok, m} =
+        Model.new(
+          name: :stress_dispatch_parent,
+          goal: "stress_dispatch_parent_goal",
+          methods: [%{id: :spine, task: :stress_dispatch_parent_goal, subtasks: [:prep, :child]}],
+          tasks: [
+            %{id: :prep, capability: "Order.Admit", depends_on: []},
+            %{id: :child, capability: "Workflow.Dispatch", depends_on: [:prep]}
+          ]
+        )
+
+      m
+    end
+
+    def bindings(parent_effects, child_effects) do
+      %{
+        prep: %Realization{
+          capability: "Order.Admit",
+          provider: :stress_dispatch_fx,
+          binding: %{adapter: :stress_dispatch_fx, op: :order_admit},
+          options: [effects: parent_effects]
+        },
+        child: %Realization{
+          capability: "Workflow.Dispatch",
+          provider: :stress_dispatch_fx,
+          binding: %{adapter: :stress_dispatch_fx, op: :workflow_dispatch},
+          options: [workflow: {__MODULE__, :child_spec, [child_effects]}, timeout: nil]
+        }
+      }
+    end
+
+    def attrs(id, parent_effects, child_effects) do
+      %{
+        id: id,
+        model: model(),
+        bindings: bindings(parent_effects, child_effects),
+        inputs: %{input: %{}},
+        context: %{},
+        parent: nil
+      }
+    end
+  end
+
+  alias AshPPlan.Durable.LaneBFx
+  alias AshPPlan.Reactor.Durable.{Engine, Key, Steps.Await, Steps.Poll, Testing}
+  alias AshPPlan.Reactor.Durable.Store.Ets
+  alias AshPPlan.Test.{DurableFx, Effects}
+
+  @id_key AshPPlan.Reactor.context_key()
+
+  setup do
+    LaneBFx.install_adapter!()
+    DurableFx.install_adapter!()
+    StressDispatchFx.install_adapter!()
+    {:ok, store} = Ets.start_link()
+    {:ok, store: store}
+  end
+
+  # -- harness ---------------------------------------------------------------------------------
+
+  defp timed(n, fun) do
+    t0 = System.monotonic_time(:millisecond)
+    result = fun.()
+    ms = System.monotonic_time(:millisecond) - t0
+    {result, ms, if(ms > 0, do: round(n / (ms / 1000)), else: n * 1000)}
+  end
+
+  defp report(label, ms, per_sec),
+    do: IO.puts("[stress] #{label}: #{ms} ms total, #{per_sec}/sec")
+
+  # Run `n` tasks of `fun.(i)` concurrently and await all, re-raising the first failure.
+  defp concurrently(n, fun, timeout \\ 120_000) do
+    1..n
+    |> Enum.map(fn i -> Task.async(fn -> fun.(i) end) end)
+    |> Enum.map(&Task.await(&1, timeout))
+  end
+
+  defp statuses(store, ids), do: Enum.map(ids, &Testing.status(store, &1))
+
+  defp until(pred, ms \\ 30_000), do: H.wait_until?(pred, ms)
+
+  defp await_ctx(store, id),
+    do: %{
+      durable: %{store: store, store_module: Ets, run_id: id, checkpoints: %{}},
+      current_step: %{name: :stress},
+      durable_step: %{name: :stress}
+    }
+
+  # -- 1. concurrent independent runs ----------------------------------------------------------
+
+  test "60 concurrent independent runs complete on the Ets store", %{store: store} do
+    fx = :"stress_fx_#{System.unique_integer([:positive])}"
+    {:ok, _} = Effects.start_link(name: fx)
+
+    {outcomes, ms, per_sec} =
+      timed(60, fn ->
+        concurrently(60, fn i ->
+          id = "thr-#{i}"
+          {:ok, _} = Engine.start(store, LaneBFx.attrs(id, fx))
+          {id, Engine.attempt(store, id)}
+        end)
+      end)
+
+    report("60 concurrent linear runs", ms, per_sec)
+
+    for {id, outcome} <- outcomes do
+      assert {^id, {:completed, _}} = {id, outcome}, "run #{id}: #{inspect(outcome)}"
+      assert %{status: :completed} = Engine.fetch(store, id)
+      assert length(Engine.steps(store, id)) == 5
+    end
+
+    # exactly-once per step across all 60 runs
+    for step <- [:observe, :select, :execute, :integrate, :verify] do
+      n = Effects.count(fx, step)
+      assert n == 60, "step #{step} ran #{n}x, want 60"
+    end
+  end
+
+  # -- 2. racing attempts at one run ------------------------------------------------------------
+
+  test "32 racing attempts at one run: exactly one winner, effects once", %{store: store} do
+    fx = :"stress_fx_#{System.unique_integer([:positive])}"
+    {:ok, _} = Effects.start_link(name: fx)
+    runs = 10
+
+    {all, ms, per_sec} =
+      timed(runs * 32, fn ->
+        for run <- 1..runs do
+          id = "race-#{run}"
+          {:ok, _} = Engine.start(store, LaneBFx.attrs(id, fx))
+          {id, concurrently(32, fn _ -> Engine.attempt(store, id) end)}
+        end
+      end)
+
+    report("#{runs * 32} racing attempts across #{runs} runs", ms, per_sec)
+
+    for {id, outcomes} <- all do
+      winners = Enum.count(outcomes, &match?({:completed, _}, &1))
+      assert winners == 1, "#{id}: #{winners} winners in #{inspect(outcomes)}"
+
+      assert Enum.all?(
+               outcomes,
+               &(match?({:completed, _}, &1) or &1 in [:taken, :ended])
+             ),
+             "#{id}: #{inspect(outcomes)}"
+
+      assert %{status: :completed, claimed_by: nil} = Engine.fetch(store, id)
+    end
+
+    for step <- [:observe, :select, :execute, :integrate, :verify] do
+      n = Effects.count(fx, step)
+      assert n == runs, "step #{step} ran #{n}x, want #{runs}"
+    end
+  end
+
+  # Cancel parks a run at :cancelling; the unwind is level-triggered, so pump attempts until
+  # the run settles (what Testing.drain does for a sequential court).
+  defp pump_to_terminal(store, id, budget \\ 30_000) do
+    until(
+      fn ->
+        case Testing.status(store, id) do
+          s when s in [:completed, :cancelled, :failed] ->
+            true
+
+          nil ->
+            true
+
+          _ ->
+            Engine.attempt(store, id)
+            false
+        end
+      end,
+      budget
+    )
+  end
+
+  # -- 3. signal + cancel + attempt storm -------------------------------------------------------
+
+  test "signal+cancel+attempt storm on 20 parked runs ends terminal, nothing hangs", %{
+    store: store
+  } do
+    fx = :"stress_fx_#{System.unique_integer([:positive])}"
+    {:ok, _} = Effects.start_link(name: fx)
+
+    ids =
+      for i <- 1..20 do
+        id = "storm-#{i}"
+        {:ok, _} = Engine.start(store, LaneBFx.attrs(id, fx, kinds: %{integrate: :await}))
+        assert {:parked, :waiting} = Engine.attempt(store, id)
+        id
+      end
+
+    {_, ms, per_sec} =
+      timed(20 * 40, fn ->
+        concurrently(20, fn i ->
+          id = "storm-#{i}"
+
+          tasks =
+            for _ <- 1..20, do: Task.async(fn -> Engine.signal(store, id, "go", :go) end)
+
+          tasks =
+            tasks ++ for _ <- 1..10, do: Task.async(fn -> Engine.cancel(store, id) end)
+
+          tasks = tasks ++ for _ <- 1..10, do: Task.async(fn -> Engine.attempt(store, id) end)
+
+          for t <- tasks, do: Task.await(t, 120_000)
+
+          id
+        end)
+      end)
+
+    report("800 mixed signal/cancel/attempt ops on 20 runs", ms, per_sec)
+
+    for id <- ids do
+      assert pump_to_terminal(store, id),
+             "#{id} stuck at #{inspect(Testing.status(store, id))}"
+
+      assert %{status: s, claimed_by: nil} = Engine.fetch(store, id)
+      assert s in [:completed, :cancelled, :failed]
+    end
+
+    terminal = statuses(store, ids)
+    IO.puts("[stress] storm terminal statuses: #{inspect(Enum.frequencies(terminal))}")
+
+    # quiescent: level-triggered scheduler has nothing left to do
+    assert Engine.runnable(store, DateTime.utc_now()) == []
+
+    # every terminal run has zero zombie waiters and refuses re-execution;
+    # completed runs hold a full 5-step tape (checkpoint ledger survived the storm intact)
+    for {id, status} <- Enum.zip(ids, terminal) do
+      assert Ets.waiters(store, id) == [], "#{id} left zombie waiters"
+      assert :ended = Engine.attempt(store, id), "#{id} did not refuse re-execution"
+
+      if status == :completed do
+        assert length(Engine.steps(store, id)) == 5,
+               "#{id} tape: #{inspect(Engine.steps(store, id))}"
+      end
+    end
+  end
+
+  # -- 4. store GenServer contention ------------------------------------------------------------
+
+  @tag :slow
+  test "store contention: 16 processes x 2000 mixed ops, no deadlock", %{store: store} do
+    ids =
+      for i <- 1..8 do
+        id = "hammer-#{i}"
+
+        {:ok, _} =
+          Engine.start(store, %{id: id, context: %{@id_key => %{subject: "s", workflow: :w}}})
+
+        id
+      end
+
+    {_, ms, per_sec} =
+      timed(16 * 2000, fn ->
+        concurrently(16, fn worker ->
+          for op <- 1..2000 do
+            id = Enum.at(ids, rem(worker + op, 8))
+
+            case rem(op, 7) do
+              0 -> Ets.get_run(store, id)
+              1 -> Ets.list_runs(store)
+              2 -> Ets.claim(store, id, "w#{worker}", 30_000, DateTime.utc_now())
+              3 -> Ets.release_claim(store, id, "w#{worker}")
+              4 -> Ets.deliver_signal(store, id, "sig-#{worker}", op)
+              5 -> Ets.park(store, id, "w#{worker}", :signal, nil, [])
+              _ -> Ets.checkpoints(store, id)
+            end
+          end
+
+          :ok
+        end)
+      end)
+
+    report("32_000 mixed store ops (GenServer contention)", ms, per_sec)
+
+    for id <- ids do
+      run = Ets.get_run(store, id)
+      assert %{status: :pending} = run, "hammered run moved to #{inspect(run.status)}"
+      assert Ets.checkpoints(store, id) == %{}
+      assert length(Ets.signals(store, id)) > 0
+    end
+  end
+
+  # -- 5. Steps.Await under load ------------------------------------------------------------------
+
+  test "Await under load: 100 concurrent parkers, exactly-once signal consumption", %{
+    store: store
+  } do
+    n = 100
+
+    {results, ms, per_sec} =
+      timed(n, fn ->
+        concurrently(n, fn i ->
+          id = "await-#{i}"
+
+          task =
+            Task.async(fn ->
+              Await.run(%{}, await_ctx(store, id), signal: "go", block_ms: 20_000)
+            end)
+
+          assert until(fn -> Ets.get_waiter(store, id, "go") != nil end, 10_000)
+          {:ok, _} = Ets.deliver_signal(store, id, "go", {:payload, i})
+          assert {:ok, {:payload, ^i}} = Task.await(task, 30_000)
+          assert Ets.get_waiter(store, id, "go") == nil
+          assert Ets.pending_signal(store, id, "go") == nil
+          :ok
+        end)
+      end)
+
+    assert results == List.duplicate(:ok, n)
+    report("100 concurrent Await park+signal cycles", ms, per_sec)
+  end
+
+  # -- 6. Steps.Poll under load -------------------------------------------------------------------
+
+  # named agent the poll condition flips through: :not_yet three times, then satisfied
+  defmodule PollSeen do
+    @moduledoc false
+    def start, do: Agent.start_link(fn -> %{} end, name: __MODULE__)
+
+    def check(id) do
+      Agent.get_and_update(__MODULE__, fn m ->
+        k = Map.get(m, id, 0)
+
+        if k >= 3 do
+          {{:ok, k}, Map.put(m, id, k)}
+        else
+          {:not_yet, Map.put(m, id, k + 1)}
+        end
+      end)
+    end
+  end
+
+  def poll_check(_arguments, _context, id), do: PollSeen.check(id)
+
+  test "Poll under load: 50 concurrent pollers flip under contention, waiter released", %{
+    store: store
+  } do
+    n = 50
+    {:ok, _} = PollSeen.start()
+
+    {results, ms, per_sec} =
+      timed(n, fn ->
+        concurrently(n, fn i ->
+          id = "poll-#{i}"
+
+          task =
+            Task.async(fn ->
+              Stream.repeatedly(fn ->
+                Poll.run(%{}, await_ctx(store, id),
+                  until: {__MODULE__, :poll_check, [id]},
+                  every: 1
+                )
+              end)
+              |> Enum.find(fn
+                {:ok, _} -> true
+                {:error, _} -> true
+                _ -> false
+              end)
+            end)
+
+          assert {:ok, checks} = Task.await(task, 60_000)
+          assert checks == 3
+          assert Ets.get_waiter(store, id, "stress") == nil
+          :ok
+        end)
+      end)
+
+    assert results == List.duplicate(:ok, n)
+    report("50 concurrent Poll cycles", ms, per_sec)
+  end
+
+  # -- 7. Dispatch fan-out ------------------------------------------------------------------------
+
+  # the child id is derived from the dispatch step's name (its Reactor step IRI), as in the
+  # Dispatch court
+  defp child_step do
+    AshPPlan.Workflow.Project.Reactor.step_iri(StressDispatchFx.model(), :child)
+  end
+
+  test "Dispatch under load: 30 parents each dispatch a child that completes concurrently", %{
+    store: store
+  } do
+    parent_fx = :"pfx_#{System.unique_integer([:positive])}"
+    child_fx = :"cfx_#{System.unique_integer([:positive])}"
+    {:ok, _} = Effects.start_link(name: parent_fx)
+    {:ok, _} = Effects.start_link(name: child_fx)
+    n = 30
+
+    ids =
+      for i <- 1..n do
+        id = "parent-#{i}"
+        {:ok, _} = Engine.start(store, StressDispatchFx.attrs(id, parent_fx, child_fx))
+        id
+      end
+
+    # the child id is derived from the dispatch step's name (its Reactor step IRI)
+    child_of = fn parent_id -> Key.child_id(parent_id, child_step()) end
+
+    {_, ms, per_sec} =
+      timed(n, fn ->
+        # children park on the DurableFx human_release gate; release each once it is parked,
+        # then move on — the drain passes after this settle whatever the release woke
+        releaser =
+          Task.async(fn ->
+            for id <- ids do
+              child_id = child_of.(id)
+
+              until(
+                fn ->
+                  case Testing.status(store, child_id) do
+                    :waiting ->
+                      {:ok, _} = Engine.signal(store, child_id, DurableFx.signal_name(), :ok)
+                      true
+
+                    s ->
+                      s == :completed
+                  end
+                end,
+                20_000
+              )
+
+              :ok
+            end
+          end)
+
+        # concurrent drains race the whole parent->child->parent graph to quiescence
+        drains = concurrently(n, fn _ -> Testing.drain(store, max_rounds: 500) end)
+        Task.await(releaser, 60_000)
+        # final passes settle anything woken by the releases
+        Testing.drain(store, max_rounds: 500)
+        Testing.drain(store, max_rounds: 500)
+        drains
+      end)
+
+    report("#{n} parents dispatching children under #{n}-way concurrent drains", ms, per_sec)
+
+    for id <- ids do
+      assert until(fn -> Testing.status(store, id) == :completed end),
+             "parent #{id} at #{inspect(Testing.status(store, id))}"
+
+      assert %{status: :completed, claimed_by: nil} = Engine.fetch(store, id), "parent #{id}"
+
+      assert %{status: :completed, claimed_by: nil} = Engine.fetch(store, child_of.(id)),
+             "child of #{id}"
+    end
+
+    assert Engine.runnable(store, DateTime.utc_now()) == []
+
+    assert Effects.count(parent_fx, :parent_prep) == n
+    assert Effects.count(child_fx, :admit) == n
+    assert Effects.count(child_fx, :commit) == n
+  end
+
+  # -- 8. whole-engine soak -----------------------------------------------------------------------
+
+  test "soak: 200 mixed runs complete with no deadlock or lost update", %{store: store} do
+    fx = :"soak_fx_#{System.unique_integer([:positive])}"
+    {:ok, _} = Effects.start_link(name: fx)
+
+    {_, ms, per_sec} =
+      timed(200, fn ->
+        concurrently(50, fn w ->
+          for j <- 0..3 do
+            id = "soak-#{w}-#{j}"
+            kinds = if rem(j, 2) == 0, do: %{}, else: %{integrate: :await}
+            {:ok, _} = Engine.start(store, LaneBFx.attrs(id, fx, kinds: kinds))
+
+            case Engine.attempt(store, id) do
+              {:parked, :waiting} ->
+                {:ok, _} = Engine.signal(store, id, "go", :go)
+                assert {:completed, _} = Engine.attempt(store, id), "#{id} did not complete"
+
+              {:completed, _} ->
+                :ok
+
+              other ->
+                flunk("#{id}: unexpected #{inspect(other)}")
+            end
+          end
+
+          :ok
+        end)
+      end)
+
+    report("200 mixed runs (half parking on Await)", ms, per_sec)
+
+    ids = for w <- 1..50, j <- 0..3, do: "soak-#{w}-#{j}"
+    assert Enum.all?(statuses(store, ids), &(&1 == :completed))
+    assert Engine.runnable(store, DateTime.utc_now()) == []
+
+    # integrate is the Await step in half the runs (no Effects count there)
+    for step <- [:observe, :select, :execute, :verify] do
+      n = Effects.count(fx, step)
+      assert n == 200, "step #{step} ran #{n}x, want 200"
+    end
+
+    assert Effects.count(fx, :integrate) == 100
+  end
+end
+
+defmodule AshPPlan.Reactor.Durable.EngineCancelStormTest do
+  @moduledoc """
+  STRESS: 4 workers hammer the real `Engine` on the real `Store.Dets` with mixed lifecycle
+  churn — start -> attempt (parks on a real `Steps.Await` waiter) -> random(cancel | signal |
+  attempt again) -> settle — 48 acknowledged ops total, seeded.
+
+  Mid-storm the Dets server is hard-killed on a deterministic state barrier (all workers ready
+  and >=1 acked op) and reopened on the same `:path` under an unlinked keeper. Post-drain
+  courts assert: zero lost acked runs, every run terminal with `claimed_by: nil`, none left in
+  `:cancelling`/`rolling_back?`, zero zombie waiters, `:ended` refusal on re-execution, and
+  strictly monotone `seq` across the kill/reopen boundary.
+  """
+
+  use ExUnit.Case, async: false
+
+  @moduletag :slow
+  @moduletag :stress
+  @moduletag timeout: 900_000
+
+  alias AshPPlan.Reactor.Durable.{Engine, Status, Steps}
+  alias AshPPlan.Reactor.Durable.Store.Dets
+  alias AshPPlan.{Realization, Workflow.Model}
+  alias AshPPlan.Test.DetsStressHelper, as: H
+
+  @workers 4
+  @ops_per_worker 12
+  @total_ops @workers * @ops_per_worker
+  @barrier_deadline_ms 120_000
+  @op_timeout_ms 30_000
+  @sweep_timeout_ms 120_000
+  @state_tab :engine_cancel_storm_state
+  @recovery_tab :engine_cancel_storm_recovery
+
+  defmodule Fx do
+    @moduledoc false
+    use Reactor.Step
+
+    @impl true
+    def run(_args, _ctx, opts) do
+      for _ <- 1..:rand.uniform(3), do: :erlang.yield()
+      {:ok, Keyword.fetch!(opts, :effect)}
+    end
+
+    @impl true
+    def undo(_v, _a, _c, _o), do: :ok
+  end
+
+  defmodule Adapter do
+    @moduledoc false
+    @behaviour AshPPlan.Reactor.Adapter
+
+    @impl true
+    def id, do: :cancel_storm_fx
+    @impl true
+    def available?, do: true
+    @impl true
+    def ops, do: [:file_write, :human_approve]
+
+    @impl true
+    def step(op, options) do
+      table = %{
+        file_write: {Fx, []},
+        human_approve: {Steps.Await, [signal: "go", timeout: nil]}
+      }
+
+      AshPPlan.Reactor.Adapter.resolve(__MODULE__, table, op, options)
+    end
+  end
+
+  setup do
+    H.install_extra_adapter!(:cancel_storm_fx, Adapter)
+    H.reset_ets_table!(@state_tab)
+    H.reset_ets_table!(@recovery_tab)
+    path = H.tmp_dets_path!("engine-cancel-storm")
+    {:ok, dets} = Dets.start_link(path: path)
+
+    :ets.insert(@state_tab, [
+      {:dets, dets},
+      {:path, path},
+      {:killer_done, false}
+    ])
+
+    {:ok, _} =
+      Agent.start_link(
+        fn ->
+          %{
+            ops: 0,
+            seqs_pre: [],
+            seqs_post: [],
+            seen_ids: MapSet.new(),
+            runs: MapSet.new(),
+            ready: MapSet.new(),
+            keepers: [],
+            crashes: []
+          }
+        end,
+        name: __MODULE__.Log
+      )
+
+    %{path: path, dets: dets}
+  end
+
+  test "4-worker cancel storm over Dets survives a hard kill and reopen with all invariants" do
+    Process.flag(:trap_exit, true)
+
+    try do
+      workers = for w <- 1..@workers, do: Task.async(fn -> worker(w) end)
+      worker_pids = Enum.map(workers, & &1.pid)
+
+      killer =
+        Task.async(fn ->
+          t0 = System.monotonic_time(:millisecond)
+          wait_barrier(t0)
+
+          IO.puts(
+            "[storm] barrier open after #{div(System.monotonic_time(:millisecond) - t0, 1000)}s"
+          )
+
+          H.kill_and_await_down!(dets!(), 10_000)
+
+          {keeper, reopened} =
+            H.open_under_keeper!(path!(),
+              budget_ms: 30_000,
+              retry?: false,
+              label: "REOPEN_REFUSED"
+            )
+
+          Agent.update(__MODULE__.Log, &%{&1 | keepers: [keeper | &1.keepers]})
+          :ets.insert(@state_tab, [{:dets, reopened}, {:killer_done, true}])
+          :ok
+        end)
+
+      for {_ref, res} <- Task.yield_many(workers ++ [killer], 840_000) do
+        case res do
+          {:ok, :ok} -> :ok
+          {:ok, other} -> flunk("worker/killer failed: #{inspect(other)}")
+          {:exit, reason} -> flunk("worker/killer exited: #{inspect(reason)}")
+          nil -> report_stall(worker_pids)
+        end
+      end
+
+      assert killer_done?(),
+             "storm ops finished but killer never reopened: ops=#{log_get(& &1.ops)}"
+
+      storm_runs = log_get(& &1.runs) |> MapSet.to_list() |> Enum.sort()
+      assert length(storm_runs) >= @workers, "too few runs started: #{inspect(storm_runs)}"
+
+      drain_and_verify(storm_runs)
+      verify_seqs()
+    after
+      for k <- log_get(& &1.keepers), do: H.release_keeper(k)
+      H.stop_store(dets!())
+    end
+  end
+
+  defp report_stall(worker_pids) do
+    %{ops: ops, crashes: crashes} = log_get(& &1)
+    d = dets!()
+
+    IO.puts(
+      "[stall-dump] ops=#{ops} killer_done=#{killer_done?()} " <>
+        "crashes=#{inspect(Enum.take(crashes, 3), limit: 20)} " <>
+        "dets=#{inspect(d)} alive=#{is_pid(d) and Process.alive?(d)}"
+    )
+
+    for pid <- [d | worker_pids], is_pid(pid) and Process.alive?(pid) do
+      {:backtrace, bin} = Process.info(pid, :backtrace)
+      IO.puts(["[stall-dump] #{inspect(pid)} backtrace:\n", bin])
+    end
+
+    flunk("storm did not finish: ops=#{ops} killer_done=#{killer_done?()}")
+  end
+
+  # -- workers ----------------------------------------------------------------------------------
+
+  defp worker(w) do
+    :rand.seed(:exsss, {1000 + w, w * 77, 42})
+    loop(w, 0, [])
+  end
+
+  defp loop(_w, seen, _mine) when seen >= @ops_per_worker, do: :ok
+
+  defp loop(w, seen, mine) do
+    if log_get(& &1.ops) >= @total_ops do
+      :ok
+    else
+      case bounded_churn(w, seen, mine) do
+        {:acked, mine2} ->
+          Agent.update(__MODULE__.Log, fn s ->
+            %{s | ops: s.ops + 1, ready: MapSet.put(s.ready, w)}
+          end)
+
+          loop(w, seen + 1, mine2)
+
+        :retry ->
+          await_store_progress(dets!())
+          loop(w, seen, mine)
+      end
+    end
+  end
+
+  defp bounded_churn(w, seen, mine) do
+    task = Task.async(fn -> churn(w, seen, mine) end)
+
+    case Task.yield(task, @op_timeout_ms) do
+      {:ok, result} ->
+        result
+
+      nil ->
+        Task.shutdown(task, :brutal_kill)
+        log_crash(%{kind: :op_timeout, reason: "op exceeded #{@op_timeout_ms}ms"})
+        recover_if_broken()
+        :retry
+
+      {:exit, reason} ->
+        log_crash(%{kind: :op_exit, reason: inspect(reason, limit: 30)})
+        recover_if_broken()
+        :retry
+    end
+  end
+
+  defp recover_if_broken(_dead \\ nil) do
+    store = dets!()
+
+    cond do
+      is_pid(store) and Process.alive?(store) and H.wedged?(store) ->
+        log_crash(%{kind: :store_wedge, reason: "server alive but unresponsive to health ping"})
+        recover_store()
+
+      is_pid(store) and not Process.alive?(store) and killer_done?() ->
+        recover_store()
+
+      true ->
+        :ok
+    end
+  end
+
+  defp await_store_progress(old_store) do
+    if is_pid(old_store) and not Process.alive?(old_store) and not killer_done?() do
+      H.wait_until!(fn -> dets!() != old_store or killer_done?() end, 30_000)
+    else
+      :erlang.yield()
+    end
+  end
+
+  defp recover_store do
+    if :ets.insert_new(@recovery_tab, {:lock, System.unique_integer([:positive])}) do
+      try do
+        H.kill_and_await_down!(dets!(), 10_000)
+        current = dets!()
+
+        unless is_pid(current) and Process.alive?(current) and not H.wedged?(current) do
+          {keeper, reopened} =
+            H.open_under_keeper!(path!(),
+              budget_ms: 30_000,
+              retry?: false,
+              label: "RECOVERY_REFUSED"
+            )
+
+          Agent.update(__MODULE__.Log, &%{&1 | keepers: [keeper | &1.keepers]})
+          :ets.insert(@state_tab, {:dets, reopened})
+        end
       after
-        timeout_ms -> flunk("process #{inspect(pid)} did not exit within #{timeout_ms}ms")
+        :ets.delete(@recovery_tab, :lock)
       end
     else
-      :ok
+      H.wait_until!(fn -> :ets.lookup(@recovery_tab, :lock) == [] end, 30_000)
     end
   end
 
-  defp kill_and_await_down!(_other, _timeout_ms), do: :ok
-
-  defp wait_until(fun, ms) do
-    wait_until_loop(fun, System.monotonic_time(:millisecond) + ms)
+  defp churn(w, seen, mine) do
+    if rem(seen, 4) == 0, do: fresh_run(w, seen, mine), else: pick_existing(w, seen, mine)
+  catch
+    kind, reason ->
+      log_crash(%{kind: kind, reason: inspect(reason, limit: 30)})
+      :retry
   end
 
-  defp wait_until_loop(fun, deadline) do
-    if fun.() do
-      :ok
+  defp fresh_run(w, seen, mine) do
+    # Capture phase atomically with store handle so a pre-kill seq cannot be misfiled post-kill.
+    store = dets!()
+    phase = killer_done?()
+    id = "storm-w#{w}-r#{seen}"
+    {:ok, rec} = Engine.start(store, spine(id), store_module: Dets)
+    log_run_and_seq(id, rec.seq, phase)
+    settle_op(store, id)
+    {:acked, [id | mine]}
+  end
+
+  defp pick_existing(w, seen, mine) do
+    store = dets!()
+
+    if Enum.all?(mine, &terminal?(store, &1)) do
+      fresh_run(w, seen, mine)
     else
-      if System.monotonic_time(:millisecond) > deadline, do: flunk("wait_until timed out")
-      :erlang.yield()
-      wait_until_loop(fun, deadline)
+      rand_op(store, Enum.random(mine))
+      {:acked, mine}
     end
   end
+
+  defp rand_op(store, id) do
+    case :rand.uniform(3) do
+      1 -> Engine.cancel(store, id, store_module: Dets)
+      2 -> Engine.signal(store, id, "go", :storm, store_module: Dets)
+      _ -> settle_op(store, id)
+    end
+  end
+
+  defp settle_op(store, id) do
+    case Engine.attempt(store, id, store_module: Dets, lease_ms: 500) do
+      {:parked, _} ->
+        if :rand.uniform(2) == 1 do
+          Engine.signal(store, id, "go", :storm, store_module: Dets)
+          Engine.attempt(store, id, store_module: Dets, lease_ms: 500)
+        end
+
+      _other ->
+        :ok
+    end
+
+    :ok
+  end
+
+  # -- drain + invariants -----------------------------------------------------------------------
+
+  defp drain_and_verify(runs) do
+    sweep("release_all pass", fn store ->
+      Enum.each(runs, fn id ->
+        try do
+          Dets.release_all(store, id)
+        catch
+          :exit, _ -> :ok
+        end
+      end)
+    end)
+
+    drain_passes(runs, System.monotonic_time(:millisecond) + 15_000, 60)
+
+    sweep("post-kill court scan", fn store ->
+      missing = Enum.filter(runs, &(Engine.fetch(store, &1, store_module: Dets) == nil))
+      assert missing == [], "lost acked runs across kill/reopen: #{inspect(missing)}"
+
+      stuck = Enum.filter(runs, &(not terminal?(store, &1)))
+
+      assert stuck == [],
+             "#{length(stuck)} non-terminal runs: " <>
+               inspect(Enum.map(Enum.take(stuck, 10), &{&1, fetch_status(store, &1)}))
+
+      cancelling =
+        Enum.filter(runs, fn id ->
+          s = fetch_status(store, id)
+          s == :cancelling or Status.rolling_back?(s)
+        end)
+
+      assert cancelling == [], "runs still rolling back: #{inspect(cancelling)}"
+
+      claimed =
+        for id <- runs,
+            %{claimed_by: owner} = Engine.fetch(store, id, store_module: Dets),
+            not is_nil(owner),
+            do: {id, owner}
+
+      assert claimed == [], "orphan claims on terminal runs: #{inspect(claimed)}"
+
+      zombies =
+        for id <- runs,
+            w = Dets.waiters(store, id),
+            w != [],
+            into: %{},
+            do: {id, w}
+
+      assert zombies == %{}, "zombie waiters on terminal runs: #{inspect(zombies, limit: 10)}"
+
+      for id <- runs do
+        assert :ended = Engine.attempt(store, id, store_module: Dets),
+               "run #{id} did not refuse re-execution"
+      end
+    end)
+  end
+
+  defp drain_passes(runs, deadline, min_passes) do
+    {_store, done} =
+      sweep("drain pass", fn store ->
+        nonterminal = Enum.filter(runs, &(not terminal?(store, &1)))
+
+        Enum.each(nonterminal, fn id ->
+          try do
+            # Parked Steps.Await waiters have timeout: nil, so attempt alone re-parks them;
+            # deliver the expected "go" signal and re-attempt to drain genuinely to completion.
+            case Engine.attempt(store, id, store_module: Dets, lease_ms: 500) do
+              {:parked, _} ->
+                Engine.signal(store, id, "go", :storm_drain, store_module: Dets)
+                Engine.attempt(store, id, store_module: Dets, lease_ms: 500)
+
+              _other ->
+                :ok
+            end
+          catch
+            :exit, _ -> :ok
+          end
+        end)
+
+        nonterminal == []
+      end)
+
+    cond do
+      done ->
+        :ok
+
+      min_passes <= 0 and System.monotonic_time(:millisecond) > deadline ->
+        :ok
+
+      true ->
+        :erlang.yield()
+        drain_passes(runs, deadline, max(min_passes - 1, 0))
+    end
+  end
+
+  defp sweep(label, fun) do
+    H.bounded_sweep(&dets!/0, label, @sweep_timeout_ms, 3, &recover_if_broken/1, fun)
+  end
+
+  defp verify_seqs do
+    %{seqs_pre: pre, seqs_post: post} = log_get(& &1)
+
+    assert pre != [] and post != [],
+           "no seqs logged (pre: #{length(pre)}, post: #{length(post)})"
+
+    assert Enum.max(pre) < Enum.min(post),
+           "seq not monotone across kill/reopen: max(pre)=#{Enum.max(pre)}, min(post)=#{Enum.min(post)}"
+  end
+
+  # -- spine ------------------------------------------------------------------------------------
+
+  defp spine(id) do
+    tasks = [
+      {:a, "File.Write", :file_write},
+      {:b, "File.Write", :file_write},
+      {:wait, "Human.Approve", :human_approve}
+    ]
+
+    specs =
+      tasks
+      |> Enum.with_index()
+      |> Enum.map(fn {{tid, cap, _op}, i} ->
+        base = [id: tid, capability: cap, authority: :construct]
+        if i == 0, do: base, else: base ++ [after: [elem(Enum.at(tasks, i - 1), 0)]]
+      end)
+
+    {:ok, model} = Model.new(name: "cancel-storm-#{id}", goal: "g", tasks: specs)
+
+    bindings =
+      Map.new(tasks, fn {tid, cap, op} ->
+        {tid,
+         %Realization{
+           capability: cap,
+           provider: :cancel_storm_fx,
+           binding: %{adapter: :cancel_storm_fx, op: op},
+           options: [effect: tid]
+         }}
+      end)
+
+    %{id: id, model: model, bindings: bindings, inputs: %{input: %{}}, context: %{}, parent: nil}
+  end
+
+  # -- barrier & plumbing -----------------------------------------------------------------------
+
+  defp wait_barrier(t0) do
+    deadline = System.monotonic_time(:millisecond) + @barrier_deadline_ms
+    wait_barrier_loop(t0, deadline)
+  end
+
+  defp wait_barrier_loop(t0, deadline) do
+    {ready, ops, runs} =
+      log_get(fn s -> {MapSet.size(s.ready), s.ops, MapSet.size(s.runs)} end)
+
+    cond do
+      ready >= @workers and ops >= 1 ->
+        :ok
+
+      System.monotonic_time(:millisecond) > deadline ->
+        elapsed = div(System.monotonic_time(:millisecond) - t0, 1000)
+
+        flunk(
+          "KILLER_REFUSED{:barrier_timeout, ready=#{ready}/#{@workers}, ops=#{ops}, " <>
+            "runs=#{runs}, elapsed=#{elapsed}s}"
+        )
+
+      true ->
+        :erlang.yield()
+        wait_barrier_loop(t0, deadline)
+    end
+  end
+
+  # Nil MUST return false so a lost acked run is never silently counted as terminal.
+  defp terminal?(store, id) do
+    case Engine.fetch(store, id, store_module: Dets) do
+      %{status: s} -> Status.terminal?(s)
+      nil -> false
+    end
+  end
+
+  defp fetch_status(store, id) do
+    case Engine.fetch(store, id, store_module: Dets) do
+      %{status: s} -> s
+      nil -> :not_found
+    end
+  end
+
+  defp log_run_and_seq(id, seq, phase) do
+    Agent.update(__MODULE__.Log, fn s ->
+      s = %{s | runs: MapSet.put(s.runs, id)}
+
+      if id in s.seen_ids do
+        s
+      else
+        key = if phase, do: :seqs_post, else: :seqs_pre
+        %{s | seen_ids: MapSet.put(s.seen_ids, id)} |> Map.update!(key, &[seq | &1])
+      end
+    end)
+  end
+
+  defp log_crash(crash),
+    do: Agent.update(__MODULE__.Log, &%{&1 | crashes: [crash | &1.crashes]})
+
+  defp log_get(fun), do: Agent.get(__MODULE__.Log, fun)
+  defp dets!, do: :ets.lookup_element(@state_tab, :dets, 2)
+  defp path!, do: :ets.lookup_element(@state_tab, :path, 2)
+  defp killer_done?, do: :ets.lookup_element(@state_tab, :killer_done, 2)
 end

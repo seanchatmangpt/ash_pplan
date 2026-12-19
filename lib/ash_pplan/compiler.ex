@@ -1,3 +1,14 @@
+defmodule AshPPlan.Compiler.Error do
+  @moduledoc false
+
+  defexception [:reason, details: %{}]
+
+  @impl true
+  def message(%__MODULE__{reason: reason, details: details}) do
+    "ash_pplan compiler refused #{reason}: #{inspect(details)}"
+  end
+end
+
 defmodule AshPPlan.Compiler do
   @moduledoc """
   Compiles admitted P-PLAN topology into Reactor's public `Reactor.Builder` API.
@@ -146,20 +157,20 @@ defmodule AshPPlan.Compiler do
   # details). Steps-only candidates carry no POWL model and take the
   # structural path unchanged.
   defp validate_powl(%{formalism: :powl} = plan) do
-    plan |> POWL.normalize() |> admit_powl()
+    plan |> POWL.normalize() |> admit_powl(strict?: true)
   end
 
   defp validate_powl(%{plan: powl_plan} = plan) when is_map(powl_plan) do
     if match?(%POWL.Node{}, powl_plan) do
-      admit_powl({:ok, powl_plan})
+      admit_powl({:ok, powl_plan}, strict?: false)
     else
-      plan |> POWL.normalize() |> admit_powl()
+      plan |> POWL.normalize() |> admit_powl(strict?: false)
     end
   end
 
   defp validate_powl(_plan), do: :ok
 
-  defp admit_powl({:ok, node}) do
+  defp admit_powl({:ok, node}, _opts) do
     case Verifier.verify(node) do
       :ok ->
         :ok
@@ -172,9 +183,12 @@ defmodule AshPPlan.Compiler do
     end
   end
 
-  defp admit_powl({:error, %{reason: :unsupported_powl_shape}}), do: :ok
+  defp admit_powl({:error, %{reason: :unsupported_powl_shape}}, strict?: true),
+    do: {:error, error(:unsupported_powl_shape, %{})}
 
-  defp admit_powl({:error, %{reason: reason}}), do: {:error, error(reason, %{})}
+  defp admit_powl({:error, %{reason: :unsupported_powl_shape}}, strict?: false), do: :ok
+
+  defp admit_powl({:error, %{reason: reason}}, _opts), do: {:error, error(reason, %{})}
 
   defp validate_proper_list(steps) do
     if proper_list?(steps) do
@@ -274,14 +288,22 @@ defmodule AshPPlan.Compiler do
   defp authorize_bypass?({AshPPlan.Reactor.Steps.DomainAction, options})
        when is_list(options) do
     proper_list?(options) and Keyword.keyword?(options) and
-      Keyword.has_key?(options, :authorize?) and Keyword.fetch!(options, :authorize?) != true
+      Enum.any?(Keyword.get_values(options, :authorize?), &(&1 != true))
+  end
+
+  defp authorize_bypass?({AshPPlan.Steps.ReversibleHandler, options})
+       when is_list(options) do
+    proper_list?(options) and Keyword.keyword?(options) and
+      (authorize_bypass?(Keyword.get(options, :forward)) or
+         authorize_bypass?(Keyword.get(options, :inverse)))
   end
 
   defp authorize_bypass?(_handler), do: false
 
   # A step may declare an optional `:inverse` handler IRI. The inverse must be a
-  # binary distinct from the step's own IRI, be supplied in `handlers`, and be a
-  # valid handler, else the plan is refused before any reactor is built.
+  # non-empty binary not matching any plan step IRI, be supplied in `handlers`,
+  # not bypass authorization, and be a valid handler, else the plan is refused
+  # before any reactor is built.
   defp validate_inverses(steps, handlers) do
     step_iris = MapSet.new(steps, & &1.iri)
 
@@ -306,6 +328,10 @@ defmodule AshPPlan.Compiler do
 
       not Map.has_key?(handlers, inverse_iri) ->
         {:error, error(:missing_inverse_handler, %{step: step.iri, inverse: inverse_iri})}
+
+      authorize_bypass?(Map.fetch!(handlers, inverse_iri)) ->
+        {:error,
+         error(:invalid_handlers, %{steps: [inverse_iri], reason: :authorize_bypass_refused})}
 
       not valid_handler?(Map.fetch!(handlers, inverse_iri)) ->
         {:error, error(:invalid_handlers, %{steps: [inverse_iri]})}

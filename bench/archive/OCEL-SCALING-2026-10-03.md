@@ -50,7 +50,7 @@ and is the memory-bearing step. digest peaked +68-97 MB transiently at 50k/100k.
 record: us = 2.491*N + -263   R2=0.9995  us/event 3.08 -> 2.47 (drift -19.7%)  LINEAR
 events: us = 4.058*N + -7682  R2=0.9966  us/event 3.14 -> 4.06 (drift 29.2%)   NOT-LINEAR
 export: us = 23.84*N + -61.9k R2=0.9935  us/event 13.07 -> 23.84 (drift 82.3%) NOT-LINEAR
-digest: us = 4.473*N + -7689  R2=0.9992  us/event 2.56 -> 4.43 (drift 25.6%*)  NOT-LINEAR
+digest: us = 4.473*N + -7689  R2=0.9992  us/event 2.56 -> 4.43 (drift +73.0%*) NOT-LINEAR
 ```
 
 (*run 1's 3-point digest drift was 102%; export drift 75.5% run 1, 82.3% run 2.)

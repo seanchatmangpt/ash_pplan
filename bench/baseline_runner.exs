@@ -38,25 +38,45 @@ defmodule Bench.BaselineRunner do
     }
 
     File.write!(out, encode(doc) <> "\n")
-    IO.puts("baseline_runner: wrote #{out} (#{length(ok)}/#{n} runs ok, #{map_size(metrics)} metrics)")
+
+    IO.puts(
+      "baseline_runner: wrote #{out} (#{length(ok)}/#{n} runs ok, #{map_size(metrics)} metrics)"
+    )
+
     if ok == [], do: System.halt(1)
   end
 
   defp parse_args(argv) do
-    n = case argv do [a | _] -> String.to_integer(a); _ -> 5 end
+    n =
+      case argv do
+        [a | _] -> String.to_integer(a)
+        _ -> 5
+      end
+
     script = Enum.at(argv, 1, "bench/claims_bench.exs")
     out = Enum.at(argv, 2, "bench/claims_raw.json")
     {max(n, 1), script, out}
   end
 
   defp run_once(script, i) do
+    build_root = System.get_env("MIX_BUILD_ROOT", "_build-bench")
+
     {out, status} =
       System.cmd("mix", ["run", script],
-        env: [{"MIX_BUILD_ROOT", "_build-bench"}, {"MIX_ENV", "test"}],
+        env: [{"MIX_BUILD_ROOT", build_root}, {"MIX_ENV", "test"}],
         stderr_to_stdout: true
       )
 
-    %{run: i, exit: status, rows: if(status == 0, do: parse_rows(out), else: [])}
+    if status == 0 do
+      %{run: i, exit: status, rows: parse_rows(out)}
+    else
+      %{
+        run: i,
+        exit: status,
+        rows: [],
+        error_tail: out |> String.split("\n") |> Enum.take(-10) |> Enum.join("\n")
+      }
+    end
   end
 
   # Row: "RingBuffer.push solo | p50 (us) | < 10 | 0.00 | MET"

@@ -1,35 +1,84 @@
 defmodule AshPPlan.Hardening.CapabilityPolicyTest do
   @moduledoc """
-  HARDEN lane: nil/garbage capability ids, unknown providers, wrong-typed
-  action options, closure over cyclic graphs. Typed-refusal law: every bad
-  input returns a typed error, never raises.
+  HARDEN lane: nil/garbage capability ids, capability packs, and provider
+  resolver/registry fault containment. Every bad input returns a typed error,
+  never raises.
   """
 
   use ExUnit.Case, async: true
 
-  alias AshPPlan.Capability
-  alias AshPPlan.CapabilityPack
-  alias AshPPlan.PolicyClosure.AuthorityCeiling
+  alias AshPPlan.{Capability, CapabilityPack, Realization}
   alias AshPPlan.Providers.{Registry, Resolver}
-  alias AshPPlan.Workflow.{Model, Task}
 
-  defp no_raise(fun) do
-    fun.()
-  rescue
-    e -> flunk("raised instead of typed refusal: #{Exception.format(:error, e)}")
+  defmodule OkProvider do
+    @behaviour AshPPlan.Provider
+    def id, do: :ok_provider
+    def capabilities, do: ["Observation.Telemetry"]
+    def properties, do: [:durable]
+    def evidence, do: [:receipt]
+    def cost, do: 1.0
+    def qualify(_req, _ctx), do: :ok
+
+    def realize(_req, _ctx),
+      do:
+        Realization.new(
+          %{provider: __MODULE__, adapter: :local, op: :observation_telemetry},
+          "Observation.Telemetry"
+        )
   end
 
-  # ---- Capability.parse/1 -----------------------------------------------------------------
+  defmodule RaisingProvider do
+    @behaviour AshPPlan.Provider
+    def id, do: :raising
+    def capabilities, do: ["File.Read"]
+    def properties, do: []
+    def evidence, do: []
+    def cost, do: 0.1
+    def qualify(_req, _ctx), do: :ok
+    def realize(_req, _ctx), do: raise("boom")
+  end
 
-  describe "capability id parsing" do
-    test "nil, integers, lists, maps, tuples refuse typed, never raise" do
+  defmodule GarbageProvider do
+    @behaviour AshPPlan.Provider
+    def id, do: :garbage
+    def capabilities, do: ["File.Read"]
+    def properties, do: []
+    def evidence, do: []
+    def cost, do: 0.0
+    def qualify(_req, _ctx), do: :ok
+    def realize(_req, _ctx), do: {:ok, %{not: :a_realization}}
+  end
+
+  defmodule RaisingQualifyProvider do
+    @behaviour AshPPlan.Provider
+    def id, do: :raising_qualify
+    def capabilities, do: ["File.Read"]
+    def properties, do: []
+    def evidence, do: []
+    def cost, do: 0.5
+    def qualify(_req, _ctx), do: raise("qualify boom")
+    def realize(_req, _ctx), do: {:ok, nil}
+  end
+
+  defmodule OtherCapabilityProvider do
+    @behaviour AshPPlan.Provider
+    def id, do: :other_capability
+    def capabilities, do: ["Network.Call"]
+    def properties, do: []
+    def evidence, do: []
+    def cost, do: 0.0
+    def qualify(_req, _ctx), do: :ok
+
+    def realize(_req, _ctx),
+      do: Realization.new(%{provider: __MODULE__, adapter: :anon, op: :net}, "Network.Call")
+  end
+
+  describe "capability id parsing and normalization" do
+    test "non-strings, malformed strings, and unknown families refuse typed" do
       for bad <- [nil, 123, [], %{}, {:odd, :tuple}, 1.5] do
-        assert {:error, %{reason: :invalid_capability}} =
-                 no_raise(fn -> Capability.parse(bad) end)
+        assert {:error, %{reason: :invalid_capability}} = Capability.parse(bad)
       end
-    end
 
-    test "garbage strings and bare family are refused" do
       for bad <- [
             "",
             "nope",
@@ -42,145 +91,80 @@ defmodule AshPPlan.Hardening.CapabilityPolicyTest do
           ] do
         refute Capability.valid?(bad), "expected refusal for #{inspect(bad)}"
       end
-    end
 
-    test "unknown family is refused with the id echoed back" do
       assert {:error, %{reason: :invalid_capability, capability: "Galaxy.Spin"}} =
                Capability.parse("Galaxy.Spin")
+
+      assert {:error, %{reason: :invalid_capability}} = Capability.normalize(42)
     end
 
-    test "valid ids parse and normalize" do
+    test "valid ids parse, normalize idempotently, and preserve distinctness" do
       assert {:ok, %Capability{family: :file, name: "Write", id: "File.Write"}} =
                Capability.parse("File.Write")
 
-      assert Capability.valid?(:"File.Write")
-    end
-
-    test "normalize preserves the name segment's case; only the family is underscored" do
-      # Registry keys, provider capability lists and the Runtime resolve path all use
-      # this spelling ("file.Write"); unifying it with "file.write" is a registry-key
-      # migration tracked separately, not a normalize/1 change.
-      assert {:ok, "file.Write"} = Capability.normalize("File.Write")
-      assert {:ok, "file.Write"} = Capability.normalize(:"File.Write")
-      assert {:ok, "file.write"} = Capability.normalize("file.write")
-
-      # canonical form is idempotent
-      assert {:ok, "file.Write"} = Capability.normalize("file.Write")
-    end
-
-    test "normalize keeps genuinely different capabilities distinct" do
-      assert {:ok, write} = Capability.normalize("File.Write")
-      assert {:ok, read} = Capability.normalize("file.read")
-      assert {:ok, other_family} = Capability.normalize("Remote.Write")
-
-      refute write == read
-      refute write == other_family
-      refute read == other_family
-    end
-
-    test "multi-segment names keep the remainder as name" do
       assert {:ok, %Capability{family: :file, name: "Write.Binary"}} =
                Capability.parse("File.Write.Binary")
-    end
 
-    test "normalize of garbage is a typed error" do
-      assert {:error, %{reason: :invalid_capability}} = Capability.normalize(42)
-      # a well-formed Capability struct round-trips through normalize
+      assert Capability.valid?(:"File.Write")
+
+      # Only the family segment is underscored; name case is preserved.
+      assert {:ok, "file.Write"} = Capability.normalize("File.Write")
+      assert {:ok, "file.Write"} = Capability.normalize(:"File.Write")
+      assert {:ok, "file.Write"} = Capability.normalize("file.Write")
+      assert {:ok, "file.write"} = Capability.normalize("file.write")
+
       assert {:ok, "file.x"} =
                Capability.normalize(%Capability{id: "x", family: :file, name: "x"})
+
+      assert {:ok, write} = Capability.normalize("File.Write")
+      assert {:ok, read} = Capability.normalize("file.read")
+      assert {:ok, other} = Capability.normalize("Remote.Write")
+      assert length(Enum.uniq([write, read, other])) == 3
     end
   end
-
-  # ---- AuthorityCeiling ---------------------------------------------------------------------
-
-  describe "authority ceiling" do
-    test "allowed levels admit; everything else is a typed refusal, never a raise" do
-      assert {:ok, :observe} = AuthorityCeiling.admit(:observe)
-      assert {:ok, :select} = AuthorityCeiling.admit(:select)
-      assert {:ok, :construct} = AuthorityCeiling.admit(:construct)
-
-      for bad <- [:do, nil, "observe", 7, 1.5, %{}, []] do
-        assert {:error, :authority_ceiling} = no_raise(fn -> AuthorityCeiling.admit(bad) end)
-      end
-    end
-  end
-
-  # ---- CapabilityPack.load/1 ----------------------------------------------------------------
 
   describe "capability pack loading" do
-    test "garbage shapes refuse without raising" do
+    test "garbage shapes and invalid fields refuse with exact reasons" do
       for bad <- [nil, 123, "pack", :atom, [1, 2], {:a, :b}] do
-        assert {:error, %{reason: :invalid_pack}} = no_raise(fn -> CapabilityPack.load(bad) end)
+        assert {:error, %{reason: :invalid_pack}} = CapabilityPack.load(bad)
+      end
+
+      cases = [
+        {[], %{reason: :invalid_pack, detail: :not_a_map}},
+        {%{capabilities: ["File.Read"]},
+         %{reason: :invalid_pack, detail: :missing_id_or_capabilities}},
+        {%{id: "p"}, %{reason: :invalid_pack, detail: :missing_id_or_capabilities}},
+        {%{1 => :x, 2.5 => :y}, %{reason: :invalid_pack, detail: :missing_id_or_capabilities}},
+        {%{id: "p", capabilities: ["File.Read"], authority: 123},
+         %{reason: :authority_ceiling, authority: 123, max: :construct}},
+        {%{id: "p", capabilities: [123]}, %{reason: :invalid_capability, capability: "123"}},
+        {%{id: "p", capabilities: []}, %{reason: :invalid_pack, detail: :no_capabilities}},
+        {%{id: "p", capabilities: ["File.Read", "File.Read"]},
+         %{reason: :invalid_pack, detail: :duplicate_capabilities}}
+      ]
+
+      for {input, expected} <- cases do
+        assert {:error, ^expected} = CapabilityPack.load(input)
       end
     end
 
-    test "missing id or capabilities refuses typed" do
-      assert {:error, %{reason: :invalid_pack, detail: :missing_id_or_capabilities}} =
-               CapabilityPack.load(%{capabilities: ["File.Read"]})
-
-      assert {:error, %{reason: :invalid_pack, detail: :missing_id_or_capabilities}} =
-               CapabilityPack.load(%{id: "p"})
-    end
-
-    test "mixed non-string/atom keys alongside string keys still load (typed success)" do
-      assert {:ok, %CapabilityPack{}} =
-               no_raise(fn ->
-                 CapabilityPack.load(%{1 => :x, "id" => "p", "capabilities" => ["File.Read"]})
-               end)
-    end
-
-    test "wrong-typed fields refuse typed (authority, capability members, empty list)" do
-      assert {:error, %{reason: :authority_ceiling}} =
-               CapabilityPack.load(%{id: "p", capabilities: ["File.Read"], authority: 123})
-
-      assert {:error, %{reason: :invalid_capability}} =
-               CapabilityPack.load(%{id: "p", capabilities: [123]})
-
-      assert {:error, %{reason: :invalid_pack, detail: :no_capabilities}} =
-               CapabilityPack.load(%{id: "p", capabilities: []})
-    end
-
-    test "duplicate capabilities refuse typed" do
-      assert {:error, %{reason: :invalid_pack, detail: :duplicate_capabilities}} =
-               CapabilityPack.load(%{id: "p", capabilities: ["File.Read", "File.Read"]})
-    end
-
-    test "string keys load equivalently to atom keys" do
+    test "string keys and mixed extra keys load equivalently without minting atoms" do
       assert {:ok, %CapabilityPack{capabilities: ["File.Read"], id: "p"}} =
                CapabilityPack.load(%{"id" => "p", "capabilities" => ["File.Read"]})
-    end
 
-    test "unknown evidence string value refuses typed instead of minting an atom" do
+      assert {:ok, %CapabilityPack{id: "p"}} =
+               CapabilityPack.load(%{1 => :x, "id" => "p", "capabilities" => ["File.Read"]})
+
       assert {:error, {:unknown_string_value, "Galaxy.Spin"}} =
-               no_raise(fn ->
-                 CapabilityPack.load(%{
-                   id: "p",
-                   capabilities: ["File.Read"],
-                   evidence: ["Galaxy.Spin"]
-                 })
-               end)
-    end
+               CapabilityPack.load(%{
+                 id: "p",
+                 capabilities: ["File.Read"],
+                 evidence: ["Galaxy.Spin"]
+               })
 
-    test "a map with only non-string/atom keys refuses typed (no FunctionClauseError)" do
-      assert {:error, %{reason: :invalid_pack, detail: :missing_id_or_capabilities}} =
-               no_raise(fn -> CapabilityPack.load(%{1 => :x, 2.5 => :y}) end)
-    end
-
-    test "empty keyword list refuses typed instead of raising hd([])" do
-      assert {:error, %{reason: :invalid_pack, detail: :not_a_map}} =
-               no_raise(fn -> CapabilityPack.load([]) end)
-    end
-
-    test "hostile property strings never mint atoms; existing atoms still load" do
       for bad <- ["Bad Atom", "1bad", "Élan", "never_minted_atom_xyz"] do
         assert {:error, {:unknown_string_value, ^bad}} =
-                 no_raise(fn ->
-                   CapabilityPack.load(%{
-                     id: "p",
-                     capabilities: ["File.Read"],
-                     properties: [bad]
-                   })
-                 end)
+                 CapabilityPack.load(%{id: "p", capabilities: ["File.Read"], properties: [bad]})
       end
 
       assert {:ok, %CapabilityPack{properties: [:durable]}} =
@@ -192,275 +176,379 @@ defmodule AshPPlan.Hardening.CapabilityPolicyTest do
     end
   end
 
-  # ---- Provider doubles (real modules, no mocks) ----------------------------------------------
-
-  defmodule OkProvider do
-    @behaviour AshPPlan.Provider
-
-    def id, do: :ok_provider
-    def capabilities, do: ["Observation.Telemetry"]
-    def properties, do: [:durable]
-    def evidence, do: [:receipt]
-    def cost, do: 1.0
-    def qualify(_req, _ctx), do: :ok
-
-    def realize(_req, _ctx),
-      do:
-        AshPPlan.Realization.new(
-          %{provider: __MODULE__, adapter: :local, op: :observation_telemetry},
-          "Observation.Telemetry"
-        )
-  end
-
-  defmodule RaisingProvider do
-    @behaviour AshPPlan.Provider
-
-    def id, do: :raising
-    def capabilities, do: ["File.Read"]
-    def properties, do: []
-    def evidence, do: []
-    def cost, do: 0.1
-    def qualify(_req, _ctx), do: :ok
-    def realize(_req, _ctx), do: raise("boom")
-  end
-
-  defmodule GarbageProvider do
-    @behaviour AshPPlan.Provider
-
-    def id, do: :garbage
-    def capabilities, do: ["File.Read"]
-    def properties, do: []
-    def evidence, do: []
-    def cost, do: 0.0
-    def qualify(_req, _ctx), do: :ok
-    def realize(_req, _ctx), do: {:ok, %{not: :a_realization}}
-  end
-
-  defmodule RaisingQualifyProvider do
-    @behaviour AshPPlan.Provider
-
-    def id, do: :raising_qualify
-    def capabilities, do: ["File.Read"]
-    def properties, do: []
-    def evidence, do: []
-    def cost, do: 0.5
-    def qualify(_req, _ctx), do: raise("qualify boom")
-    def realize(_req, _ctx), do: {:ok, nil}
-  end
-
-  defmodule OtherCapabilityProvider do
-    @behaviour AshPPlan.Provider
-
-    def id, do: :other_capability
-    def capabilities, do: ["Network.Call"]
-    def properties, do: []
-    def evidence, do: []
-    def cost, do: 0.0
-    def qualify(_req, _ctx), do: :ok
-
-    def realize(_req, _ctx),
-      do:
-        AshPPlan.Realization.new(
-          %{provider: __MODULE__, adapter: :anon, op: :net},
-          "Network.Call"
-        )
-  end
-
-  describe "resolver typed refusals" do
-    test "requirement that is not a map refuses typed, never raises" do
-      for bad <- [nil, :atom, ["capability"], "File.Read", 42] do
-        assert {:error, %{reason: :no_qualified_provider}} =
-                 no_raise(fn -> Resolver.resolve([OkProvider], bad) end)
+  describe "resolver and registry fault containment" do
+    test "malformed requirements and capability ids refuse typed" do
+      for bad <- [nil, :atom, ["capability"], "File.Read", 42, %{"capability" => "File.Read"}] do
+        assert {:error, %{reason: :no_qualified_provider}} = Resolver.resolve([OkProvider], bad)
       end
-    end
 
-    test "nil/garbage capability id refuses typed" do
       for bad <- [nil, "", "nope", "7File.Write", 123, :garbage] do
         assert {:error, %{reason: :no_qualified_provider}} =
                  Resolver.resolve([OkProvider], %{capability: bad})
       end
     end
 
-    test "string-keyed requirement refuses typed" do
-      assert {:error, %{reason: :no_qualified_provider}} =
-               Resolver.resolve([OkProvider], %{"capability" => "File.Read"})
-    end
-
-    test "no provider supports the capability: typed refusal with empty rejection list" do
-      assert {:error,
-              %{
-                reason: :no_qualified_provider,
-                rejected: [{OtherCapabilityProvider, :capability_unsupported}]
-              }} =
-               Resolver.resolve([OtherCapabilityProvider], %{capability: "File.Read"})
-    end
-
-    test "provider whose qualify/2 raises is contained as a typed rejection" do
-      assert {:error, %{reason: :no_qualified_provider, rejected: rejected}} =
-               Resolver.resolve([RaisingQualifyProvider], %{capability: "File.Read"})
-
-      assert [{RaisingQualifyProvider, {:qualify_raised, "qualify boom"}}] = rejected
-    end
-
-    test "provider whose realize/2 raises is contained as realize_failed" do
-      assert {:error, %{reason: :no_qualified_provider, rejected: rejected}} =
-               Resolver.resolve([RaisingProvider], %{capability: "File.Read"})
-
-      assert [{RaisingProvider, {:realize_failed, {:raised, "boom"}}}] = rejected
-    end
-
-    test "realize returning a non-realization is typed-rejected" do
-      assert {:error, %{reason: :no_qualified_provider, rejected: rejected}} =
-               Resolver.resolve([GarbageProvider], %{capability: "File.Read"})
-
-      assert [{GarbageProvider, {:realize_failed, {:not_a_realization, _}}}] = rejected
-    end
-
-    test "unknown/refused authority levels refuse typed" do
-      assert {:error, %{reason: :no_qualified_provider, detail: {:unknown_authority, :warp}}} =
-               Resolver.resolve([], %{capability: "File.Read", authority: :warp})
-
-      assert {:error, %{reason: :no_qualified_provider, detail: {:authority_refused, :do}}} =
-               Resolver.resolve([], %{capability: "File.Read", authority: :do})
-
-      assert {:error,
-              %{
-                reason: :no_qualified_provider,
-                detail: {:authority_exceeds_ceiling, :select, :observe}
-              }} =
-               Resolver.resolve([], %{capability: "File.Read", authority: :select}, %{
-                 ceiling: :observe
-               })
-    end
-
-    test "happy path selects the real provider and binds a step" do
-      assert {:ok, %{provider: OkProvider, step: {step, _}}} =
-               Resolver.resolve([OkProvider], %{capability: "Observation.Telemetry"})
-
-      assert is_atom(step)
-    end
-  end
-
-  describe "registry" do
-    test "seal of an unknown provider is a no-op (no crash, same generation)" do
-      reg = Registry.new([])
-      assert Registry.seal(reg, DoesNotExist, :x) == reg
-    end
-
-    test "seal then resolve degrades to a typed refusal" do
-      reg = Registry.new([OkProvider]) |> Registry.seal(OkProvider)
-
-      assert {:error, %{reason: :no_qualified_provider}} =
-               Registry.resolve(reg, %{capability: "File.Read"})
-    end
-
-    test "register dedups and bumps the generation" do
-      reg = Registry.new([OkProvider]) |> Registry.register(OkProvider)
-      assert Registry.providers(reg) == [OkProvider]
-      assert reg.generation == 1
-    end
-  end
-
-  # ---- Action.Run option validation -----------------------------------------------------------
-
-  describe "action run option validation" do
-    @resource AshPPlan.Test.PlanRunResource
-
-    defp call(opts, arguments \\ %{plan_iri: "https://example.test/plan", input: %{}}) do
-      AshPPlan.Action.Run.run(
-        %{arguments: arguments, resource: @resource, action: %{touches_resources: []}},
-        opts,
-        %{}
-      )
-    end
-
-    test "invalid option types refuse typed, never raise" do
-      for opts <- [
-            [handlers: :not_a_map],
-            [plans: "not_a_list"],
-            [plans: [1, 2]],
-            [allow_halt?: "yes"],
-            [reactor_options: :not_a_list],
-            [reactor_options: [1, 2]]
+    test "unsupported capabilities, raising callbacks, and garbage realizations stay typed" do
+      for {provider, reason} <- [
+            {OtherCapabilityProvider, :capability_unsupported},
+            {RaisingQualifyProvider, {:qualify_raised, "qualify boom"}},
+            {RaisingProvider, {:realize_failed, {:raised, "boom"}}}
           ] do
-        assert {:error,
-                %AshPPlan.Action.Run.Refusal{reason: :invalid_action_options, details: details}} =
-                 no_raise(fn -> call(opts) end)
+        assert {:error, %{reason: :no_qualified_provider, rejected: [{^provider, ^reason}]}} =
+                 Resolver.resolve([provider], %{capability: "File.Read"})
+      end
 
-        assert is_map(details)
+      assert {:error,
+              %{
+                reason: :no_qualified_provider,
+                rejected: [{GarbageProvider, {:realize_failed, {:not_a_realization, _}}}]
+              }} = Resolver.resolve([GarbageProvider], %{capability: "File.Read"})
+    end
+
+    test "authority refusals carry exact detail" do
+      for {req, ctx, detail} <- [
+            {%{capability: "File.Read", authority: :warp}, %{}, {:unknown_authority, :warp}},
+            {%{capability: "File.Read", authority: :do}, %{}, {:authority_refused, :do}},
+            {%{capability: "File.Read", authority: :select}, %{ceiling: :observe},
+             {:authority_exceeds_ceiling, :select, :observe}}
+          ] do
+        assert {:error, %{reason: :no_qualified_provider, detail: ^detail}} =
+                 Resolver.resolve([], req, ctx)
       end
     end
 
-    test "missing arguments refuse typed" do
-      assert {:error,
-              %AshPPlan.Action.Run.Refusal{
-                reason: :missing_action_argument,
-                details: %{argument: :plan_iri}
-              }} =
-               call([], %{handlers: %{}, input: %{}})
+    test "happy path selects provider and binds a loadable step module" do
+      assert {:ok, %{provider: OkProvider, step: {step, _opts}}} =
+               Resolver.resolve([OkProvider], %{capability: "Observation.Telemetry"})
 
-      assert {:error,
-              %AshPPlan.Action.Run.Refusal{
-                reason: :missing_action_argument,
-                details: %{argument: :input}
-              }} =
-               call([], %{plan_iri: "https://example.test/plan", handlers: %{}})
+      assert is_atom(step) and step != nil and Code.ensure_loaded?(step)
     end
 
-    test "non-binary plan_iri refuses typed; plan outside allowlist refuses plan_not_allowed" do
-      assert {:error, %AshPPlan.Action.Run.Refusal{reason: :invalid_action_arguments}} =
-               call([], %{plan_iri: 42, input: %{}})
+    test "registry seal, unknown-seal no-op, and dedup generation bump" do
+      empty = Registry.new([])
+      assert Registry.seal(empty, DoesNotExist, :x) == empty
 
-      assert {:error, %AshPPlan.Action.Run.Refusal{reason: :plan_not_allowed}} =
-               call(plans: ["https://example.test/other"])
+      sealed = Registry.new([OkProvider]) |> Registry.seal(OkProvider)
+
+      assert {:error, %{reason: :no_qualified_provider}} =
+               Registry.resolve(sealed, %{capability: "File.Read"})
+
+      deduped = Registry.new([OkProvider]) |> Registry.register(OkProvider)
+      assert Registry.providers(deduped) == [OkProvider]
+      assert deduped.generation == 1
+    end
+  end
+end
+
+defmodule AshPPlan.Hardening.AuthorityCeilingFuzzTest do
+  @moduledoc """
+  Seeded fuzz court for `AshPPlan.PolicyClosure.AuthorityCeiling.admit/1`.
+  Only `[:observe, :select, :construct]` admit; everything else returns
+  `{:error, :authority_ceiling}`.
+  """
+
+  use ExUnit.Case, async: true
+
+  @moduletag :slow
+
+  alias AshPPlan.PolicyClosure.AuthorityCeiling
+
+  @members [:observe, :select, :construct]
+
+  @garbage [
+    nil,
+    true,
+    false,
+    :do,
+    :observe_alias,
+    42,
+    0,
+    -1,
+    1.5,
+    "observe",
+    "select",
+    "",
+    <<0, 255>>,
+    <<1::1>>,
+    [],
+    [:observe],
+    %{},
+    %{op: :observe},
+    {:observe},
+    {:ok, :construct},
+    &String.length/1,
+    MapSet.new([:observe]),
+    Date.utc_today()
+  ]
+
+  test "members admit; garbage, lookalikes, and random non-members refuse exactly" do
+    for m <- @members do
+      assert AuthorityCeiling.admit(m) == {:ok, m}
     end
 
-    test "argument-supplied handlers when server-side handlers configured: refused" do
-      assert {:error, %AshPPlan.Action.Run.Refusal{reason: :handlers_argument_refused}} =
-               call([handlers: %{}], %{plan_iri: "p", input: %{}, handlers: %{}})
-    end
+    near =
+      for m <- @members,
+          v <- [Atom.to_string(m), String.to_atom("#{m}s"), {:ok, m}, [m], %{x: m}, :"#{m} "] do
+        v
+      end
 
-    test "non-map handlers argument without server config refuses typed" do
-      assert {:error, %AshPPlan.Action.Run.Refusal{reason: :invalid_action_arguments}} =
-               call([], %{plan_iri: "e", input: %{}, handlers: :garbage})
+    :rand.seed(:exsss, {31, 300_000, 200_000})
+
+    random_atoms =
+      for i <- 1..500, do: String.to_atom("authority_fuzz_#{i}_#{:rand.uniform(4096)}")
+
+    random_terms =
+      for _ <- 1..500 do
+        case :rand.uniform(5) do
+          1 -> :rand.uniform(1_000_000)
+          2 -> :crypto.strong_rand_bytes(8)
+          3 -> String.to_atom("fuzz_#{:rand.uniform(100_000)}")
+          4 -> {make_ref(), self()}
+          _ -> %{:rand.uniform(9) => make_ref()}
+        end
+      end
+
+    for term <- [self() | @garbage] ++ near ++ random_atoms ++ random_terms do
+      expected = if term in @members, do: {:ok, term}, else: {:error, :authority_ceiling}
+      assert AuthorityCeiling.admit(term) == expected, "unexpected result for #{inspect(term)}"
+    end
+  end
+end
+
+defmodule AshPPlan.Reactor.Durable.DetsCrashCourtTest do
+  @moduledoc """
+  Adversarial DETS court for `AshPPlan.Reactor.Durable.Store.Dets` on real DETS
+  files and real process kills:
+    1. Concurrent open & dead-owner takeover: 1 winner, typed `{:path_in_use, _}` losers.
+    2. Garbage paths: typed `{:dets_open_failed, _}`, no orphan path lock.
+    3. Mid-burst kill & reopen: acked writes intact, seq continues, no orphan lock.
+  """
+
+  use ExUnit.Case, async: true
+
+  @moduletag :slow
+
+  alias AshPPlan.Reactor.Durable.Store.Dets
+
+  setup do
+    Process.flag(:trap_exit, true)
+
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "ash_pplan_court_#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}.dets"
+      )
+
+    on_exit(fn -> File.rm(path) end)
+    %{path: path}
+  end
+
+  test "N racers on one path: exactly one winner, typed path_in_use refusals for the rest",
+       %{path: path} do
+    racers = spawn_racers(12, fn -> Dets.start_link(path: path) end)
+    results = collect_racers(12, [])
+
+    winners = Enum.filter(results, &match?({:ok, pid} when is_pid(pid), &1))
+    losers = results -- winners
+
+    assert length(winners) == 1, "expected 1 winner, got #{inspect(results, pretty: true)}"
+    assert Enum.all?(losers, &match?({:error, {:path_in_use, _}}, &1))
+
+    {:ok, winner} = hd(winners)
+    {:ok, _} = Dets.start_run(winner, %{id: "r1", model: :m, bindings: %{}})
+    GenServer.stop(winner, :normal)
+
+    {:ok, reopened} = Dets.start_link(path: path)
+    assert Dets.get_run(reopened, "r1").id == "r1"
+    GenServer.stop(reopened, :normal)
+
+    Enum.each(racers, &send(&1, :released))
+  end
+
+  test "dead-owner takeover race yields one winner and intact run", %{path: path} do
+    {:ok, s} = Dets.start_link(path: path)
+    {:ok, _} = Dets.start_run(s, %{id: "r1", model: :m, bindings: %{}})
+
+    Process.unlink(s)
+    ref = Process.monitor(s)
+    Process.exit(s, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^s, :killed}
+
+    deadline = System.monotonic_time(:millisecond) + 30_000
+    racers = spawn_racers(8, fn -> open_repaired(path, deadline) end)
+    results = collect_racers(8, [])
+
+    winners = Enum.filter(results, &match?({:ok, pid} when is_pid(pid), &1))
+    losers = results -- winners
+
+    assert length(winners) == 1, "takeover race produced #{inspect(results, pretty: true)}"
+    assert Enum.all?(losers, &match?({:error, {:path_in_use, _}}, &1))
+
+    {:ok, winner} = hd(winners)
+    assert Dets.get_run(winner, "r1").id == "r1"
+    GenServer.stop(winner, :normal)
+
+    Enum.each(racers, &send(&1, :released))
+  end
+
+  test "nonexistent directory refuses typed and leaves no orphan lock" do
+    dir =
+      Path.join(
+        System.tmp_dir!(),
+        "no_such_dir_court_#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}"
+      )
+
+    bad = Path.join(dir, "x.dets")
+    assert {:error, {:dets_open_failed, _}} = Dets.start_link(path: bad)
+
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf(dir) end)
+
+    {:ok, s} = Dets.start_link(path: bad)
+    {:ok, _} = Dets.start_run(s, %{id: "r1", model: :m, bindings: %{}})
+    GenServer.stop(s, :normal)
+  end
+
+  test "permission-denied directory refuses typed and leaves no orphan lock" do
+    if uid() != "0" do
+      dir =
+        Path.join(
+          System.tmp_dir!(),
+          "ash_pplan_denied_#{System.unique_integer([:positive])}_#{:erlang.phash2(make_ref())}"
+        )
+
+      File.mkdir_p!(dir)
+      File.chmod!(dir, 0o000)
+
+      on_exit(fn ->
+        File.chmod(dir, 0o755)
+        File.rm_rf(dir)
+      end)
+
+      bad = Path.join(dir, "x.dets")
+      assert {:error, {:dets_open_failed, _}} = Dets.start_link(path: bad)
+
+      File.chmod!(dir, 0o755)
+      {:ok, s} = Dets.start_link(path: bad)
+      assert {:ok, _} = Dets.start_run(s, %{id: "r1", model: :m, bindings: %{}})
+      GenServer.stop(s, :normal)
     end
   end
 
-  # ---- Cyclic dependency graphs ---------------------------------------------------------------
+  test "kill mid-burst preserves every acked write, frees lock, and advances seq",
+       %{path: path} do
+    {:ok, s} = Dets.start_link(path: path)
+    {:ok, _} = Dets.start_run(s, %{id: "r1", model: :m, bindings: %{}})
+    me = self()
 
-  describe "cyclic dependency graphs" do
-    test "topological_order terminates on a 2-cycle and names the cyclic tasks" do
-      tasks = [
-        %Task{id: "a", depends_on: ["b"]},
-        %Task{id: "b", depends_on: ["a"]}
-      ]
+    Enum.each(1..60, fn n ->
+      Task.start(fn ->
+        case Dets.deliver_signal(s, "r1", "go#{n}", n) do
+          {:ok, sig} ->
+            {:ok, _cp} = Dets.record(s, "r1", "k#{n}", "l", n, %{})
+            send(me, {:acked, sig.id, sig.seq})
 
-      assert {:error, %{reason: :cyclic_dependencies, tasks: ["a", "b"]}} =
-               Model.topological_order(tasks)
+          _ ->
+            :ok
+        end
+      end)
+    end)
+
+    first_ack =
+      receive do
+        {:acked, id, seq} -> {id, seq}
+      after
+        10_000 -> flunk("burst stalled: no write acknowledged within 10s")
+      end
+
+    Process.unlink(s)
+    down = Process.monitor(s)
+    Process.exit(s, :kill)
+    assert_receive {:DOWN, ^down, :process, ^s, :killed}
+
+    acked = drain_acked([first_ack])
+    assert acked != []
+
+    {:ok, s2} = open_repaired(path, System.monotonic_time(:millisecond) + 10_000)
+    by_id = Dets.signals(s2, "r1") |> Map.new(&{&1.id, &1})
+
+    for {id, seq} <- acked do
+      assert sig = by_id[id], "acknowledged signal #{id} lost after reopen"
+      assert sig.seq == seq
     end
 
-    test "self-dependency is refused as cyclic, not an infinite loop" do
-      assert {:error, %{reason: :cyclic_dependencies, tasks: ["a"]}} =
-               Model.topological_order([%Task{id: "a", depends_on: ["a"]}])
-    end
+    {:ok, next_sig} = Dets.deliver_signal(s2, "r1", "after", 0)
+    max_acked = acked |> Enum.map(&elem(&1, 0)) |> Enum.max()
+    assert next_sig.id > max_acked
 
-    test "large cyclic graph (1000-node ring) terminates" do
-      ring = Enum.map(1..1000, &task("t#{&1}", ["t#{rem(&1, 1000) + 1}"]))
+    GenServer.stop(s2, :normal)
+    {:ok, s3} = Dets.start_link(path: path)
+    assert Dets.get_run(s3, "r1").id == "r1"
+    GenServer.stop(s3, :normal)
+  end
 
-      {micros, result} = :timer.tc(fn -> Model.topological_order(ring) end)
-      assert {:error, %{reason: :cyclic_dependencies}} = result
-      assert micros < 2_000_000
-    end
+  defp spawn_racers(count, open_fun) do
+    me = self()
 
-    test "validate/1 on a cyclic model refuses typed" do
-      model = %Model{
-        name: "cyc",
-        tasks: [%Task{id: "a", depends_on: ["b"]}, %Task{id: "b", depends_on: ["a"]}]
-      }
+    for _ <- 1..count do
+      spawn(fn ->
+        Process.flag(:trap_exit, true)
 
-      assert {:error, %{reason: :cyclic_dependencies}} = Model.validate(model)
+        case open_fun.() do
+          {:ok, pid} ->
+            send(me, {:racer, self(), {:ok, pid}})
+
+            receive do
+              :released -> :ok
+            end
+
+          error ->
+            send(me, {:racer, self(), error})
+        end
+      end)
     end
   end
 
-  defp task(id, deps), do: %Task{id: id, depends_on: deps}
+  defp collect_racers(0, acc), do: Enum.reverse(acc)
+
+  defp collect_racers(n, acc) do
+    receive do
+      {:racer, _launcher, result} -> collect_racers(n - 1, [result | acc])
+    after
+      60_000 -> flunk("racers did not all report: got #{length(acc)}")
+    end
+  end
+
+  defp drain_acked(acc) do
+    receive do
+      {:acked, id, seq} -> drain_acked([{id, seq} | acc])
+    after
+      0 -> Enum.reverse(acc)
+    end
+  end
+
+  defp open_repaired(path, deadline) do
+    case Dets.start_link(path: path) do
+      {:ok, pid} ->
+        {:ok, pid}
+
+      {:error, {:dets_open_failed, {:not_a_dets_file, _}}} ->
+        if System.monotonic_time(:millisecond) >= deadline do
+          raise("reopen stalled through DETS repair past deadline")
+        end
+
+        :erlang.yield()
+        open_repaired(path, deadline)
+
+      error ->
+        error
+    end
+  end
+
+  defp uid do
+    case System.cmd("id", ["-u"]) do
+      {out, 0} -> String.trim(out)
+      _ -> "0"
+    end
+  end
 end

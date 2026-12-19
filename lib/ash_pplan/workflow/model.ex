@@ -1,3 +1,27 @@
+defmodule AshPPlan.Workflow.Task do
+  @moduledoc "A workflow task: a capability requirement with ordering, outcomes and properties."
+  @enforce_keys [:id]
+  defstruct id: nil,
+            capability: nil,
+            depends_on: [],
+            outcomes: [],
+            terminal_outcomes: [],
+            properties: [],
+            evidence: [],
+            authority: :construct,
+            compensation: nil
+
+  @type t :: %__MODULE__{}
+end
+
+defmodule AshPPlan.Workflow.Method do
+  @moduledoc "An HDDL decomposition method: a compound task refined into ordered subtasks."
+  @enforce_keys [:id, :task]
+  defstruct id: nil, task: nil, subtasks: [], precondition: nil
+
+  @type t :: %__MODULE__{}
+end
+
 defmodule AshPPlan.Workflow.Model do
   @moduledoc """
   Canonical, normalized semantic workflow model.
@@ -19,13 +43,14 @@ defmodule AshPPlan.Workflow.Model do
     attrs = Map.new(attrs)
 
     with {:ok, name} <- fetch_name(attrs),
-         {:ok, tasks} <- build_tasks(Map.get(attrs, :tasks, [])),
+         {:ok, tasks} <- build_all(Map.get(attrs, :tasks, []), &build_task/1, :invalid_tasks),
          tasks = Enum.sort_by(tasks, & &1.id),
          :ok <- check_unique(tasks),
          :ok <- check_dependencies(tasks),
          :ok <- check_terminal(tasks),
          {:ok, _order} <- topological_order(tasks),
-         {:ok, methods} <- build_methods(Map.get(attrs, :methods, [])) do
+         {:ok, methods} <-
+           build_all(Map.get(attrs, :methods, []), &build_method/1, :invalid_methods) do
       {:ok,
        %__MODULE__{
          name: name,
@@ -42,22 +67,22 @@ defmodule AshPPlan.Workflow.Model do
   # BadMapError / KeyError / struct! crash.
   def new(other), do: {:error, %{reason: :invalid_workflow_attrs, value: other}}
 
-  defp build_tasks(tasks) when is_list(tasks) do
-    Enum.reduce_while(tasks, {:ok, []}, fn entry, {:ok, acc} ->
-      case build_task(entry) do
-        {:ok, t} -> {:cont, {:ok, [t | acc]}}
+  defp build_all(entries, builder, _invalid_reason) when is_list(entries) do
+    Enum.reduce_while(entries, {:ok, []}, fn entry, {:ok, acc} ->
+      case builder.(entry) do
+        {:ok, item} -> {:cont, {:ok, [item | acc]}}
         {:error, _} = error -> {:halt, error}
       end
     end)
   end
 
-  defp build_tasks(other), do: {:error, %{reason: :invalid_tasks, value: other}}
+  defp build_all(other, _builder, invalid_reason),
+    do: {:error, %{reason: invalid_reason, value: other}}
 
   defp build_task(%Task{} = t), do: {:ok, normalize(t)}
 
   defp build_task(attrs) when is_list(attrs) or is_map(attrs) do
     attrs = Map.new(attrs)
-
     id = Map.get(attrs, :id)
 
     cond do
@@ -86,27 +111,17 @@ defmodule AshPPlan.Workflow.Model do
 
   defp build_task(other), do: {:error, %{reason: :invalid_task, value: other}}
 
-  defp build_methods(methods) when is_list(methods) do
-    Enum.reduce_while(methods, {:ok, []}, fn entry, {:ok, acc} ->
-      case build_method(entry) do
-        {:ok, m} -> {:cont, {:ok, [m | acc]}}
-        {:error, _} = error -> {:halt, error}
-      end
-    end)
-  end
-
-  defp build_methods(other), do: {:error, %{reason: :invalid_methods, value: other}}
-
   defp build_method(%Method{} = m), do: {:ok, m}
 
   defp build_method(attrs) when is_list(attrs) or is_map(attrs) do
-    id = Map.get(Map.new(attrs), :id)
+    attrs = Map.new(attrs)
+    id = Map.get(attrs, :id)
 
     if not is_nil(id) and (is_atom(id) or is_binary(id)) do
-      unknown = Map.keys(Map.new(attrs)) -- (Method.__struct__() |> Map.keys())
+      unknown = Map.keys(attrs) -- (Method.__struct__() |> Map.keys())
 
       case unknown do
-        [] -> {:ok, struct!(Method, Map.new(attrs))}
+        [] -> {:ok, struct!(Method, attrs)}
         extra -> {:error, %{reason: :unknown_method_fields, method: id, fields: Enum.sort(extra)}}
       end
     else
@@ -311,5 +326,91 @@ defmodule AshPPlan.Workflow.Model do
       [] -> :ok
       bad -> {:error, %{reason: :unknown_terminal_outcomes, tasks: Enum.uniq(bad)}}
     end
+  end
+end
+
+defmodule AshPPlan.Workflow.Authority do
+  @moduledoc """
+  Authority admission for workflows.
+
+  Planning grants no authority: a valid workflow only declares per-task
+  authority ceilings, and the maximum ceiling is `:construct`. Any `:do` (or any
+  unknown) authority is refused with a typed error. Admission delegates to
+  `AshPPlan.PolicyClosure.AuthorityCeiling`.
+  """
+
+  alias AshPPlan.PolicyClosure.AuthorityCeiling
+  alias AshPPlan.Workflow.Model
+
+  @order [:observe, :select, :construct]
+
+  @doc """
+  Admit a task authority, a list of authorities, a task, or a model.
+  Returns `{:ok, ceiling}` (the highest admitted authority) or a typed error.
+  """
+  @spec admit(atom() | [atom()] | struct()) :: {:ok, atom()} | {:error, map()}
+  def admit(%Model{tasks: tasks}), do: admit_pairs(Enum.map(tasks, &{&1.id, &1.authority}))
+
+  def admit(%{authority: authority, id: id}) do
+    case admit_all([{id, authority}]) do
+      {:ok, [a]} -> {:ok, a}
+      error -> error
+    end
+  end
+
+  def admit(list) when is_list(list), do: admit_pairs(Enum.map(list, &{nil, &1}))
+
+  def admit(authority) when is_atom(authority) do
+    case AuthorityCeiling.admit(authority) do
+      {:ok, a} -> {:ok, a}
+      {:error, _} -> {:error, refusal(nil, authority)}
+    end
+  end
+
+  def admit(other), do: {:error, refusal(nil, other)}
+
+  @forbidden_metadata [:authority, :do, :actuate, :standing, :token, :credential]
+
+  @doc """
+  Refuse policy/provider metadata that carries authority. Metadata is data, never
+  a grant: any authority-bearing key is a typed refusal.
+  """
+  @spec check_metadata(term()) ::
+          :ok | {:error, {:authority_bearing_policy, atom()} | :invalid_metadata}
+  def check_metadata(metadata) when is_map(metadata) do
+    case Enum.find(@forbidden_metadata, :__missing__, &Map.has_key?(metadata, &1)) do
+      :__missing__ -> :ok
+      key -> {:error, {:authority_bearing_policy, key}}
+    end
+  end
+
+  def check_metadata(_), do: {:error, :invalid_metadata}
+
+  @doc "Planning grants nothing: the authority granted by any valid plan."
+  @spec granted(Model.t()) :: [atom()]
+  def granted(%Model{}), do: []
+
+  defp admit_pairs(pairs) do
+    case admit_all(pairs) do
+      {:ok, []} -> {:ok, :observe}
+      {:ok, auths} -> {:ok, highest(auths)}
+      error -> error
+    end
+  end
+
+  defp admit_all(pairs) do
+    refused =
+      for {id, a} <- pairs, match?({:error, _}, AuthorityCeiling.admit(a)), do: refusal(id, a)
+
+    case refused do
+      [] -> {:ok, Enum.map(pairs, &elem(&1, 1))}
+      [first | _] -> {:error, Map.put(first, :refused, refused)}
+    end
+  end
+
+  defp highest(auths), do: Enum.max_by(auths, fn a -> Enum.find_index(@order, &(&1 == a)) end)
+
+  defp refusal(task, authority) do
+    %{reason: :authority_ceiling, task: task, authority: authority, max: :construct}
   end
 end

@@ -154,7 +154,7 @@ defmodule AshPPlan.Courts.AirbusParityCourtTest do
 
       assert {:ok, oracle_resp} = Client.call("check_stnu_dc", contradictory_stnu)
       assert oracle_resp["dynamically_controllable"] == false
-      assert length(oracle_resp["conflicts"]) > 0
+      assert oracle_resp["conflicts"] != []
     end
   end
 
@@ -240,7 +240,9 @@ defmodule AshPPlan.Courts.AirbusParityCourtTest do
                )
 
       standing_after = Store.Dets.standing(recovered_store, run_id)
-      assert length(standing_after) == 2
+
+      assert MapSet.new(standing_after, & &1.label) ==
+               MapSet.new(["isolate_bay", "remove_engine"])
     end
   end
 end

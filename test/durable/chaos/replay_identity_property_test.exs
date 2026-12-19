@@ -13,12 +13,12 @@ defmodule AshPPlan.Chaos.ReplayIdentityPropertyTest do
   feeds the check an observation corrupted to violate the invariant and requires it to fail.
   """
   use ExUnit.Case, async: false
-  @moduletag :slow
   use ExUnitProperties
 
   alias AshPPlan.Test.Chaos.{Generators, Harness, Invariants}
 
   @moduletag :chaos
+  @moduletag :slow
   @moduletag timeout: 300_000
 
   setup do
@@ -36,7 +36,7 @@ defmodule AshPPlan.Chaos.ReplayIdentityPropertyTest do
     good = Harness.run(%{tasks: [%{kind: :count, deps: [], k: 0}], ops: [:attempt]})
     assert :ok == Invariants.check(:replay_identity, good)
 
-    assert {:error, _} =
+    assert {:error, {:replay_reexecuted, _, %{{:t, 0} => 9}}} =
              Invariants.check(
                :replay_identity,
                AshPPlan.Test.Chaos.Sabotage.violate(:replay_identity, good)

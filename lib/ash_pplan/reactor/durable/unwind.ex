@@ -38,9 +38,7 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
   """
   @spec run(term(), String.t(), keyword()) :: {:ok, [String.t()]} | {:error, [term()]}
   def run(store, run_id, opts \\ []) do
-    mod =
-      Keyword.get(opts, :store_module) || Keyword.get(opts, :store_mod) ||
-        AshPPlan.Reactor.Durable.Store.Ets
+    mod = resolve_store_module(opts)
 
     case mod.get_run(store, run_id) do
       nil ->
@@ -48,8 +46,9 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
 
       record ->
         with :ok <- maybe_verify_forward_receipts(mod, store, record, opts),
-             {:ok, context} <- prepare_ctx(mod, store, record, opts) do
-          unwind(mod, store, record, context)
+             {:ok, context} <- prepare_ctx(mod, store, record, opts),
+             {:ok, labels, _outcomes} <- unwind_with_outcomes(mod, store, record, context) do
+          {:ok, labels}
         end
     end
   end
@@ -68,13 +67,13 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
         |> Enum.reject(&Key.intent_row?/1)
 
       missing =
-        Enum.find(standing, fn cp ->
+        Enum.find(standing, :not_found, fn cp ->
           receipt = extract_checkpoint_forward_receipt(cp, opts)
           verify_pre_tau_forward_receipt(receipt) != :ok
         end)
 
       case missing do
-        nil -> :ok
+        :not_found -> :ok
         cp -> {:error, [{:missing_forward_receipt, :"0xE897", cp.label}]}
       end
     else
@@ -138,33 +137,45 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
   def build_compensation_receipt(outcome, "ni:///sha-512;" <> b64 = comp_uri, refusal_code, meta)
       when outcome in [:compensated, :counter_action_recorded, :algedonic_escalation] and
              byte_size(b64) == 86 and is_map(meta) do
+    kind_wire =
+      case outcome do
+        :compensated -> "COMPENSATED"
+        :counter_action_recorded -> "COUNTER_ACTION_RECORDED"
+        :algedonic_escalation -> "ALGEDONIC_ESCALATION"
+      end
+
+    encode_receipt(kind_wire, comp_uri, refusal_code, meta)
+  end
+
+  def build_compensation_receipt(_outcome, _uri, _code, _meta), do: {:error, :"0xE897"}
+
+  defp encode_receipt(kind_wire, "ni:///sha-512;" <> b64 = comp_uri, refusal_code, meta)
+       when is_binary(kind_wire) and byte_size(b64) == 86 and is_map(meta) do
     if Map.get(meta, :erase_history, false) do
       {:error, :"0xE897"}
     else
-      kind_wire =
-        case outcome do
-          :compensated -> "COMPENSATED"
-          :counter_action_recorded -> "COUNTER_ACTION_RECORDED"
-          :algedonic_escalation -> "ALGEDONIC_ESCALATION"
-        end
-
-      body = %{
+      hashed_body = %{
         receipt_kind: kind_wire,
         compensates_receipt_uri: comp_uri,
         triggering_refusal_code: to_string(refusal_code),
         append_only: true,
-        meta: meta
+        meta: Map.delete(meta, :unwound_at)
       }
+
+      body = %{hashed_body | meta: meta}
 
       digest =
         "ni:///sha-512;" <>
-          Base.url_encode64(:crypto.hash(:sha512, :erlang.term_to_binary(body)), padding: false)
+          Base.url_encode64(
+            :crypto.hash(:sha512, :erlang.term_to_binary(hashed_body, [:deterministic])),
+            padding: false
+          )
 
       {:ok, Map.put(body, :receipt_uri, digest)}
     end
   end
 
-  def build_compensation_receipt(_outcome, _uri, _code, _meta), do: {:error, :"0xE897"}
+  defp encode_receipt(_kind_wire, _uri, _code, _meta), do: {:error, :"0xE897"}
 
   @doc """
   Verify a mandatory pre-`:tau` `FORWARD` receipt (`0xE897`).
@@ -227,7 +238,9 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
           {:ok, map()} | {:error, :"0xE897"}
   def unwind_segments(segments, refusal_code, opts \\ [])
       when is_list(segments) and is_list(opts) do
-    case Enum.find(segments, &(verify_pre_tau_forward_receipt(&1) != :ok)) do
+    case Enum.find_value(segments, fn seg ->
+           if verify_pre_tau_forward_receipt(seg) != :ok, do: {:bad, seg}
+         end) do
       nil ->
         ordered =
           if Keyword.get(opts, :already_reversed?, false),
@@ -259,7 +272,11 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
                   unwound_at: at
                 })
 
-              {[key | unw], [rcpt | rcpts], MapSet.put(seen, key)}
+              if outcome == :algedonic_escalation do
+                {unw, [rcpt | rcpts], seen}
+              else
+                {[key | unw], [rcpt | rcpts], MapSet.put(seen, key)}
+              end
             end
           end)
 
@@ -277,48 +294,89 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
 
   @doc """
   Run durable store unwind (`run/3`) enforcing mandatory pre-`:tau` `FORWARD` receipts
-  (`0xE897`) and returning emitted append-only compensation receipts alongside any
-  unresolved labels.
+  (`0xE897`) and returning emitted append-only receipts alongside any unresolved labels.
+
+  Checkpoints whose `undo/4` succeeded and were marked undone emit `"COMPENSATED"`
+  via `build_compensation_receipt/4`. Non-undoable carried-forward checkpoints
+  (`undoable?/1` returning `{:ok, false}`) emit `"SKIPPED_NON_UNDOABLE"` with
+  `meta: %{segment: label, undoable: false}` instead of being stamped `"COMPENSATED"`.
+  Unresolved checkpoints and checkpoints already claimed by another concurrent unwind
+  (`:taken`) emit no receipt.
   """
   @spec run_with_receipts(term(), String.t(), keyword()) ::
-          {:ok, %{unresolved: [String.t()], compensation_receipts: [map()]}} | {:error, [term()]}
+          {:ok, %{unresolved: [String.t()], compensation_receipts: [map()]}}
+          | {:error, :"0xE897" | [term()]}
   def run_with_receipts(store, run_id, opts \\ []) do
-    mod =
-      Keyword.get(opts, :store_module) || Keyword.get(opts, :store_mod) ||
-        AshPPlan.Reactor.Durable.Store.Ets
+    mod = resolve_store_module(opts)
 
     opts = Keyword.put_new(opts, :require_forward_receipt, true)
     refusal_code = Keyword.get(opts, :refusal_code, :"0xE897")
 
-    standing_before =
-      case mod.get_run(store, run_id) do
-        nil ->
-          []
+    case mod.get_run(store, run_id) do
+      nil ->
+        {:error, [{:no_such_run, run_id}]}
 
-        _ ->
-          mod.standing(store, run_id)
-          |> Enum.reject(&Key.intent_row?/1)
-          |> Enum.sort_by(& &1.seq, :desc)
-      end
+      record ->
+        with :ok <- maybe_verify_forward_receipts(mod, store, record, opts),
+             {:ok, context} <- prepare_ctx(mod, store, record, opts),
+             {:ok, unresolved, outcomes} <- unwind_with_outcomes(mod, store, record, context),
+             {:ok, receipts} <- build_run_receipts(outcomes, opts, refusal_code) do
+          {:ok, %{unresolved: unresolved, compensation_receipts: receipts}}
+        end
+    end
+  end
 
-    with {:ok, unresolved} <- run(store, run_id, opts) do
-      unresolved_set = MapSet.new(unresolved)
+  defp resolve_store_module(opts) do
+    case Keyword.fetch(opts, :store_module) do
+      {:ok, m} ->
+        AshPPlan.Reactor.Durable.Run.store_module(store_module: m)
 
-      receipts =
-        standing_before
-        |> Enum.reject(&MapSet.member?(unresolved_set, &1.label))
-        |> Enum.flat_map(fn cp ->
+      :error ->
+        case Keyword.fetch(opts, :store_mod) do
+          {:ok, m} -> AshPPlan.Reactor.Durable.Run.store_module(store_module: m)
+          :error -> AshPPlan.Reactor.Durable.Run.store_module([])
+        end
+    end
+  end
+
+  defp build_run_receipts(outcomes, opts, refusal_code) do
+    outcomes
+    |> Enum.reduce_while({:ok, []}, fn outcome, {:ok, acc} ->
+      case outcome do
+        {:compensated, cp} ->
           fwd_uri = extract_forward_uri(extract_checkpoint_forward_receipt(cp, opts))
 
           case build_compensation_receipt(:compensated, fwd_uri, refusal_code, %{
                  segment: cp.label
                }) do
-            {:ok, rcpt} -> [rcpt]
-            {:error, _} -> []
+            {:ok, rcpt} -> {:cont, {:ok, [rcpt | acc]}}
+            {:error, _} -> {:halt, {:error, :"0xE897"}}
           end
-        end)
 
-      {:ok, %{unresolved: unresolved, compensation_receipts: receipts}}
+        {:skipped_non_undoable, cp} ->
+          fwd_uri = extract_forward_uri(extract_checkpoint_forward_receipt(cp, opts))
+
+          case encode_receipt("SKIPPED_NON_UNDOABLE", fwd_uri, refusal_code, %{
+                 segment: cp.label,
+                 undoable: false
+               }) do
+            {:ok, rcpt} -> {:cont, {:ok, [rcpt | acc]}}
+            {:error, _} -> {:halt, {:error, :"0xE897"}}
+          end
+
+        {:unresolved, _cp} ->
+          {:cont, {:ok, acc}}
+
+        {:taken, _cp} ->
+          {:cont, {:ok, acc}}
+
+        {:error, _cp} ->
+          {:cont, {:ok, acc}}
+      end
+    end)
+    |> case do
+      {:ok, rev_receipts} -> {:ok, Enum.reverse(rev_receipts)}
+      {:error, _} = err -> err
     end
   end
 
@@ -353,45 +411,82 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
 
   defp invoke_segment_compensator(seg, known_comps, ctx) do
     comp =
-      Map.get(seg, :compensator) ||
-        Map.get(known_comps, Map.get(seg, :known_compensator))
-
-    args = Map.get(seg, :compensator_args, %{})
-
-    result =
-      cond do
-        is_function(comp, 1) ->
-          comp.(args)
-
-        is_function(comp, 2) ->
-          comp.(args, ctx)
-
-        match?({m, f, a} when is_atom(m) and is_atom(f) and is_list(a), comp) ->
-          {m, f, a} = comp
-          apply(m, f, [args | a])
-
-        true ->
-          :ok
+      case Map.fetch(seg, :compensator) do
+        {:ok, value} when not is_nil(value) -> value
+        _ -> Map.get(known_comps, Map.get(seg, :known_compensator))
       end
 
-    case result do
-      :ok -> :compensated
-      {:ok, _} -> :compensated
-      {:counter_action, _} -> :counter_action_recorded
-      _ -> :algedonic_escalation
+    args = Map.get(seg, :compensator_args, %{})
+    seg_label = Map.get(seg, :segment_name) || Map.get(seg, :name) || segment_dedup_key(seg)
+
+    try do
+      result =
+        cond do
+          is_function(comp, 1) ->
+            comp.(args)
+
+          is_function(comp, 2) ->
+            comp.(args, ctx)
+
+          match?({m, f, a} when is_atom(m) and is_atom(f) and is_list(a), comp) ->
+            {m, f, a} = comp
+            apply(m, f, [args | a])
+
+          true ->
+            {:error, {:missing_or_invalid_compensator, comp}}
+        end
+
+      case result do
+        :ok ->
+          :compensated
+
+        {:ok, _} ->
+          :compensated
+
+        {:counter_action, _} ->
+          :counter_action_recorded
+
+        other ->
+          Logger.warning(
+            "durable unwind compensator returned unexpected result " <>
+              "(segment=#{inspect(seg_label)}): #{inspect(other)}"
+          )
+
+          :algedonic_escalation
+      end
+    rescue
+      exception ->
+        Logger.warning(
+          "durable unwind compensator raised (segment=#{inspect(seg_label)}): " <>
+            Exception.format(:error, exception, __STACKTRACE__)
+        )
+
+        :algedonic_escalation
+    catch
+      kind, reason ->
+        Logger.warning(
+          "durable unwind compensator #{kind} (segment=#{inspect(seg_label)}): " <>
+            Exception.format(kind, reason, __STACKTRACE__)
+        )
+
+        :algedonic_escalation
     end
   end
 
-  defp unwind(mod, store, record, context) do
+  defp unwind_with_outcomes(mod, store, record, context) do
     standing =
       mod.standing(store, record.id)
       |> Enum.reject(&Key.intent_row?/1)
       |> Enum.sort_by(& &1.seq, :desc)
 
+    results = Enum.map(standing, &undo_checkpoint(mod, store, &1, context))
+
     {unresolved, errors} =
-      standing
-      |> Enum.flat_map(&undo_checkpoint(mod, store, &1, context))
+      results
+      |> Enum.flat_map(fn {events, _outcome} -> events end)
       |> Enum.split_with(&match?({:unresolved, _}, &1))
+
+    outcomes = Enum.map(results, fn {_events, outcome} -> outcome end)
 
     labels = Enum.map(unresolved, fn {:unresolved, label} -> label end)
 
@@ -403,7 +498,7 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
     end
 
     case errors do
-      [] -> {:ok, labels}
+      [] -> {:ok, labels, outcomes}
       errors -> {:error, errors}
     end
   end
@@ -411,7 +506,7 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
   defp undo_checkpoint(mod, store, checkpoint, context) do
     case step_for(checkpoint) do
       nil ->
-        [{:unresolved, checkpoint.label}]
+        {[{:unresolved, checkpoint.label}], {:unresolved, checkpoint}}
 
       step ->
         case undoable?(step) do
@@ -419,14 +514,14 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
             drive(mod, store, step, checkpoint, context)
 
           {:ok, false} ->
-            []
+            {[], {:skipped_non_undoable, checkpoint}}
 
           {:error, {:undoable_check_failed, class}} ->
             Logger.warning(
               "durable unwind: undoable check failed for #{checkpoint.label}: #{inspect(class)}"
             )
 
-            [{:unresolved, checkpoint.label}]
+            {[{:unresolved, checkpoint.label}], {:unresolved, checkpoint}}
         end
     end
   end
@@ -450,12 +545,17 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
   # A checkpoint written without the name term (a bare store caller) still carries its
   # `inspect`ed label; a literal label is read back to the term, anything else stays the label.
   defp step_name(%{name: nil, label: label}) when is_binary(label) do
-    with {:ok, ast} <- Code.string_to_quoted(label, existing_atoms_only: true),
-         true <- Macro.quoted_literal?(ast) do
-      {term, _} = Code.eval_quoted(ast)
-      term
-    else
-      _ -> label
+    case Code.string_to_quoted(label, existing_atoms_only: true) do
+      {:ok, ast} ->
+        if Macro.quoted_literal?(ast) do
+          {term, _} = Code.eval_quoted(ast)
+          term
+        else
+          label
+        end
+
+      {:error, _reason} ->
+        label
     end
   rescue
     ArgumentError -> label
@@ -482,13 +582,13 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
            AshPPlan.Reactor.Durable.Clock.now()
          ) do
       {:ok, claimed} -> run_undo(mod, store, step, claimed, context, 0)
-      :taken -> []
+      :taken -> {[], {:taken, checkpoint}}
     end
   end
 
   defp run_undo(mod, store, _step, checkpoint, _context, @max_undo_count) do
     :ok = mod.release_undo(store, checkpoint.run_id, checkpoint.step_key)
-    [{:undo_retries_exceeded, checkpoint.label}]
+    {[{:undo_retries_exceeded, checkpoint.label}], {:error, checkpoint}}
   end
 
   defp run_undo(mod, store, step, checkpoint, context, attempt) do
@@ -508,15 +608,22 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
       :ok ->
         # Effect-then-mark: the durable `undone_at` is written only after the undo succeeded,
         # so a crash before the effect leaves the checkpoint standing and the undo re-runs.
-        _ =
-          mod.mark_undone(
-            store,
-            checkpoint.run_id,
-            checkpoint.step_key,
-            AshPPlan.Reactor.Durable.Clock.now()
-          )
+        case mod.mark_undone(
+               store,
+               checkpoint.run_id,
+               checkpoint.step_key,
+               AshPPlan.Reactor.Durable.Clock.now()
+             ) do
+          :ok ->
+            {[], {:compensated, checkpoint}}
 
-        []
+          {:ok, _} ->
+            {[], {:compensated, checkpoint}}
+
+          {:error, reason} ->
+            _ = mod.release_undo(store, checkpoint.run_id, checkpoint.step_key)
+            {[{:mark_undone_failed, checkpoint.label, reason}], {:error, checkpoint}}
+        end
 
       :retry ->
         run_undo(mod, store, step, checkpoint, context, attempt + 1)
@@ -526,11 +633,11 @@ defmodule AshPPlan.Reactor.Durable.Unwind do
 
       {:error, reason} ->
         :ok = mod.release_undo(store, checkpoint.run_id, checkpoint.step_key)
-        [{:undo_failed, checkpoint.label, reason}]
+        {[{:undo_failed, checkpoint.label, reason}], {:error, checkpoint}}
 
       other ->
         :ok = mod.release_undo(store, checkpoint.run_id, checkpoint.step_key)
-        [{:undo_failed, checkpoint.label, {:bad_undo_result, other}}]
+        {[{:undo_failed, checkpoint.label, {:bad_undo_result, other}}], {:error, checkpoint}}
     end
   end
 end

@@ -69,6 +69,7 @@ defmodule AshPPlan.Telemetry.BroadcasterTest do
     assert event.seq == 1
     assert %Event.RunStatusChanged{} = event.data
     assert %DateTime{} = event.emitted_at
+    assert Broadcaster.dropped_count(server, :quiet) == 0
   end
 
   test "fan-out: every subscriber receives every event", %{server: server} do
@@ -139,31 +140,23 @@ defmodule AshPPlan.Telemetry.BroadcasterTest do
 
     assert Process.alive?(server)
     assert Broadcaster.dropped_count(server, :lifecycle) >= 1
-    refute subscriber_alive?(parked)
-    assert subscriber_alive?(live)
+    refute Process.alive?(parked)
+    assert Process.alive?(live)
   end
 
-  @tag :slow
-  test "unsubscribe stops delivery", %{server: server} do
-    parent = self()
+  test "unsubscribe stops delivery for the unsubscribed caller while other subscribers continue",
+       %{server: server} do
+    draining_subscriber(server, :unsub)
+    :ok = Broadcaster.subscribe(server, :unsub)
 
-    pid =
-      spawn(fn ->
-        Broadcaster.subscribe(server, :unsub)
-        send(parent, {:subscribed, self()})
-
-        receive do
-          {@signal, event} -> send(parent, {:event, event})
-        end
-      end)
-
-    assert_receive {:subscribed, ^pid}, 2_000
     :ok = Broadcaster.broadcast(server, :unsub, status_event("u1"))
-    assert_receive {:event, %{seq: 1}}, 2_000
+    assert_receive {@signal, %{seq: 1, run_id: "u1"}}, 2_000
+    assert_receive {:event, %{seq: 1, run_id: "u1"}}, 2_000
 
     :ok = Broadcaster.unsubscribe(server, :unsub)
     :ok = Broadcaster.broadcast(server, :unsub, status_event("u2"))
-    refute_receive {:event, _}, 200
+    assert_receive {:event, %{seq: 2, run_id: "u2"}}, 2_000
+    refute_receive {@signal, _}, 100
   end
 
   test "slow-subscriber drop-with-counter: overfull mailbox is dropped, not grown", %{
@@ -195,18 +188,8 @@ defmodule AshPPlan.Telemetry.BroadcasterTest do
     assert Process.alive?(server)
   end
 
-  test "dropped_count is 0 for a topic with no drops", %{server: server} do
-    assert Broadcaster.dropped_count(server, :quiet) == 0
-  end
-
   defp mailbox_len(pid) do
     {:message_queue_len, len} = Process.info(pid, :message_queue_len)
     len
-  end
-
-  # A subscriber counts as live only if it is still registered with the broadcaster:
-  # observable as it keeps receiving broadcasts.
-  defp subscriber_alive?(pid) do
-    Process.alive?(pid)
   end
 end

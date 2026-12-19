@@ -6,7 +6,7 @@ wave = "v26.12.18-A"
 owner = "wave-a-zero-recycle"
 repo = "ash_pplan"
 branch = "main"
-git_head = "521faf3e8789bee174597bc1af4f1393667a019b"
+git_head = "6ba278701bd51afe61e9ddbc5bae98d52e8e3c1d"
 pt_weekday = 5
 blackout_checked = "0xE550_PASS"
 receipt_phase = "SHA-512-CHAIN-PHASE0"
@@ -123,8 +123,8 @@ sha512_ni = "ni:///sha-512;KZ_e9uO4vXVGksPmG1S-0n5optCRObfXjLLSBiEkXzI9JnfuhlO4R
 
 [artifacts.planlaw_adapter_wasmex_ex]
 path = "lib/ash_pplan/planlaw/adapter/wasmex.ex"
-bytes = 34962
-sha512_ni = "ni:///sha-512;k2jfzgFbbE0SkFzwzX-uu8LLKdolkXh5ZtWoT9jiSw9ClilXGIegTmB7ejjQEY__snBolb8FKEdmO-pMHvYASw"
+bytes = 38122
+sha512_ni = "ni:///sha-512;f_k0DaWV7tswMTbNfXEdoTAcMjO3Hk3WLx4CICy5zyowQ3ynqN-BfeQMkiu6BQUapkkfQCjINA6WMJfcvuHniw"
 
 [artifacts.planlaw_test_exs]
 path = "test/ash_pplan/planlaw_test.exs"

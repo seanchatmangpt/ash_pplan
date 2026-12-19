@@ -6,13 +6,13 @@
 # it completes under 5 min):
 #   * record throughput  - N unique checkpoints written to the live Ets store
 #   * events/3           - full event build (run_started + N task_succeeded + run_ended)
-#   * export/3           - OCEL2-JSON serialization of the event list
-#   * digest/3           - sha256 content digest over the events
+#   * export/3           - OCEL2-JSON serialization of the event list (composite: includes events/3)
+#   * digest/3           - content digest (AshPPlan.Digest, SHA-512 default) over the events (composite: includes events/3)
 #
 # Real store only (live Ets GenServer), MIX_ENV=test, no doubles. Per-event cost is
 # the linear-fit statistic: linear scaling means us/event is flat across N.
-# Memory peak = :erlang.memory(:processes) delta around each phase, sampled after
-# :erlang.garbage_collect().
+# Retained proc delta = :erlang.memory(:processes) delta around each phase, sampled after
+# :erlang.garbage_collect() (NOT peak memory; excludes :binary and :ets).
 
 defmodule Bench.OcelExportScaling do
   alias AshPPlan.Reactor.Durable.Store.Ets
@@ -45,7 +45,7 @@ defmodule Bench.OcelExportScaling do
     {write_us, mem_write} =
       timed_mem(fn ->
         Enum.each(1..n, fn i ->
-          {:ok, _} = Ets.record(store, run_id, "step-#{i}", "step", {:out, i}, %{i: i})
+          {:ok, _} = Ets.record(store, run_id, "step-#{i}", "step-#{i}", {:out, i}, %{i: i})
         end)
       end)
 

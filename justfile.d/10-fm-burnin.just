@@ -25,7 +25,7 @@ converge:
 # gate-cron — v26.12.15 FM burn-in wave hand-run (WA-L2/L3/L4 rode the unfrozen
 # ash_pplan trunk): cron projector + lease + exclusion + breaker gates.
 gate-cron:
-    env -i HOME="$HOME" LANG=C.UTF-8 PATH="$HOME/.asdf/installs/elixir/1.20.4-otp-29/bin:$HOME/.asdf/installs/erlang/29.1.1/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/bin:/bin" MIX_ENV=test mix test test/ash_pplan/cron/projector_test.exs test/ash_pplan/cron/lease_test.exs test/ash_pplan/cron/exclusion_test.exs test/ash_pplan/breaker_test.exs
+    env -i HOME="$HOME" LANG=C.UTF-8 PATH="$HOME/.asdf/installs/elixir/1.20.4-otp-29/bin:$HOME/.asdf/installs/erlang/29.1.1/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/bin:/bin" MIX_ENV=test mix test test/ash_pplan/cron/projector_test.exs test/ash_pplan/cron/exclusion_test.exs test/ash_pplan/atom_safety_test.exs
 
 # gate-schedule — v26.12.15 FM burn-in wave hand-run: cron schedule + FOND policy gates.
 gate-schedule:

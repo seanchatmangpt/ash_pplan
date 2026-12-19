@@ -59,7 +59,10 @@ defmodule AshPPlan.Scheduler do
   @spec schedule(job(), non_neg_integer(), keyword()) :: {:ok, id()} | {:error, map()}
   def schedule(job, delay_ms, opts \\ [])
 
-  def schedule(job, delay_ms, opts) when is_integer(delay_ms) and delay_ms >= 0 do
+  @max_delay_ms 4_294_967_295
+
+  def schedule(job, delay_ms, opts)
+      when is_integer(delay_ms) and delay_ms >= 0 and delay_ms <= @max_delay_ms do
     if valid_job?(job) do
       GenServer.call(Keyword.get(opts, :server, __MODULE__), {:schedule, job, delay_ms})
     else
@@ -118,11 +121,22 @@ defmodule AshPPlan.Scheduler do
 
   def handle_info(_other, state), do: {:noreply, state}
 
-  defp dispatch({:send, target, message}), do: send(target, message)
+  defp dispatch({:send, target, message}) when is_pid(target), do: send(target, message)
+
+  defp dispatch({:send, target, message}) when is_atom(target) do
+    case Process.whereis(target) do
+      nil -> :ok
+      pid -> send(pid, message)
+    end
+  end
+
   defp dispatch({m, f, a}), do: Task.start(fn -> apply(m, f, a) end)
   defp dispatch(fun) when is_function(fun, 0), do: Task.start(fun)
 
-  defp valid_job?({:send, target, _msg}) when is_pid(target) or is_atom(target), do: true
+  defp valid_job?({:send, target, _msg})
+       when is_pid(target) or (is_atom(target) and target not in [nil, true, false]),
+       do: true
+
   defp valid_job?({m, f, a}) when is_atom(m) and is_atom(f) and is_list(a), do: true
   defp valid_job?(fun) when is_function(fun, 0), do: true
   defp valid_job?(_), do: false

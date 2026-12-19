@@ -246,24 +246,25 @@ defmodule AshPPlan.Reactor.Durable.Counterfactual do
   # ---- replay ----------------------------------------------------------------------------
 
   defp do_replay(mod, store, record, plan, opts) do
-    {scratch, owned?} = scratch_store(opts)
+    {scratch, owned?, scratch_mod} = scratch_store(opts, mod)
 
     try do
       before = ledger_digest(store, record.id, store_module: mod)
       original = observe(mod, store, record)
 
-      with {:ok, seeded} <- seed(mod, store, record, scratch, plan),
-           :ok <- redeliver_signals(mod, store, record, scratch) do
+      with {:ok, seeded} <- seed(mod, store, record, scratch, scratch_mod, plan),
+           :ok <- redeliver_signals(mod, store, record, scratch, scratch_mod) do
         attempts = Keyword.get(opts, :attempts, 3)
-        run_scratch(scratch, record.id, attempts, store_module: mod)
+        run_scratch(scratch, record.id, attempts, store_module: scratch_mod)
 
-        scratch_record = mod.get_run(scratch, record.id)
-        counterfactual = observe(mod, scratch, scratch_record)
+        scratch_record = scratch_mod.get_run(scratch, record.id)
+        counterfactual = observe(scratch_mod, scratch, scratch_record)
 
         result = %{
           original: original,
           counterfactual: counterfactual,
-          diff: diff(original, counterfactual, plan, seeded, mod, scratch, scratch_record),
+          diff:
+            diff(original, counterfactual, plan, seeded, scratch_mod, scratch, scratch_record),
           untouched?: ledger_digest(store, record.id, store_module: mod) == before,
           scratch: if(opts[:keep], do: scratch)
         }
@@ -279,16 +280,18 @@ defmodule AshPPlan.Reactor.Durable.Counterfactual do
     end
   end
 
-  defp scratch_store(opts) do
+  defp scratch_store(opts, mod) do
     case Keyword.get(opts, :scratch) do
       nil ->
         {:ok, pid} = Ets.start_link()
-        {pid, true}
+        {pid, true, Ets}
 
       store ->
-        {store, false}
+        {store, false, Keyword.get(opts, :scratch_store_module, mod)}
     end
   end
+
+  defp run_scratch(_scratch, _run_id, attempts, _eopts) when attempts <= 0, do: nil
 
   defp run_scratch(scratch, run_id, attempts, eopts) do
     Enum.reduce_while(1..attempts, nil, fn _, _ ->
@@ -302,7 +305,7 @@ defmodule AshPPlan.Reactor.Durable.Counterfactual do
     end)
   end
 
-  defp seed(mod, store, record, scratch, plan) do
+  defp seed(mod, store, record, scratch, scratch_mod, plan) do
     attrs = %{
       id: record.id,
       plan_iri: record.plan_iri,
@@ -317,7 +320,7 @@ defmodule AshPPlan.Reactor.Durable.Counterfactual do
       intent: record.intent
     }
 
-    {:ok, scratch_record} = Engine.start(scratch, attrs, store_module: mod)
+    {:ok, scratch_record} = Engine.start(scratch, attrs, store_module: scratch_mod)
 
     with {:ok, keys} <- task_keys(scratch_record, plan.model) do
       stale = MapSet.new(Enum.map(plan.invalidated, &key_of(keys, &1)))
@@ -328,7 +331,7 @@ defmodule AshPPlan.Reactor.Durable.Counterfactual do
       copied =
         for cp <- recorded, not MapSet.member?(stale, cp.step_key) do
           {:ok, _} =
-            mod.record(scratch, record.id, cp.step_key, cp.label, cp.output, meta(cp))
+            scratch_mod.record(scratch, record.id, cp.step_key, cp.label, cp.output, meta(cp))
 
           cp.step_key
         end
@@ -336,7 +339,10 @@ defmodule AshPPlan.Reactor.Durable.Counterfactual do
       substituted =
         for {id, value} <- Enum.sort(plan.overrides) do
           {key, name} = Map.fetch!(keys, id)
-          {:ok, _} = mod.record(scratch, record.id, key, Key.label(name), value, %{name: name})
+
+          {:ok, _} =
+            scratch_mod.record(scratch, record.id, key, Key.label(name), value, %{name: name})
+
           key
         end
 
@@ -364,12 +370,12 @@ defmodule AshPPlan.Reactor.Durable.Counterfactual do
     end
   end
 
-  defp redeliver_signals(mod, store, record, scratch) do
+  defp redeliver_signals(mod, store, record, scratch, scratch_mod) do
     store
     |> mod.signals(record.id)
     |> Enum.sort_by(& &1.seq)
     |> Enum.each(fn s ->
-      {:ok, _} = mod.deliver_signal(scratch, record.id, s.name, s.payload)
+      {:ok, _} = scratch_mod.deliver_signal(scratch, record.id, s.name, s.payload)
     end)
 
     :ok
@@ -482,8 +488,12 @@ defmodule AshPPlan.Reactor.Durable.Counterfactual do
 
     text = inspect(error, limit: :infinity, printable_limit: 100_000)
 
-    Enum.find(candidates, fn id -> String.contains?(text, to_string(id)) end) ||
-      List.first(candidates)
+    case Enum.find_value(candidates, fn id ->
+           if String.contains?(text, to_string(id)), do: {:found, id}
+         end) do
+      {:found, id} -> id
+      nil -> List.first(candidates)
+    end
   end
 
   # ---- diff ------------------------------------------------------------------------------

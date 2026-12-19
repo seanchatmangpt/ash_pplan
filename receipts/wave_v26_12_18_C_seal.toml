@@ -6,7 +6,7 @@ wave = "v26.12.18-C"
 owner = "wave-c-tau-tests"
 repo = "ash_pplan"
 branch = "main"
-git_head = "521faf3e8789bee174597bc1af4f1393667a019b"
+git_head = "6ba278701bd51afe61e9ddbc5bae98d52e8e3c1d"
 receipt_phase = "SHA-512-CHAIN-PHASE0"
 ga_eligible = false
 crypto_profile_oid = "urn:oid:1.3.6.1.4.1.0.20.2"
@@ -70,5 +70,5 @@ sha512_ni = "ni:///sha-512;cyq3l9Y4BqFlc5cMQmNhagAuoUVZASVsoqRUSBaWb7U8gflIpFx5y
 
 [artifacts.dirty_tree_disposition_md]
 path = "DIRTY_TREE_DISPOSITION.md"
-bytes = 1350
-sha512_ni = "ni:///sha-512;gpKgxdmaVkteVkRNF5joW_--iN886CzkfYUPDPwZxUWR9PaMV9PxjxMdcn4i9ZfBb-sGjS_bMrDIyFaL0hno6A"
+bytes = 2690
+sha512_ni = "ni:///sha-512;PDkTRgCT4s_hssxLjK_jDqRV3TJQXNnUYxl0f6Q2MTryqQZTJ_mghvrRW_JTK_yPakyZWCOKiloq7AkFOmQ6vw"

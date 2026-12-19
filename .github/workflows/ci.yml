@@ -211,6 +211,8 @@ jobs:
           ./bin/manufacture-durable-tla
           ./bin/manufacture-durable-chaos
           ./bin/manufacture-standing
+          ./bin/manufacture-runtime-contract
+          ./bin/manufacture-protocol-court
       # Audit adoption #4 (lane V4): receipt replay as a court + dry-run drift
       # preview. Both are fail-closed and read the shared manifest root the
       # manufacture step just wrote. Budget: replay is hash comparison only;
@@ -225,16 +227,13 @@ jobs:
       - name: Generated source is projection, not editing surface
         if: matrix.primary
         run: |
-          git diff --exit-code -- lib/ash_pplan/catalog lib/ash_pplan/providers lib/ash_pplan/workflow/capability_catalog.ex planning/examples test/courts test/support/examples priv/tla
-          test -z "$(git status --porcelain -- lib/ash_pplan/catalog lib/ash_pplan/providers lib/ash_pplan/workflow/capability_catalog.ex planning/examples test/courts test/support/examples priv/tla)"
+          git diff --exit-code -- lib/ash_pplan/catalog lib/ash_pplan/providers lib/ash_pplan/workflow/capability_catalog.ex lib/ash_pplan/standing lib/ash_pplan/runtime_contract lib/ash_pplan/reactor/durable/compensations lib/ash_pplan/reactor/durable/status.ex lib/ash_pplan/reactor/adapters/ash_reactor_extended.ex lib/ash_pplan/reactor/generic_action_bridge.ex lib/ash_pplan/reactor/telemetry_middleware.ex lib/ash_pplan/dsl.ex lib/ash_pplan/dsl lib/mix/tasks/ash_pplan.gen.workflow.ex planning/examples test/courts test/support/examples priv/tla test/support/durable/store_conformance.ex test/durable/chaos priv/ggen/generated/protocol-court
+          test -z "$(git status --porcelain -- lib/ash_pplan/catalog lib/ash_pplan/providers lib/ash_pplan/workflow/capability_catalog.ex lib/ash_pplan/standing lib/ash_pplan/runtime_contract lib/ash_pplan/reactor/durable/compensations lib/ash_pplan/reactor/durable/status.ex lib/ash_pplan/reactor/adapters/ash_reactor_extended.ex lib/ash_pplan/reactor/generic_action_bridge.ex lib/ash_pplan/reactor/telemetry_middleware.ex lib/ash_pplan/dsl.ex lib/ash_pplan/dsl lib/mix/tasks/ash_pplan.gen.workflow.ex planning/examples test/courts test/support/examples priv/tla test/support/durable/store_conformance.ex test/durable/chaos priv/ggen/generated/protocol-court)"
       - name: Package compiles from its own contents
         if: matrix.primary
         run: ./bin/verify-package
-      # PLACEHOLDER (lane V3 wrapper bin/ggen-engine-report not on disk at wire
-      # time): engine-comparison report (audit adoption #3). Un-comment once
-      # bin/ggen-engine-report exists; it should `mkdir -p tmp/engine-reports`
-      # and write tmp/engine-report-<recipe>.md. Zero actuation risk
-      # (diagnostic-additive), so this step may run non-blocking if desired.
+      # Engine-comparison report (bin/ggen-engine-report exists; remains
+      # opt-in/commented here until comparison engines are provisioned in CI):
       # - name: ggen gate: engine-comparison report (audit #3)
       #   if: matrix.primary
       #   run: |

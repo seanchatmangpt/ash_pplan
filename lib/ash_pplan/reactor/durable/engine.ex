@@ -90,9 +90,14 @@ defmodule AshPPlan.Reactor.Durable.Engine do
       nil ->
         :not_found
 
-      %{status: status} = _record ->
+      %{status: status} = record ->
         if Status.terminal?(status) do
           mod.release_all(store, run_id)
+
+          if by = Map.get(record, :claimed_by) do
+            mod.release_claim(store, run_id, by)
+          end
+
           :ended
         else
           claim_and_run(mod, store, run_id, opts)
@@ -131,7 +136,7 @@ defmodule AshPPlan.Reactor.Durable.Engine do
   # Pre/post-run heartbeat over the optional `renew_claim/4` CAS. An implementation without it
   # (a third-party store predating the callback) downgrades to the claim/release CAS alone.
   defp renew(mod, store, run_id, claimer, lease) do
-    if function_exported?(mod, :renew_claim, 4) do
+    if Code.ensure_loaded?(mod) and function_exported?(mod, :renew_claim, 4) do
       mod.renew_claim(store, run_id, claimer, lease)
     else
       {:ok, nil}
@@ -184,7 +189,7 @@ defmodule AshPPlan.Reactor.Durable.Engine do
     case mod.transition(
            store,
            record.id,
-           [:pending, :waiting, :polling, :unwinding],
+           [:pending, :waiting, :polling],
            :completed,
            %{
              result: result
@@ -213,7 +218,7 @@ defmodule AshPPlan.Reactor.Durable.Engine do
   defp settle(mod, store, %{status: :cancelling} = record, {:halted, _reactor}, opts),
     do: rollback(mod, store, record, opts)
 
-  defp settle(mod, store, record, {:halted, _reactor}, _opts) do
+  defp settle(mod, store, record, {:halted, _reactor}, opts) do
     to =
       if Enum.any?(mod.waiters(store, record.id), &(&1.kind == :poll)),
         do: :polling,
@@ -230,7 +235,17 @@ defmodule AshPPlan.Reactor.Durable.Engine do
             inspect(%{run: record.id, from: record.status, to: to, reason: reason})
         )
 
-        {:parked, record.status}
+        case reload(mod, store, record) do
+          {:ended, _} ->
+            :ended
+
+          {:rolling_back, current} ->
+            rollback(mod, store, current, opts)
+
+          {:ok, _} ->
+            {:failed,
+             {:illegal_transition, %{run: record.id, from: record.status, to: to, reason: reason}}}
+        end
     end
   end
 
@@ -269,8 +284,21 @@ defmodule AshPPlan.Reactor.Durable.Engine do
     ending = if intent == :cancelling, do: :cancelled, else: :failed
 
     case Unwind.run(store, record.id, Keyword.put(opts, :store_module, mod)) do
-      {:ok, _unresolved} ->
-        attrs = if ending == :failed, do: %{error: record.error || :unwound}, else: %{}
+      {:ok, unresolved} ->
+        attrs =
+          if ending == :failed, do: %{error: record.error || :unwound}, else: %{}
+
+        attrs =
+          if unresolved != [] do
+            Logger.warning(
+              "durable rollback of #{record.id} finished as #{ending} with " <>
+                "#{length(unresolved)} unresolved checkpoint(s): #{Enum.join(unresolved, ", ")}"
+            )
+
+            Map.put(attrs, :unresolved, unresolved)
+          else
+            attrs
+          end
 
         case mod.transition(store, record.id, [record.status], ending, attrs) do
           {:ok, ended} ->
@@ -375,19 +403,27 @@ defmodule AshPPlan.Reactor.Durable.Engine do
       :taken ->
         :taken
 
-      {:ok, _} ->
+      {:ok, claimed} ->
         try do
-          env = %{
-            mod: mod,
-            store: store,
-            id: run_id,
-            driver: driver,
-            execute: execute,
-            ledger: mod.checkpoints(store, run_id),
-            limit: Keyword.get(opts, :max_steps, @max_policy_steps)
-          }
+          if Status.terminal?(claimed.status) do
+            :ended
+          else
+            if Status.rolling_back?(claimed.status) or claimed.status == :unwind_blocked do
+              {:refused, claimed.status}
+            else
+              env = %{
+                mod: mod,
+                store: store,
+                id: run_id,
+                driver: driver,
+                execute: execute,
+                ledger: mod.checkpoints(store, run_id),
+                limit: Keyword.get(opts, :max_steps, @max_policy_steps)
+              }
 
-          policy_loop(env, driver.initial, 0, [])
+              policy_loop(env, driver.initial, 0, [])
+            end
+          end
         after
           mod.release_claim(store, run_id, claimer)
         end
@@ -425,6 +461,7 @@ defmodule AshPPlan.Reactor.Durable.Engine do
            }) do
         {:ok, cp} -> policy_loop(env, cp.output.observed, n + 1, [cp.output | acc])
         {:error, :terminal} -> :ended
+        {:error, :cancelling} -> {:refused, :cancelling}
       end
     else
       {:error, {:outcome_outside_policy_domain, _} = reason} -> {:refused, reason}
@@ -494,9 +531,6 @@ defmodule AshPPlan.Reactor.Durable.Engine do
         else
           mod.deliver_signal(store, run_id, name, payload)
         end
-
-      %{} ->
-        mod.deliver_signal(store, run_id, name, payload)
     end
   end
 
@@ -518,8 +552,11 @@ defmodule AshPPlan.Reactor.Durable.Engine do
             :ended
 
           Status.parked?(s) and runnable?(store, r, Clock.now(), opts) ->
-            _ = mod.transition(store, run_id, [s], :pending, %{})
-            emit_status(r, :pending)
+            case mod.transition(store, run_id, [s], :pending, %{}) do
+              {:ok, _} -> emit_status(r, :pending)
+              {:error, _} -> :ok
+            end
+
             :ok
 
           true ->
@@ -589,6 +626,9 @@ defmodule AshPPlan.Reactor.Durable.Engine do
                 after
                   mod.release_claim(store, run_id, claimer)
                 end
+
+              {:error, _} = err ->
+                err
             end
         end
     end
@@ -609,15 +649,11 @@ defmodule AshPPlan.Reactor.Durable.Engine do
   end
 
   defp cancel_children(mod, store, run_id, opts) do
-    for %{id: id} <- mod.list_runs(store), child_of?(mod, store, id, run_id) do
+    for %{id: id, parent_id: ^run_id} <- mod.list_runs(store) do
       cancel(store, id, opts)
     end
 
     :ok
-  end
-
-  defp child_of?(mod, store, id, parent_id) do
-    match?(%{parent_id: ^parent_id}, mod.get_run(store, id))
   end
 
   @doc "Fetch a run record (or nil)."

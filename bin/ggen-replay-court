@@ -86,8 +86,9 @@ if [ "$MODE" = "--dry-run-preview" ] || [ "$MODE" = "--dry-run" ]; then
   done
   # ECO-SEMANTIC-GATE-WITNESS: this surface is courted here but has NO
   # manufacture entry script on purpose — its files are vendored pack
-  # projections (byte-identity vs the .tera templates enforced by
-  # test/courts/pack_gate_witness_court_test.exs) plus hand-written witness
+  # projections (byte-identity vs the .tera templates was formerly enforced by
+  # test/courts/pack_gate_witness_court_test.exs, deleted in 1993d43 and absent
+  # on disk) plus hand-written witness
   # TTLs; nothing renders from RDF rows, so MANUFACTURE_DRY_RUN has nothing
   # to preview. The witness court RUN is the observed step instead.
   echo "== dry-run: pack-gate-witness-court (no manufacture recipe: vendored projections + hand witnesses)"

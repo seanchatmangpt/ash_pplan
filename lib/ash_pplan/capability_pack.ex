@@ -28,8 +28,12 @@ defmodule AshPPlan.CapabilityPack do
 
   # Guard-safe keyword-list check: a list of `{key, value}` pairs. A bare list
   # (e.g. `[1, 2]`) falls through to the typed `:not_a_map` refusal below.
-  def load(attrs) when is_list(attrs) and is_tuple(hd(attrs)) do
-    do_load(Map.new(attrs, fn {k, v} -> {to_key(k), v} end))
+  def load(attrs) when is_list(attrs) and attrs != [] do
+    if Enum.all?(attrs, &match?({_k, _v}, &1)) do
+      do_load(Map.new(attrs, fn {k, v} -> {to_key(k), v} end))
+    else
+      {:error, %{reason: :invalid_pack, detail: :not_a_map}}
+    end
   end
 
   def load(_), do: {:error, %{reason: :invalid_pack, detail: :not_a_map}}
@@ -71,8 +75,9 @@ defmodule AshPPlan.CapabilityPack do
       p.capabilities != Enum.uniq(p.capabilities) ->
         {:error, %{reason: :invalid_pack, detail: :duplicate_capabilities}}
 
-      bad = Enum.find(p.capabilities, &match?({:error, _}, Capability.parse(&1))) ->
-        {:error, %{reason: :invalid_capability, capability: bad}}
+      bad = Enum.find_value(p.capabilities, &invalid_capability/1) ->
+        {:bad, cap} = bad
+        {:error, %{reason: :invalid_capability, capability: cap}}
 
       match?({:error, _}, AuthorityCeiling.admit(p.authority)) ->
         {:error, %{reason: :authority_ceiling, authority: p.authority, max: :construct}}
@@ -83,6 +88,10 @@ defmodule AshPPlan.CapabilityPack do
   end
 
   def validate(_), do: {:error, %{reason: :invalid_pack, detail: :not_a_pack}}
+
+  defp invalid_capability(cap) do
+    if match?({:error, _}, Capability.parse(cap)), do: {:bad, cap}
+  end
 
   defp to_key(k) when is_atom(k), do: k
 

@@ -34,7 +34,7 @@
     <urn:oid:1.3.6.1.4.1.0.20.20261218.20.hotPathWorkerRecycle> false ;
     <urn:oid:1.3.6.1.4.1.0.20.20261218.20.precompileSharedWasmModule> true ;
     <urn:oid:1.3.6.1.4.1.0.20.20261218.20.wasmSoakMaxPageGrowth> 0 ;
-    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.standingTarget> "ALIVE_PHASE0" ;
+    <urn:oid:1.3.6.1.4.1.0.20.20261218.20.standingTarget> "PARTIAL_ALIVE" ;
     <urn:oid:1.3.6.1.4.1.0.20.20261218.20.dcatEnabled> false ;
     <urn:oid:1.3.6.1.4.1.0.20.20261218.20.blankNodes> 0 ;
     <urn:oid:1.3.6.1.4.1.0.20.20261218.20.receiptPhase> "SHA-512-CHAIN-PHASE0" ;

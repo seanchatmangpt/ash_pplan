@@ -13,12 +13,12 @@ defmodule AshPPlan.Chaos.CancelStickyPropertyTest do
   feeds the check an observation corrupted to violate the invariant and requires it to fail.
   """
   use ExUnit.Case, async: false
-  @moduletag :slow
   use ExUnitProperties
 
   alias AshPPlan.Test.Chaos.{Generators, Harness, Invariants}
 
   @moduletag :chaos
+  @moduletag :slow
   @moduletag timeout: 300_000
 
   setup do
@@ -36,7 +36,7 @@ defmodule AshPPlan.Chaos.CancelStickyPropertyTest do
     good = Harness.run(%{tasks: [%{kind: :count, deps: [], k: 0}], ops: [:attempt]})
     assert :ok == Invariants.check(:cancel_sticky, good)
 
-    assert {:error, _} =
+    assert {:error, {:cancel_overwritten, [cancel: :completed]}} =
              Invariants.check(
                :cancel_sticky,
                AshPPlan.Test.Chaos.Sabotage.violate(:cancel_sticky, good)

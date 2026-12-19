@@ -53,7 +53,7 @@ defmodule AshPPlan.HPF.Pipeline do
          order_edges: order,
          choice_edges: choice,
          leases: LeaseLedger.leases(ledger),
-         known_compensators: MapSet.to_list(known),
+         known_compensators: known |> MapSet.to_list() |> Enum.sort(),
          profile: profile,
          provenance: policy_info.provenance,
          verified_digest: policy_info.verified_digest
@@ -204,6 +204,9 @@ defmodule AshPPlan.HPF.Pipeline do
 
   defp fond_policy(%{policy: policy}) when is_map(policy), do: {:ok, policy, false}
 
+  defp fond_policy(%{policy: invalid}) when not is_nil(invalid),
+    do: Refusal.error(:fond_not_strong_cyclic, %{reason: :invalid_policy, policy: invalid})
+
   defp fond_policy(%{domain: domain}) do
     with {:ok, %{policy: policy}} <- StrongCyclic.synthesize(domain), do: {:ok, policy, true}
   end
@@ -282,11 +285,13 @@ defmodule AshPPlan.HPF.Pipeline do
     end
   end
 
-  defp check_compensators(steps, ids, known) do
+  defp check_compensators(steps, _ids, known) do
+    non_tau_ids = MapSet.new(for s <- steps, s.kind != :tau, do: s.id)
+
     bad =
       for s <- steps,
           s.kind != :tau and s.effect != :none,
-          not compensated?(s, ids, known),
+          not compensated?(s, non_tau_ids, known),
           do: s.id
 
     case bad do
@@ -297,7 +302,9 @@ defmodule AshPPlan.HPF.Pipeline do
 
   defp compensated?(%{compensator: nil}, _ids, _known), do: false
   defp compensated?(%{id: id, compensator: id}, _ids, _known), do: false
-  defp compensated?(%{compensator: c}, ids, known), do: c in ids or MapSet.member?(known, c)
+
+  defp compensated?(%{compensator: c}, ids, known),
+    do: MapSet.member?(ids, c) or MapSet.member?(known, c)
 
   defp build_ledger(leases) do
     case LeaseLedger.from_leases(leases) do

@@ -1,5 +1,6 @@
 defmodule AshPPlan.Telemetry.EmitIntegrationTest do
   use ExUnit.Case, async: true
+  import ExUnit.CaptureLog
   @moduletag :slow
 
   alias AshPPlan.Telemetry.Emit.BufferingEmitter
@@ -8,8 +9,7 @@ defmodule AshPPlan.Telemetry.EmitIntegrationTest do
 
   describe "BufferingEmitter end-to-end" do
     test "emit 100 events, drain returns all in seq order, counts accurate" do
-      start_supervised!({BufferingEmitter, name: F7Emit1, max: 1024})
-      server = F7Emit1
+      server = start_supervised!({BufferingEmitter, name: nil, max: 1024})
 
       for i <- 1..100 do
         event = Event.run_status_changed(:run_a, :running, i)
@@ -44,8 +44,7 @@ defmodule AshPPlan.Telemetry.EmitIntegrationTest do
     end
 
     test "bounded ring evicts oldest" do
-      start_supervised!({BufferingEmitter, name: F7Emit2, max: 50})
-      server = F7Emit2
+      server = start_supervised!({BufferingEmitter, name: nil, max: 50})
 
       for i <- 1..100 do
         BufferingEmitter.emit(Event.checkpoint_committed(:run_b, :"store_#{i}"),
@@ -65,8 +64,7 @@ defmodule AshPPlan.Telemetry.EmitIntegrationTest do
     end
 
     test "concurrent emitters (8 processes) — no lost seq" do
-      start_supervised!({BufferingEmitter, name: F7Emit3, max: 10_000})
-      server = F7Emit3
+      server = start_supervised!({BufferingEmitter, name: nil, max: 10_000})
       per_process = 125
 
       tasks =
@@ -102,6 +100,83 @@ defmodule AshPPlan.Telemetry.EmitIntegrationTest do
                  e.type == :lease_granted and is_struct(e.data, Event.LeaseGranted)
                end)
       end
+
+      assert %{buffered: 0, evicted: 0, by_type: %{}} = BufferingEmitter.counts(server)
+    end
+
+    test "rejects invalid :max values at start_link" do
+      prev = Process.flag(:trap_exit, true)
+      on_exit(fn -> Process.flag(:trap_exit, prev) end)
+
+      for bad_max <- [0, -1, "bad"] do
+        assert {:error, {:invalid_max, ^bad_max}} =
+                 BufferingEmitter.start_link(name: nil, max: bad_max)
+      end
+    end
+
+    test "drops unsupported struct and non-struct events with a warning" do
+      server = start_supervised!({BufferingEmitter, name: nil, max: 16})
+      first = Event.run_status_changed(:run_drop, :pending, :running)
+      last = Event.checkpoint_committed(:run_drop, :mem)
+
+      assert :ok = BufferingEmitter.emit(first, topic: :run_drop, server: server)
+
+      log =
+        capture_log(fn ->
+          assert :ok =
+                   BufferingEmitter.emit(%URI{path: "/bad"}, topic: :run_drop, server: server)
+
+          assert :ok = BufferingEmitter.emit(:not_an_event, topic: :run_drop, server: server)
+        end)
+
+      assert log =~ "dropped unsupported event"
+      assert log =~ "event=%URI{"
+      assert log =~ "event=:not_an_event"
+      assert :ok = BufferingEmitter.emit(last, topic: :run_drop, server: server)
+
+      assert %{
+               buffered: 2,
+               evicted: 0,
+               by_type: %{run_status_changed: 1, checkpoint_committed: 1}
+             } = BufferingEmitter.counts(server)
+
+      drained = BufferingEmitter.drain(server)
+      assert Enum.map(drained, & &1.seq) == [1, 2]
+      assert Enum.map(drained, & &1.type) == [:run_status_changed, :checkpoint_committed]
+    end
+
+    test "max: 1 keeps by_type accounting accurate across evictions" do
+      server = start_supervised!({BufferingEmitter, name: nil, max: 1})
+
+      assert :ok =
+               BufferingEmitter.emit(Event.run_status_changed(:r1, :a, :b),
+                 topic: :r1,
+                 server: server
+               )
+
+      assert %{buffered: 1, evicted: 0, by_type: %{run_status_changed: 1}} =
+               BufferingEmitter.counts(server)
+
+      assert :ok =
+               BufferingEmitter.emit(Event.checkpoint_committed(:r1, :mem),
+                 topic: :r1,
+                 server: server
+               )
+
+      assert %{buffered: 1, evicted: 1, by_type: %{checkpoint_committed: 1}} =
+               BufferingEmitter.counts(server)
+
+      assert :ok =
+               BufferingEmitter.emit(Event.checkpoint_committed(:r1, :disk),
+                 topic: :r1,
+                 server: server
+               )
+
+      assert %{buffered: 1, evicted: 2, by_type: %{checkpoint_committed: 1}} =
+               BufferingEmitter.counts(server)
+
+      assert [%{seq: 3, type: :checkpoint_committed, data: %{store: :disk}}] =
+               BufferingEmitter.drain(server)
 
       assert %{buffered: 0, evicted: 0, by_type: %{}} = BufferingEmitter.counts(server)
     end

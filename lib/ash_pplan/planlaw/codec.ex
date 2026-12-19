@@ -146,10 +146,33 @@ defmodule AshPPlan.Planlaw.Codec do
     {0xE906, :branch_sync_violation},
     {0xE908, :heuristic_as_proof_forbidden},
     {0xE909, :escort_weight_non_positive},
-    {0xE90C, :loop_variant_horizon_exceeded}
+    {0xE90C, :loop_variant_horizon_exceeded},
+    {0xE90D, :wasm_soak_page_growth}
   ]
 
   @refusal_names Map.new(@refusal_entries)
+
+  @refusal_atoms Map.new(@refusal_entries, fn {code, _name} ->
+                   hex =
+                     "0x" <>
+                       (code
+                        |> Integer.to_string(16)
+                        |> String.upcase()
+                        |> String.pad_leading(4, "0"))
+
+                   {code, String.to_atom(hex)}
+                 end)
+
+  @refusal_atom_by_hex Map.new(@refusal_atoms, fn {code, atom} ->
+                         hex =
+                           "0x" <>
+                             (code
+                              |> Integer.to_string(16)
+                              |> String.upcase()
+                              |> String.pad_leading(4, "0"))
+
+                         {hex, atom}
+                       end)
 
   @phys_to_code %{
     bitmap: 1,
@@ -476,17 +499,19 @@ defmodule AshPPlan.Planlaw.Codec do
   @doc "Format an integer or atom refusal code into canonical `G_HEX` atom (e.g. `:\"0xE502\"`)."
   @spec to_g_hex(non_neg_integer() | atom() | String.t()) :: atom()
   def to_g_hex(code) when is_integer(code) and code >= 0 and code <= 0xFFFF do
-    String.to_atom(g_hex_string(code))
+    Map.get(@refusal_atoms, code, :unknown_code)
   end
 
   def to_g_hex(atom) when is_atom(atom) do
     case Atom.to_string(atom) do
-      "0x" <> _ = s -> String.to_atom(normalize_hex_str(s))
+      "0x" <> _ = s -> Map.get(@refusal_atom_by_hex, normalize_hex_str(s), atom)
       _ -> atom
     end
   end
 
-  def to_g_hex(str) when is_binary(str), do: String.to_atom(normalize_hex_str(str))
+  def to_g_hex(str) when is_binary(str) do
+    Map.get(@refusal_atom_by_hex, normalize_hex_str(str), :unknown_code)
+  end
 
   @doc "Format integer refusal code into uppercase hex string `\"0xE502\"`."
   @spec g_hex_string(0..0xFFFF) :: String.t()
@@ -502,9 +527,11 @@ defmodule AshPPlan.Planlaw.Codec do
     name = refusal_name(code)
     hex = g_hex_string(code)
 
+    safe_extra = Map.drop(extra, [:code, :code_int, :hex, :graph, :delta_e, :delta_s])
+
     Map.merge(
       %{
-        code: String.to_atom(hex),
+        code: Map.get(@refusal_atoms, code, :unknown_code),
         code_int: code,
         hex: hex,
         name: name,
@@ -513,7 +540,7 @@ defmodule AshPPlan.Planlaw.Codec do
         delta_e: 0,
         delta_s: []
       },
-      extra
+      safe_extra
     )
   end
 
@@ -523,6 +550,8 @@ defmodule AshPPlan.Planlaw.Codec do
         refusal_map(code_int, extra)
 
       :error ->
+        safe_extra = Map.drop(extra, [:code, :code_int, :hex, :graph, :delta_e, :delta_s])
+
         %{
           code: atom,
           code_int: 0xE502,
@@ -533,7 +562,7 @@ defmodule AshPPlan.Planlaw.Codec do
           delta_e: 0,
           delta_s: []
         }
-        |> Map.merge(extra)
+        |> Map.merge(safe_extra)
     end
   end
 
@@ -637,10 +666,13 @@ defmodule AshPPlan.Planlaw.Codec do
     sequence = Map.get(params, :sequence, 0)
     prev_digest = Map.get(params, :prev_digest, <<0::256>>)
 
-    if is_binary(domain) and is_list(steps) and is_integer(cost) and is_integer(holder) and
-         holder >= 0 and is_integer(ceiling) and is_integer(expiry_tick) and expiry_tick >= 0 and
-         is_integer(sequence) and sequence >= 0 and is_binary(prev_digest) and
-         byte_size(prev_digest) == 32 and
+    if is_binary(domain) and is_list(steps) and
+         is_integer(cost) and cost in -0x8000_0000_0000_0000..0x7FFF_FFFF_FFFF_FFFF and
+         is_integer(holder) and holder in 0..0xFFFFFFFF and
+         is_integer(ceiling) and ceiling in -0x8000_0000_0000_0000..0x7FFF_FFFF_FFFF_FFFF and
+         is_integer(expiry_tick) and expiry_tick in 0..0xFFFF_FFFF_FFFF_FFFF and
+         is_integer(sequence) and sequence in 0..0xFFFF_FFFF_FFFF_FFFF and
+         is_binary(prev_digest) and byte_size(prev_digest) == 32 and
          Enum.all?(steps, &(is_integer(&1) and &1 >= 0 and &1 <= 0xFFFFFFFF)) do
       steps_bin = IO.iodata_to_binary(for s <- steps, do: <<s::unsigned-little-32>>)
 
@@ -815,13 +847,18 @@ defmodule AshPPlan.Planlaw.Codec do
             payload_digest = sha512_32(prefix)
             merkle_root = compute_merkle_page_root(encoded_cols)
 
-            trailer =
-              encode_trailer(
-                payload_digest,
-                Map.put(trailer_opts, :merkle_page_root, merkle_root)
-              )
+            try do
+              trailer =
+                encode_trailer(
+                  payload_digest,
+                  Map.put(trailer_opts, :merkle_page_root, merkle_root)
+                )
 
-            {:ok, prefix <> trailer}
+              {:ok, prefix <> trailer}
+            rescue
+              e in ArgumentError ->
+                refuse(0xE502, %{detail: :invalid_trailer_field, error: Exception.message(e)})
+            end
           end
         end
       end
@@ -988,7 +1025,8 @@ defmodule AshPPlan.Planlaw.Codec do
        when is_integer(col_id) and col_id in 0..0xFFFFFFFF and
               is_integer(words_per_row) and words_per_row > 0 and words_per_row <= 0xFFFF and
               is_integer(rows) and rows >= 0 and is_list(words) do
-    if length(words) != words_per_row * rows do
+    if length(words) != words_per_row * rows or
+         not Enum.all?(words, &(is_integer(&1) and &1 in 0..0xFFFF_FFFF_FFFF_FFFF)) do
       refuse(0xE502, %{detail: :invalid_bitset_length})
     else
       data = IO.iodata_to_binary(for w <- words, do: <<w::unsigned-little-64>>)
@@ -1051,32 +1089,36 @@ defmodule AshPPlan.Planlaw.Codec do
   defp encode_column(_), do: refuse(0xE502, %{detail: :invalid_column_spec})
 
   defp encode_typed_value(col_id, 1, bits) when is_list(bits) do
-    n = length(bits)
-    n_words = div(n + 63, 64)
+    if Enum.all?(bits, &(&1 in [true, false, 0, 1])) do
+      n = length(bits)
+      n_words = div(n + 63, 64)
 
-    words =
-      bits
-      |> Enum.chunk_every(64, 64, List.duplicate(false, 64))
-      |> Enum.take(n_words)
-      |> Enum.map(fn chunk ->
-        chunk
-        |> Enum.with_index()
-        |> Enum.reduce(0, fn {bit, idx}, acc ->
-          if bit in [true, 1], do: bor(acc, bsl(1, idx)), else: acc
+      words =
+        bits
+        |> Enum.chunk_every(64, 64, List.duplicate(false, 64))
+        |> Enum.take(n_words)
+        |> Enum.map(fn chunk ->
+          chunk
+          |> Enum.with_index()
+          |> Enum.reduce(0, fn {bit, idx}, acc ->
+            if bit in [true, 1], do: bor(acc, bsl(1, idx)), else: acc
+          end)
         end)
-      end)
 
-    data = IO.iodata_to_binary(for w <- words, do: <<w::unsigned-little-64>>)
+      data = IO.iodata_to_binary(for w <- words, do: <<w::unsigned-little-64>>)
 
-    {:ok,
-     %{
-       col_id: col_id,
-       phys_code: 1,
-       aux_stride: 0,
-       logical_count: n,
-       byte_len: byte_size(data),
-       data: data
-     }}
+      {:ok,
+       %{
+         col_id: col_id,
+         phys_code: 1,
+         aux_stride: 0,
+         logical_count: n,
+         byte_len: byte_size(data),
+         data: data
+       }}
+    else
+      refuse(0xE502, %{detail: :invalid_bitmap_values})
+    end
   end
 
   defp encode_typed_value(col_id, code, vals) when code in [2, 5] and is_list(vals) do
@@ -1181,7 +1223,7 @@ defmodule AshPPlan.Planlaw.Codec do
   end
 
   defp apply_pqc_metadata(flags, trailer_opts, cols) do
-    case Enum.find(cols, &(&1.col_id == @pqc_col_id)) do
+    case Enum.find(cols, :__missing__, &(&1.col_id == @pqc_col_id)) do
       %{
         phys_code: 7,
         data:
@@ -1207,7 +1249,7 @@ defmodule AshPPlan.Planlaw.Codec do
       %{} ->
         refuse(0xE502, %{detail: :malformed_pqc_column})
 
-      nil ->
+      :__missing__ ->
         {:ok, flags, trailer_opts}
     end
   end
@@ -1255,29 +1297,40 @@ defmodule AshPPlan.Planlaw.Codec do
       payload_digest::binary-size(32),
       rdfc12::binary-size(32),
       lease_id::binary-size(32),
-      lease_epoch::unsigned-little-64,
-      fuel_budget::unsigned-little-64,
-      fuel_burned::unsigned-little-64,
+      check_u64!(lease_epoch, :lease_epoch)::unsigned-little-64,
+      check_u64!(fuel_budget, :fuel_budget)::unsigned-little-64,
+      check_u64!(fuel_burned, :fuel_burned)::unsigned-little-64,
       subject::binary-size(32),
       pubkey::binary-size(32),
       sig::binary-size(32),
-      sig_scheme::unsigned-little-32,
-      sig_page_col_id::unsigned-little-32,
+      check_u32!(sig_scheme, :sig_scheme)::unsigned-little-32,
+      check_u32!(sig_page_col_id, :sig_page_col_id)::unsigned-little-32,
       prev_receipt::binary-size(32),
       merkle_page_root::binary-size(32),
-      host_seed::unsigned-little-64,
-      host_ts::unsigned-little-64,
-      standing::unsigned-little-64
+      check_u64!(host_seed, :host_seed)::unsigned-little-64,
+      check_u64!(host_ts, :host_timestamp_ns)::unsigned-little-64,
+      check_u64!(standing, :standing_code)::unsigned-little-64
     >>
 
     seal = sha512_32(payload_digest <> body320)
     body320 <> seal
   end
 
+  defp check_u32!(v, _key) when is_integer(v) and v in 0..0xFFFFFFFF, do: v
+
+  defp check_u32!(v, key),
+    do: raise(ArgumentError, "invalid u32 for #{inspect(key)}: #{inspect(v)}")
+
+  defp check_u64!(v, _key) when is_integer(v) and v in 0..0xFFFF_FFFF_FFFF_FFFF, do: v
+
+  defp check_u64!(v, key),
+    do: raise(ArgumentError, "invalid u64 for #{inspect(key)}: #{inspect(v)}")
+
   defp pad_or_get32(map, key) do
     case Map.get(map, key) do
+      nil -> <<0::256>>
       <<_::binary-size(32)>> = b -> b
-      _ -> <<0::256>>
+      bad -> raise ArgumentError, "invalid 32-byte digest for #{inspect(key)}: #{inspect(bad)}"
     end
   end
 
@@ -1355,7 +1408,7 @@ defmodule AshPPlan.Planlaw.Codec do
 
   defp maybe_require_pqc(_header, false), do: :ok
   defp maybe_require_pqc(%{has_pqc?: true}, true), do: :ok
-  defp maybe_require_pqc(%{refusal?: true}, true), do: :ok
+  defp maybe_require_pqc(%{response?: true, refusal?: true}, true), do: :ok
   defp maybe_require_pqc(_header, true), do: refuse(0xE605, %{detail: :pqc_proof_absent})
 
   defp maybe_verify_ontology(_opcode, _hash, false), do: :ok

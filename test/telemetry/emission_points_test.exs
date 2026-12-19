@@ -33,10 +33,9 @@ defmodule AshPPlan.Telemetry.EmissionPointsTest do
       if Process.alive?(effects), do: GenServer.stop(effects)
     end)
 
-    Application.put_env(:ash_pplan, :emit_impl, AshPPlan.Telemetry.Emit.BufferingEmitter)
-    {:ok, store} = Ets.start_link()
     prev = Application.get_env(:ash_pplan, :emit_impl)
     Application.put_env(:ash_pplan, :emit_impl, AshPPlan.Telemetry.Emit.BufferingEmitter)
+    {:ok, store} = Ets.start_link()
 
     on_exit(fn ->
       case prev do

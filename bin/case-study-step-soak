@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # bin/case-study-step-soak — fleet-soak-court step of the case-study chain.
 #
-# Invoked by bin/case-study (step 3) and by
-# test/courts/case_study_court_test.exs. Runs `SOAK_SECONDS=... mix test test/fleet/`
+# Invoked by bin/case-study (step 3); test/courts/case_study_court_test.exs
+# was deleted in 1993d43 and is absent on disk. Runs `SOAK_SECONDS=... mix test test/fleet/`
 # with a bounded retry at the SAME soak window:
 #
 #   * the soak window itself is a poll-with-deadline loop inside the court test
@@ -20,7 +20,7 @@
 #                                             poll cycle: typed refusal, nothing runs)
 #
 # The last line of stdout is always a `SOAK_VERDICT=...` line, so the chain
-# receipt and the court can pin the typed outcome mechanically.
+# receipt can pin the typed outcome mechanically (court test absent since 1993d43).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

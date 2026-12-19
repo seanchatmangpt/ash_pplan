@@ -313,10 +313,10 @@ defmodule AshPPlan.ExecutionReceipt do
   def validate_identity(%__MODULE__{} = receipt) do
     with :ok <- sha40(receipt.subject_sha, :subject_sha),
          :ok <- sha40(receipt.base_sha, :base_sha) do
-      if is_binary(receipt.repo) and String.trim(receipt.repo) == "" do
-        {:error, {:bad_identity, :repo}}
-      else
-        :ok
+      cond do
+        is_nil(receipt.repo) -> :ok
+        is_binary(receipt.repo) and String.trim(receipt.repo) != "" -> :ok
+        true -> {:error, {:bad_identity, :repo}}
       end
     end
   end
@@ -324,7 +324,7 @@ defmodule AshPPlan.ExecutionReceipt do
   defp sha40(nil, _field), do: :ok
 
   defp sha40(sha, field) when is_binary(sha) do
-    if Regex.match?(~r/^[0-9a-f]{40}$/, sha), do: :ok, else: {:error, {:bad_identity, field}}
+    if Regex.match?(~r/\A[0-9a-f]{40}\z/, sha), do: :ok, else: {:error, {:bad_identity, field}}
   end
 
   defp sha40(_sha, field), do: {:error, {:bad_identity, field}}
@@ -364,33 +364,41 @@ defmodule AshPPlan.ExecutionReceipt do
   def release_receipt_digest(binding, outcome \\ nil)
 
   def release_receipt_digest(binding, outcome) when is_map(binding) do
-    {plan, inputs, tape, bound_outcome} = normalize_binding(binding)
+    {plan, inputs, tape, raw_outcome} = normalize_binding(binding)
 
     # A binding map without `:outcome` digests the observed outcome argument,
     # not a literal placeholder — otherwise two different outcomes under the
     # same plan/inputs/tape collide (V2 defect 3c).
     bound_outcome =
-      if bound_outcome == :__no_outcome__, do: outcome_term(outcome), else: bound_outcome
+      if raw_outcome == :__no_outcome__, do: outcome, else: raw_outcome
 
-    tagged_digest(
-      @binding_version,
-      {:bound, canonical(plan), canonical(inputs), canonical(tape), outcome_term(bound_outcome)}
-    )
-  rescue
-    ArgumentError ->
-      {plan, inputs, tape, bound_outcome} = normalize_binding(binding)
-
-      tagged_digest(@binding_version, {
-        :bound_inspect_fallback,
-        inspect({plan, inputs, tape, bound_outcome}, limit: :infinity)
-      })
+    try do
+      tagged_digest(
+        @binding_version,
+        {:bound, canonical(plan), canonical(inputs), canonical(tape), outcome_term(bound_outcome)}
+      )
+    rescue
+      ArgumentError ->
+        tagged_digest(@binding_version, {
+          :bound_inspect_fallback,
+          inspect({plan, inputs, tape, bound_outcome}, limit: :infinity)
+        })
+    end
   end
 
   def release_receipt_digest({plan, inputs, tape, bound_outcome}, _outcome) do
-    tagged_digest(
-      @binding_version,
-      {:bound, canonical(plan), canonical(inputs), canonical(tape), outcome_term(bound_outcome)}
-    )
+    try do
+      tagged_digest(
+        @binding_version,
+        {:bound, canonical(plan), canonical(inputs), canonical(tape), outcome_term(bound_outcome)}
+      )
+    rescue
+      ArgumentError ->
+        tagged_digest(@binding_version, {
+          :bound_inspect_fallback,
+          inspect({plan, inputs, tape, bound_outcome}, limit: :infinity)
+        })
+    end
   end
 
   defp normalize_binding(binding) do

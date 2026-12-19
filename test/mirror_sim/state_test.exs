@@ -345,7 +345,7 @@ defmodule AshPPlan.MirrorSim.StateTest do
                "File.Write"
              )
 
-    assert is_list(resp["detail"])
+    assert is_list(resp["detail"]) and resp["detail"] != []
 
     unknown = put_in(legal, [:realization, :binding, :adapter], "no_such_adapter_zzz")
     refused!(base, "/state/realization/new", unknown, "invalid_binding")

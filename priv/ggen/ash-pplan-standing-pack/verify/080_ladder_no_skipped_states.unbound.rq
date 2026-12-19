@@ -28,7 +28,6 @@
 # enforce over the five receipt fields, generalized to the 10-rung promotion
 # ladder that AshPPlan.Standing.ladder/1 derives and
 # AshPPlan.Standing.Ladder.admit/1 enforces in code.
-PREFIX sg:  <https://w3id.org/ash-pplan/standing#>
 PREFIX stl: <http://seanchatmangpt.github.io/packs/standing-ladder#>
 SELECT ?subject ?missing_property WHERE {
   {

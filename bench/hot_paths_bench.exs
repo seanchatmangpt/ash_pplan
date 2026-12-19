@@ -22,15 +22,16 @@ defmodule HotPathsBench do
   def measure(name, n, fun) do
     for _ <- 1..min(n, 50), do: fun.()
 
-    {times_us, ips_list} =
+    {times_us, _ips_list} =
       for _ <- 1..@batches do
         {us, _} = :timer.tc(fn -> for _ <- 1..n, do: fun.() end)
-        {us / n, n / (us / 1_000_000)}
+        safe_us = max(us, 1)
+        {us / n, n / (safe_us / 1_000_000)}
       end
       |> Enum.unzip()
 
     mean_us = Enum.sum(times_us) / @batches
-    ips = Enum.sum(ips_list) / @batches
+    ips = if mean_us > 0, do: 1_000_000 / mean_us, else: 0.0
 
     var =
       Enum.reduce(times_us, 0, fn t, acc -> acc + (t - mean_us) * (t - mean_us) end) /
@@ -59,7 +60,6 @@ defmodule HotPathsBench do
       :erlang.garbage_collect()
       after_mem = :erlang.process_info(self(), :memory) |> elem(1)
       send(parent, {:mem, max(0, after_mem - before_mem)})
-      Process.sleep(:infinity)
     end)
 
     mem =
@@ -269,7 +269,10 @@ rows = [
 rows = [
   B.measure("ledger_ocel_digest_1k", 50, fn ->
     {:ok, d} = LedgerOCEL.digest(ets_store, ocel_run)
-    :ok = if byte_size(d) == 64, do: :ok, else: raise("bad digest")
+    expected_hex_len = byte_size(AshPPlan.Digest.hash(<<>>)) * 2
+
+    :ok =
+      if byte_size(d) == expected_hex_len, do: :ok, else: raise("bad digest size #{byte_size(d)}")
   end)
   | rows
 ]

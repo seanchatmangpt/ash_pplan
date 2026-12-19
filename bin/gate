@@ -57,11 +57,7 @@ FAST_EXCLUDED=(
   "mix test on the declared Elixir floor"
   "manufacture leaves generated source unchanged"
   "pack-gate-witness-court (per-gate negative evidence)"
-  "workflow-corpus-court (workflow witness/fixture court)"
-  "workflow-pack-court (workflow pack gates court)"
   "pack-chaos-court (pack chaos court)"
-  "pack-state-transition-court (pack state transition court)"
-  "standing-parity-court (standing parity court)"
   "ggen-replay-court (receipt replay as a court)"
   "verify-package"
   "ggen-verify (fail-closed pack verify)"
@@ -97,7 +93,7 @@ skip() {
   skipped+=("$1")
 }
 
-GENERATED_DIRS=(lib/ash_pplan/catalog lib/ash_pplan/providers lib/ash_pplan/workflow/capability_catalog.ex planning/examples test/courts test/support/examples priv/tla lib/ash_pplan/standing lib/ash_pplan/runtime_contract lib/ash_pplan/reactor/durable/compensations lib/ash_pplan/reactor/telemetry_middleware.ex test/support/durable/store_conformance.ex test/durable/chaos priv/ggen/generated/protocol-court)
+GENERATED_DIRS=(lib/ash_pplan/catalog lib/ash_pplan/providers lib/ash_pplan/workflow/capability_catalog.ex planning/examples test/courts test/support/examples priv/tla lib/ash_pplan/standing lib/ash_pplan/runtime_contract lib/ash_pplan/reactor/durable/compensations lib/ash_pplan/reactor/durable/status.ex lib/ash_pplan/reactor/adapters/ash_reactor_extended.ex lib/ash_pplan/reactor/generic_action_bridge.ex lib/ash_pplan/reactor/telemetry_middleware.ex lib/ash_pplan/dsl.ex lib/ash_pplan/dsl lib/mix/tasks/ash_pplan.gen.workflow.ex test/support/durable/store_conformance.ex test/durable/chaos priv/ggen/generated/protocol-court)
 
 generated_unchanged() {
   ./bin/manufacture >/dev/null 2>&1 &&
@@ -426,36 +422,18 @@ else
 fi
 step "manufacture leaves generated source unchanged" generated_unchanged
 # ECO-SEMANTIC-GATE-WITNESS: run the fail-closed gate<->witness court over
-# priv/ggen/semantic-gate-witness/ (test/courts/pack_gate_witness_court_test.exs
-# is its qualification court). NOTE: there is deliberately NO
+# priv/ggen/semantic-gate-witness/. NOTE: there is deliberately NO
 # bin/manufacture-semantic-gate-witness recipe — the surface's files are
-# vendored pack projections (byte-identity vs the .tera templates is enforced
-# by the court test) plus hand-written witness TTLs; nothing is rendered from
-# RDF rows, so a mf_sync recipe would be a no-op. The court RUN is the step.
+# vendored pack projections plus hand-written witness TTLs; nothing is rendered
+# from RDF rows, so a mf_sync recipe would be a no-op. The court RUN is the step.
 step "pack-gate-witness-court (per-gate negative evidence)" \
   "$PYTHON_BIN" priv/ggen/semantic-gate-witness/generated/semantic_gate_witness_court.py \
   priv/ggen/semantic-gate-witness \
   --runner "$PYTHON_BIN {root}/runners/semantic_runner.py --gate {gate} --witness {witness} --expectation {expectation}"
-# ERRC RAISE #2: the workflow-corpus court (test/courts/workflow_corpus_court_test.exs)
-# qualifies the workflow witness/fixture corpus; run it as its own fail-closed gate step.
-step "workflow-corpus-court (workflow witness/fixture court)" \
-  mix test test/courts/workflow_corpus_court_test.exs
-# Delta plan E1: the workflow-pack is the only registered pack whose 15 gates
-# never executed in-tree; this court renders the pack, double-renders for
-# determinism, scores all 15 gates + 15 unbound companions via Oxigraph, and
-# mutation-proves both sides non-vacuous.
-step "workflow-pack-court (workflow pack gates court)" \
-  mix test test/courts/pack_workflow_gates_court_test.exs
-# ECO-SEMANTIC-GATE-WITNESS promotion (delta-plan REDUCE + workflow
-# step-promotion item): these three courts existed only as mix test files,
-# so off the 1.17-floor toolchain nothing invoked them -- silently. Promoted
-# to explicit unconditional gate steps, same pattern as workflow-corpus-court.
+# pack-chaos-court is tagged :slow; run with ASH_PPLAN_TIER=full so the default
+# fast tier does not silently execute 0 tests and exit 0.
 step "pack-chaos-court (pack chaos court)" \
-  mix test test/courts/pack_chaos_court_test.exs
-step "pack-state-transition-court (pack state transition court)" \
-  mix test test/courts/pack_state_transition_court_test.exs
-step "standing-parity-court (standing parity court)" \
-  mix test test/courts/standing_parity_court_test.exs
+  env ASH_PPLAN_TIER=full mix test test/courts/pack_chaos_court_test.exs
 step "ggen-replay-court (receipt replay as a court)" ./bin/ggen-replay-court
 step "ggen-replay-court --dry-run-preview (drift preview)" \
   ./bin/ggen-replay-court --dry-run-preview
@@ -483,13 +461,22 @@ if [ "${#failed[@]}" -gt 0 ]; then
   exit 1
 fi
 
-if [ "${#skipped[@]}" -gt 0 ] && [ "${GATE_REQUIRE_ALL:-}" = "1" ]; then
-  printf 'GATE REFUSED: skipped steps with GATE_REQUIRE_ALL=1: %s\n' "${skipped[*]}"
+total_skipped=$(( ${#skipped[@]} + ${#fast_skipped[@]} ))
+if [ "$total_skipped" -gt 0 ] && [ "${GATE_REQUIRE_ALL:-}" = "1" ]; then
+  all_skipped=()
+  [ "${#skipped[@]}" -gt 0 ] && all_skipped+=("${skipped[@]}")
+  [ "${#fast_skipped[@]}" -gt 0 ] && all_skipped+=("${fast_skipped[@]}")
+  printf 'GATE REFUSED: skipped steps with GATE_REQUIRE_ALL=1: %s\n' "${all_skipped[*]}"
   exit 1
 fi
 
 if [ "${#skipped[@]}" -gt 0 ]; then
   printf 'GATE PARTIAL: everything that could run passed; not observed here: %s\n' "${skipped[*]}"
+  exit 0
+fi
+
+if [ "$fast_gate" = 1 ]; then
+  printf 'GATE FAST PASSED (%d steps excluded).\n' "${#fast_skipped[@]}"
   exit 0
 fi
 

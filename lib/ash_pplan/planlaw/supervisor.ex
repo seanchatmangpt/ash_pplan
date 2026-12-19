@@ -36,10 +36,19 @@ defmodule AshPPlan.Planlaw.Supervisor do
 
   @impl Supervisor
   def init(opts) do
+    pool_size = Keyword.get(opts, :pool_size, @default_pool_size)
+
+    if not (is_integer(pool_size) and pool_size >= 1) do
+      {:stop, {:invalid_pool_size, pool_size}}
+    else
+      do_init(opts, pool_size)
+    end
+  end
+
+  defp do_init(opts, pool_size) do
     wasmex_adapter = Module.concat([AshPPlan, Planlaw, Adapter, Wasmex])
 
     if Code.ensure_loaded?(wasmex_adapter) and Code.ensure_loaded?(Wasmex) do
-      pool_size = Keyword.get(opts, :pool_size, @default_pool_size)
       pool_name = Keyword.get(opts, :pool_name, default_pool_name())
       precompile? = Keyword.get(opts, :precompile_shared_wasm_module, true)
 

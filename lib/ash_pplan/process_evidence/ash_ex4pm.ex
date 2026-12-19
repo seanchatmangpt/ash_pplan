@@ -1,3 +1,24 @@
+defmodule AshPPlan.ProcessEvidence.Event do
+  @moduledoc "One process-evidence event: activity over qualified objects, bound to a subject."
+  @enforce_keys [:id, :activity, :timestamp]
+  defstruct id: nil,
+            activity: nil,
+            timestamp: nil,
+            objects: [],
+            attributes: %{},
+            subject_id: nil
+
+  @type object :: {String.t(), String.t(), String.t()}
+  @type t :: %__MODULE__{
+          id: String.t(),
+          activity: String.t(),
+          timestamp: DateTime.t(),
+          objects: [object()],
+          attributes: map(),
+          subject_id: String.t() | nil
+        }
+end
+
 defmodule AshPPlan.ProcessEvidence.AshEx4pm do
   @moduledoc """
   Narrow AshPPlan -> canonical ex4pm adapter, in the wire shape `AshEx4pm.Notifier.build_envelope/2`
@@ -50,20 +71,45 @@ defmodule AshPPlan.ProcessEvidence.AshEx4pm do
 
   @doc "Validate through `Ex4pm.OCEL.validate_envelope/1`."
   def validate(events, ctx \\ []) do
-    if ex4pm_available?(),
-      do: apply(Ex4pm.OCEL, :validate_envelope, [envelope(events, ctx)]),
-      else: unsupported(:ex4pm_not_available)
+    if ex4pm_available?() do
+      with :ok <- validate_events(events) do
+        apply(Ex4pm.OCEL, :validate_envelope, [envelope(events, ctx)])
+      end
+    else
+      unsupported(:ex4pm_not_available)
+    end
   end
 
   @doc "Ingest through `Ex4pm.Stream.Ingest.ingest_envelope/2`; `ctx[:ingest_opts]` passes store/miner."
   def ingest(events, ctx \\ []) do
-    if ex4pm_available?(),
-      do:
+    if ex4pm_available?() do
+      with :ok <- validate_events(events) do
         apply(Ex4pm.Stream.Ingest, :ingest_envelope, [
           envelope(events, ctx),
           Keyword.get(ctx, :ingest_opts, [])
-        ]),
-      else: unsupported(:ex4pm_not_available)
+        ])
+      end
+    else
+      unsupported(:ex4pm_not_available)
+    end
+  end
+
+  defp validate_events(events) when not is_list(events),
+    do: {:error, %{reason: :malformed_events, detail: :not_a_list}}
+
+  defp validate_events(events) do
+    case Enum.find_value(events, fn e ->
+           if not match?(%Event{timestamp: %DateTime{}}, e), do: {:bad, e}
+         end) do
+      nil ->
+        :ok
+
+      {:bad, %Event{id: id}} ->
+        {:error, %{reason: :invalid_timestamp, event: id}}
+
+      {:bad, event} ->
+        {:error, %{reason: :malformed_event, event: event}}
+    end
   end
 
   @doc "Declared `ex4pm do activity ... end` activities of an Ash resource via `AshEx4pm.Info`."

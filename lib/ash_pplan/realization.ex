@@ -26,13 +26,23 @@ defmodule AshPPlan.Realization do
   @spec adapters() :: [atom()]
   def adapters, do: Map.keys(AshPPlan.Reactor.adapters())
 
-  @doc "Canonical operation id for a capability id: `File.Write` -> `:file_write`."
+  @doc """
+  Canonical operation id for a capability id: `File.Write` -> `:file_write`.
+
+  Never mints atoms: raises `ArgumentError` if `capability` is malformed or its
+  operation atom has not already been declared by an adapter or provider.
+  """
   @spec op_for(String.t()) :: atom()
   def op_for(capability) when is_binary(capability) do
-    if well_formed?(capability) do
-      capability |> op_name() |> String.to_atom()
-    else
-      raise ArgumentError, "malformed capability id: #{inspect(capability, limit: 40)}"
+    case fetch_op(capability) do
+      {:ok, op} ->
+        op
+
+      {:error, {:malformed_capability, _}} ->
+        raise ArgumentError, "malformed capability id: #{inspect(capability, limit: 40)}"
+
+      {:error, {:unknown_capability, _}} ->
+        raise ArgumentError, "unknown capability id: #{inspect(capability, limit: 40)}"
     end
   end
 

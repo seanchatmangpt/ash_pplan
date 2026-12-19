@@ -142,8 +142,18 @@ defmodule ReceiptCachedBench do
     rot_per_call_us = rot_us_total / 500
     true = Cached.size() == Cached.max_entries() || raise "rotation leaked entries"
 
-    # post-rotation: original fillers fully evicted (LRU correctness spot check)
-    reinsert_us = mean_us(100, fn -> Standing.receipt_cached(hd(fillers), @opts) end)
+    # post-rotation: assert original fillers were evicted and time a single cold refill per key
+    # (no warmup on the same key — warmup would turn refill into a 100% cache hit!)
+    true =
+      :ets.lookup(:ash_pplan_standing_receipt_cache, Cached.identity(hd(fillers), @opts)) == [] ||
+        raise "LRU failed to evict oldest filler"
+
+    {reinsert_total_us, _} =
+      :timer.tc(fn ->
+        Enum.each(Enum.take(fillers, 100), fn f -> Standing.receipt_cached(f, @opts) end)
+      end)
+
+    reinsert_us = reinsert_total_us / 100
 
     Cached.clear()
 

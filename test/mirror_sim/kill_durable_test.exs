@@ -82,29 +82,31 @@ defmodule AshPPlan.MirrorSim.KillDurableFx do
     m
   end
 
+  defp prep_realization(parent_effects) do
+    %Realization{
+      capability: "Order.Admit",
+      provider: :kill_dispatch_fx,
+      binding: %{adapter: :kill_dispatch_fx, op: :order_admit},
+      options: [effects: parent_effects]
+    }
+  end
+
+  defp dispatch_realization(child_effects) do
+    %Realization{
+      capability: "Workflow.Dispatch",
+      provider: :kill_dispatch_fx,
+      binding: %{adapter: :kill_dispatch_fx, op: :workflow_dispatch},
+      options: [workflow: {__MODULE__, :child_spec, [child_effects]}, timeout: nil]
+    }
+  end
+
   def attrs2(id, parent_effects, child_effects) do
-    dispatch = fn ->
-      %Realization{
-        capability: "Workflow.Dispatch",
-        provider: :kill_dispatch_fx,
-        binding: %{adapter: :kill_dispatch_fx, op: :workflow_dispatch},
-        options: [workflow: {__MODULE__, :child_spec, [child_effects]}, timeout: nil]
-      }
-    end
+    dispatch = dispatch_realization(child_effects)
 
     %{
       id: id,
       model: model2(),
-      bindings: %{
-        prep: %Realization{
-          capability: "Order.Admit",
-          provider: :kill_dispatch_fx,
-          binding: %{adapter: :kill_dispatch_fx, op: :order_admit},
-          options: [effects: parent_effects]
-        },
-        child_a: dispatch.(),
-        child_b: dispatch.()
-      },
+      bindings: %{prep: prep_realization(parent_effects), child_a: dispatch, child_b: dispatch},
       inputs: %{input: %{}},
       context: %{},
       parent: nil
@@ -112,25 +114,13 @@ defmodule AshPPlan.MirrorSim.KillDurableFx do
   end
 
   def attrs(id, parent_effects, child_effects) do
-    bindings = %{
-      prep: %Realization{
-        capability: "Order.Admit",
-        provider: :kill_dispatch_fx,
-        binding: %{adapter: :kill_dispatch_fx, op: :order_admit},
-        options: [effects: parent_effects]
-      },
-      child: %Realization{
-        capability: "Workflow.Dispatch",
-        provider: :kill_dispatch_fx,
-        binding: %{adapter: :kill_dispatch_fx, op: :workflow_dispatch},
-        options: [workflow: {__MODULE__, :child_spec, [child_effects]}, timeout: nil]
-      }
-    }
-
     %{
       id: id,
       model: model(),
-      bindings: bindings,
+      bindings: %{
+        prep: prep_realization(parent_effects),
+        child: dispatch_realization(child_effects)
+      },
       inputs: %{input: %{}},
       context: %{},
       parent: nil

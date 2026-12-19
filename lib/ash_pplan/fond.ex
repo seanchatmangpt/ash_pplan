@@ -82,7 +82,7 @@ defmodule AshPPlan.FOND do
       )
       when is_map(transitions) do
     cond do
-      normalize_transitions(transitions) != {:ok, transitions} ->
+      normalize_transitions(transitions) !== {:ok, transitions} ->
         {:error, %{reason: :invalid_domain, detail: :unnormalized_transitions}}
 
       not MapSet.subset?(collect_states(transitions, goals), states) ->
@@ -254,7 +254,7 @@ defmodule AshPPlan.FOND do
       # distinct MapSet members that strict_term collapses to `1`; without
       # uniq, spelling-equal subjects bind different ids.
       |> Enum.uniq()
-      |> Enum.sort_by(&{&1, :erlang.term_to_binary(&1)})
+      |> Enum.sort_by(&{&1, :erlang.term_to_binary(&1, [:deterministic, minor_version: 2])})
 
   defp strict_term(term) when is_float(term) and term == trunc(term), do: trunc(term)
   defp strict_term(term), do: term
@@ -378,7 +378,7 @@ defmodule AshPPlan.FOND do
     successors = policy_successors(domain, policy, reachable)
     predecessors = predecessor_index(successors)
     pending = Map.new(successors, fn {state, outcomes} -> {state, length(outcomes)} end)
-    goals = reachable |> MapSet.intersection(domain.goals) |> MapSet.to_list()
+    goals = reachable |> MapSet.intersection(domain.goals) |> MapSet.to_list() |> Enum.sort()
 
     strong_worklist(goals, predecessors, pending, MapSet.new(goals))
   end
@@ -408,7 +408,7 @@ defmodule AshPPlan.FOND do
   # Backward reachability to the reachable goals along policy edges.
   defp goal_reaching(domain, policy, reachable) do
     predecessors = domain |> policy_successors(policy, reachable) |> predecessor_index()
-    goals = reachable |> MapSet.intersection(domain.goals) |> MapSet.to_list()
+    goals = reachable |> MapSet.intersection(domain.goals) |> MapSet.to_list() |> Enum.sort()
 
     backward_worklist(goals, predecessors, MapSet.new(goals))
   end

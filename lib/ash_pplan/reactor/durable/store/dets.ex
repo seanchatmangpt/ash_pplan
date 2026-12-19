@@ -24,6 +24,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
   """
   use GenServer
 
+  require Logger
+
   @behaviour AshPPlan.Reactor.Durable.Store
 
   alias AshPPlan.Reactor.Durable.{Checkpoint, Clock, Record, Signal, Status, Waiter}
@@ -214,7 +216,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
 
     # durability is only promised for mutating replies; flushing on every read multiplied
     # queue latency by the sync cost and built the wedge backlog after a kill+reopen
-    if msg in @read_msgs do
+    if read_msg?(msg) do
       {:reply, reply, st}
     else
       case :dets.sync(st.tab) do
@@ -223,6 +225,9 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
       end
     end
   end
+
+  defp read_msg?(msg) when is_atom(msg), do: msg in @read_msgs
+  defp read_msg?(msg) when is_tuple(msg) and tuple_size(msg) > 0, do: elem(msg, 0) in @read_msgs
 
   defp next(st) do
     seq = st.seq + 1
@@ -273,11 +278,21 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
 
       rec ->
         cond do
-          not from_ok?(from, rec.status) -> {{:error, :stale}, st}
-          not Status.can?(rec.status, to) -> {{:error, :illegal}, st}
-          true -> {{:ok, put_run(st, rec, Map.put(attrs, :status, to))}, st}
+          not from_ok?(from, rec.status) ->
+            {{:error, :stale}, st}
+
+          not Status.can?(rec.status, to) ->
+            {{:error, :illegal}, st}
+
+          true ->
+            {{:ok, put_run(st, rec, Map.put(attrs, :status, to))}, st}
         end
     end
+  end
+
+  defp do_call({:claim, _id, _claimer, lease_ms, _now}, st)
+       when not is_integer(lease_ms) or lease_ms <= 0 do
+    {:taken, st}
   end
 
   defp do_call({:claim, id, claimer, lease_ms, now}, st) do
@@ -286,7 +301,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
         {:taken, st}
 
       rec ->
-        if claimable?(rec, claimer, now) do
+        if not Status.terminal?(rec.status) and claimable?(rec, claimer, now) do
           new =
             put_run(st, rec, %{
               claimed_by: claimer,
@@ -305,7 +320,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
   defp do_call({:renew_claim, id, claimer, lease_ms}, st) do
     case fetch_run(st, id) do
       %Record{claimed_by: ^claimer, claimed_at: at} = rec
-      when not is_nil(claimer) and not is_nil(at) ->
+      when not is_nil(claimer) and not is_nil(at) and is_integer(lease_ms) and lease_ms > 0 ->
         now = Clock.now()
         new = put_run(st, rec, %{lease_ms: lease_ms, lease_until: Clock.add(now, lease_ms)})
         {{:ok, new}, st}
@@ -353,10 +368,13 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
   defp do_call({:record, id, key, label, output, meta}, st) do
     case lookup(st.tab, {:cp, id, key}, nil) do
       %Checkpoint{} = cp ->
-        {{:ok, cp}, st}
+        {{:ok, cp}, %{st | undo_claims: Map.delete(st.undo_claims, {id, key})}}
 
       nil ->
         case fetch_run(st, id) do
+          %Record{status: :cancelling} ->
+            {{:error, :cancelling}, st}
+
           %Record{status: s} ->
             if Status.terminal?(s),
               do: {{:error, :terminal}, st},
@@ -395,7 +413,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
         {{:ok, cp}, %{st | undo_claims: Map.delete(st.undo_claims, {id, key})}}
 
       %Checkpoint{} = cp ->
-        {{:ok, cp}, st}
+        {{:ok, cp}, %{st | undo_claims: Map.delete(st.undo_claims, {id, key})}}
 
       nil ->
         {{:error, :not_found}, st}
@@ -416,8 +434,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
   # pending-signal-gated (never adopt-regardless); engine crash recovery replays from the
   # standing checkpoint set, not from take_signal.
   defp do_call({:take_signal, id, name, key, label, meta, now}, st) do
-    case Enum.find(sigs(st, id), &(&1.name == name and is_nil(&1.consumed_at))) do
-      nil ->
+    case Enum.find(sigs(st, id), :__missing__, &(&1.name == name and is_nil(&1.consumed_at))) do
+      :__missing__ ->
         {:none, st}
 
       sig ->
@@ -428,10 +446,26 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
             {{:ok, cp}, st}
 
           nil ->
-            {{:ok, cp}, st} = insert_cp(st, id, key, label, sig.payload, meta)
-            :ok = :dets.insert(st.tab, {{:sig, sig.id}, %{sig | consumed_at: now}})
-            :ok = :dets.delete(st.tab, {:waiter, id, name})
-            {{:ok, cp}, st}
+            case fetch_run(st, id) do
+              %Record{status: :cancelling} ->
+                {:none, st}
+
+              %Record{status: s} ->
+                if Status.terminal?(s) do
+                  {:none, st}
+                else
+                  {{:ok, cp}, st} = insert_cp(st, id, key, label, sig.payload, meta)
+                  :ok = :dets.insert(st.tab, {{:sig, sig.id}, %{sig | consumed_at: now}})
+                  :ok = :dets.delete(st.tab, {:waiter, id, name})
+                  {{:ok, cp}, st}
+                end
+
+              nil ->
+                {{:ok, cp}, st} = insert_cp(st, id, key, label, sig.payload, meta)
+                :ok = :dets.insert(st.tab, {{:sig, sig.id}, %{sig | consumed_at: now}})
+                :ok = :dets.delete(st.tab, {:waiter, id, name})
+                {{:ok, cp}, st}
+            end
         end
     end
   end
@@ -683,35 +717,63 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
     ref = make_ref()
     me = self()
 
-    :erlang.spawn(fn ->
-      children = [
-        Supervisor.child_spec(
-          {PathLockKeeper, {@lock_primary, @lock_heir, @lock_table}},
-          id: :primary
-        ),
-        Supervisor.child_spec(
-          {PathLockKeeper, {@lock_heir, @lock_primary, @lock_table}},
-          id: :heir
-        )
-      ]
+    {pid, mref} =
+      spawn_monitor(fn ->
+        children = [
+          Supervisor.child_spec(
+            {PathLockKeeper, {@lock_primary, @lock_heir, @lock_table}},
+            id: :primary
+          ),
+          Supervisor.child_spec(
+            {PathLockKeeper, {@lock_heir, @lock_primary, @lock_table}},
+            id: :heir
+          )
+        ]
 
-      case Supervisor.start_link(children,
-             strategy: :one_for_one,
-             name: @lock_sup,
-             max_restarts: 1_000,
-             max_seconds: 1
-           ) do
-        {:ok, sup} -> Process.unlink(sup)
-        _ -> :ok
-      end
+        result =
+          case Supervisor.start_link(children,
+                 strategy: :one_for_one,
+                 name: @lock_sup,
+                 max_restarts: 1_000,
+                 max_seconds: 1
+               ) do
+            {:ok, sup} ->
+              Process.unlink(sup)
+              :ok
 
-      send(me, {:lock_table_ready, ref})
-    end)
+            {:error, {:already_started, _sup}} ->
+              :ok
+
+            {:error, reason} ->
+              {:error, reason}
+          end
+
+        send(me, {:lock_table_ready, ref, result})
+      end)
 
     receive do
-      {:lock_table_ready, ^ref} -> :ok
+      {:lock_table_ready, ^ref, :ok} ->
+        Process.demonitor(mref, [:flush])
+        :ok
+
+      {:lock_table_ready, ^ref, {:error, reason}} ->
+        Process.demonitor(mref, [:flush])
+
+        Logger.warning("Store.Dets lock supervisor failed to start: #{inspect(reason)}")
+
+        {:error, reason}
+
+      {:DOWN, ^mref, :process, ^pid, reason} ->
+        Logger.warning("Store.Dets lock supervisor bootstrap process crashed: #{inspect(reason)}")
+
+        {:error, {:lock_supervisor_boot_crashed, reason}}
     after
-      5_000 -> :ok
+      5_000 ->
+        Process.demonitor(mref, [:flush])
+
+        Logger.warning("Store.Dets lock supervisor bootstrap timed out after 5000ms")
+
+        {:error, :lock_supervisor_boot_timeout}
     end
   end
 
@@ -831,7 +893,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
   end
 
   defp from_ok?(:any, status), do: not Status.terminal?(status)
-  defp from_ok?(from, status) when is_list(from), do: status in from
+  defp from_ok?(from, status) when is_list(from), do: Enum.member?(from, status)
 
   # The lease lives on the record: claimed + nil `lease_until` fails CLOSED (never claimable by
   # another claimer), so a lost lease write can never be silently claimed over.
