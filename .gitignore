@@ -62,3 +62,10 @@ target-lane*/
 *.swp
 .env
 __pycache__/
+
+# local caches, venvs, build roots, and durable store runtime artifacts
+/.ruff_cache/
+/.venv-airbus/
+/_build_*/
+*.dets
+*.wal
