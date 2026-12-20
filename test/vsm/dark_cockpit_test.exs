@@ -120,14 +120,59 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
       crcb_receipt_hex: String.duplicate("cd", 32)
     }
 
+    assert {:ok, real_mac} =
+             AlgedonicInterrupt.Mint.seal_for_admit(
+               AlgedonicInterrupt.Mint.admit_token(sealed, {:open, :test})
+             )
+
     assert {:ok, _} = AlgedonicInterrupt.admit(sealed, {:open, :test})
 
-    # A MAC is bound to the payload: a MAC of another payload size/value is refused.
+    # Replay the real MAC sealed for $5.0 against a tampered $6.0 payload.
     assert {:error, %Ash.Error.Forbidden{}} =
              create(
                %{sealed | settled_amount_usd: Decimal.new("6.0")},
-               :crypto.hash(:sha512, "other")
+               real_mac
              )
+  end
+
+  test "ViableSystem refuses negative recursion_level" do
+    assert {:error, _} =
+             Ash.create(
+               ViableSystem,
+               %{uri: "urn:test:neg-level", recursion_level: -1},
+               actor: s3()
+             )
+  end
+
+  test "Mint.Owner.canonical_admit refuses oversized hex and invalid rail" do
+    assert {:error, :invalid_admit_attrs} =
+             AlgedonicInterrupt.Mint.Owner.canonical_admit(%{
+               settlement_rail: "wawf_dfas_eft",
+               settled_amount_usd: Decimal.new("1.0"),
+               acceptance_receipt_hex: String.duplicate("a", 128),
+               crcb_receipt_hex: @hex
+             })
+
+    assert {:error, :invalid_admit_attrs} =
+             AlgedonicInterrupt.Mint.Owner.canonical_admit(%{
+               settlement_rail: "unknown_rail",
+               settled_amount_usd: Decimal.new("1.0"),
+               acceptance_receipt_hex: @hex,
+               crcb_receipt_hex: @hex
+             })
+  end
+
+  test "Supervisor.ensure_started recovers after Mint.Owner restart" do
+    assert :ok = AshPPlan.VSM.Supervisor.ensure_started()
+    pid1 = Process.whereis(AlgedonicInterrupt.Mint.Owner)
+    assert is_pid(pid1)
+    ref = Process.monitor(pid1)
+    Process.exit(pid1, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^pid1, :killed}, 1_000
+    assert :ok = AshPPlan.VSM.Supervisor.ensure_started()
+    pid2 = Process.whereis(AlgedonicInterrupt.Mint.Owner)
+    assert is_pid(pid2)
+    assert pid2 != pid1
   end
 
   test "admit refuses non-open gate verdicts before sealing" do
@@ -404,6 +449,192 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
     assert Ash.get!(ViableSystem, sys.id, actor: @s3).state == :dark_nominal
   end
 
+  test "SporadicAudit.CeilingValidation refuses non-map and wrong-ceiling actors while deferring nil to policy" do
+    cs =
+      Ash.Changeset.for_create(SporadicAudit, :create, %{target_system_id: Ash.UUID.generate()})
+
+    assert :ok = SporadicAudit.CeilingValidation.validate(cs, [], %{actor: nil})
+    assert {:error, _} = SporadicAudit.CeilingValidation.validate(cs, [], %{actor: :not_a_map})
+
+    assert {:error, _} =
+             SporadicAudit.CeilingValidation.validate(cs, [], %{
+               actor: %{role: :s3_star, ceiling: :do}
+             })
+
+    assert :ok =
+             SporadicAudit.CeilingValidation.validate(cs, [], %{
+               actor: %{role: :s3_star, ceiling: :construct}
+             })
+  end
+
+  test "VerifyActors fails closed on wrong role and invalid s3_star ceiling before S1 runs" do
+    name = :"s1_bad_actor_#{System.unique_integer([:positive])}"
+    {:ok, _} = Agent.start_link(fn -> [] end, name: name)
+    mfa = {__MODULE__, :record_sentinel, [name, :invoked]}
+    Application.put_env(:ash_pplan, :s1_allowed_mfas, [mfa])
+    sys = system!()
+
+    assert {:error, {:invalid_actor_role, :s3_actor, :s3_star}} =
+             HomeostaticCycle.VerifyActors.run(
+               %{},
+               %{s3_actor: @s3_star, s3_star_actor: @s3_star},
+               []
+             )
+
+    assert {:error, {:invalid_actor_ceiling, :s3_star_actor, :do}} =
+             HomeostaticCycle.VerifyActors.run(
+               %{},
+               %{s3_actor: @s3, s3_star_actor: %{role: :s3_star, ceiling: :do}},
+               []
+             )
+
+    assert {:error, %Reactor.Error.Invalid{errors: errors}} =
+             Reactor.run(
+               HomeostaticCycle,
+               %{system_id: sys.id, s1_mfa: mfa},
+               %{s3_actor: @s3, s3_star_actor: %{role: :s3_star, ceiling: :do}}
+             )
+
+    assert Enum.any?(
+             errors,
+             &match?(
+               %Reactor.Error.Invalid.RunStepError{
+                 error: {:invalid_actor_ceiling, :s3_star_actor, :do}
+               },
+               &1
+             )
+           )
+
+    assert Agent.get(name, & &1) == []
+    assert Ash.get!(ViableSystem, sys.id, actor: @s3).state == :dark_nominal
+  end
+
+  test "Attenuate refuses non-existent and non-dark_nominal systems without invoking S1" do
+    name = :"s1_bad_sys_#{System.unique_integer([:positive])}"
+    {:ok, _} = Agent.start_link(fn -> [] end, name: name)
+    mfa = {__MODULE__, :record_sentinel, [name, :invoked]}
+    Application.put_env(:ash_pplan, :s1_allowed_mfas, [mfa])
+
+    assert {:error, _} =
+             HomeostaticCycle.Attenuate.run(%{system_id: Ash.UUID.generate()}, @actor_ctx, [])
+
+    assert {:error, :invalid_system_id} =
+             HomeostaticCycle.Attenuate.run(%{system_id: nil}, @actor_ctx, [])
+
+    sys = system!()
+    {:ok, att} = Ash.update(sys, %{}, action: :attenuate, actor: @s3)
+    {:ok, q} = Ash.update(att, %{}, action: :quarantine, actor: @s3)
+
+    assert {:error, {:system_not_dark_nominal, :quarantined_dark}} =
+             HomeostaticCycle.Attenuate.run(%{system_id: q.id}, @actor_ctx, [])
+
+    assert {:error, _} =
+             Reactor.run(HomeostaticCycle, %{system_id: q.id, s1_mfa: mfa}, @actor_ctx)
+
+    assert Agent.get(name, & &1) == []
+  end
+
+  test "Bargain refuses missing or invalid channel" do
+    sys = system!()
+
+    assert {:error, :invalid_channel} =
+             HomeostaticCycle.Bargain.run(%{system_id: sys.id}, @actor_ctx, [])
+
+    assert {:error, :invalid_channel} =
+             HomeostaticCycle.Bargain.run(
+               %{system_id: sys.id, channel: %AshPPlan.VSM.VarietyChannel{direction: :amplify}},
+               @actor_ctx,
+               []
+             )
+  end
+
+  test "ExecuteS1 refuses invalid bargain, system mismatch, nil expiry, and expired bargain" do
+    sys = system!()
+    sys_id = sys.id
+    other_id = Ash.UUID.generate()
+    mfa = {__MODULE__, :s1_ok, []}
+
+    assert {:error, :invalid_bargain} =
+             HomeostaticCycle.ExecuteS1.run(
+               %{system_id: sys_id, s1_mfa: mfa, bargain: nil},
+               @actor_ctx,
+               []
+             )
+
+    valid_bargain = %AshPPlan.VSM.ResourceBargain{
+      viable_system_id: sys_id,
+      status: :granted,
+      expires_at_monotonic: System.monotonic_time(:millisecond) + 60_000
+    }
+
+    assert {:error, :missing_system_id} =
+             HomeostaticCycle.ExecuteS1.run(
+               %{s1_mfa: mfa, bargain: valid_bargain},
+               @actor_ctx,
+               []
+             )
+
+    assert {:error, :invalid_system_id} =
+             HomeostaticCycle.ExecuteS1.run(
+               %{system_id: nil, s1_mfa: mfa, bargain: valid_bargain},
+               @actor_ctx,
+               []
+             )
+
+    mismatch = %AshPPlan.VSM.ResourceBargain{
+      viable_system_id: other_id,
+      status: :granted,
+      expires_at_monotonic: System.monotonic_time(:millisecond) + 60_000
+    }
+
+    assert {:error, {:bargain_system_mismatch, ^other_id, ^sys_id}} =
+             HomeostaticCycle.ExecuteS1.run(
+               %{system_id: sys_id, s1_mfa: mfa, bargain: mismatch},
+               @actor_ctx,
+               []
+             )
+
+    nil_expiry = %AshPPlan.VSM.ResourceBargain{
+      viable_system_id: sys_id,
+      status: :granted,
+      expires_at_monotonic: nil
+    }
+
+    assert {:error, :invalid_bargain_expiry} =
+             HomeostaticCycle.ExecuteS1.run(
+               %{system_id: sys_id, s1_mfa: mfa, bargain: nil_expiry},
+               @actor_ctx,
+               []
+             )
+
+    expired = %AshPPlan.VSM.ResourceBargain{
+      viable_system_id: sys_id,
+      status: :granted,
+      expires_at_monotonic: System.monotonic_time(:millisecond) - 1
+    }
+
+    assert {:error, :bargain_expired} =
+             HomeostaticCycle.ExecuteS1.run(
+               %{system_id: sys_id, s1_mfa: mfa, bargain: expired},
+               @actor_ctx,
+               []
+             )
+  end
+
+  test "ExecuteS1.compensate is idempotent on quarantined_dark and refuses t0_lit" do
+    sys = system!()
+    {:ok, att} = Ash.update(sys, %{}, action: :attenuate, actor: @s3)
+    {:ok, q} = Ash.update(att, %{}, action: :quarantine, actor: @s3)
+    assert :ok = HomeostaticCycle.ExecuteS1.compensate(:boom, %{system_id: q.id}, @actor_ctx, [])
+
+    lit_sys = system!()
+    {:ok, lit} = Ash.update(lit_sys, %{}, action: :light_t0, actor: @s3)
+
+    assert {:error,
+            {:quarantine_transition_failed, :boom, {:cannot_quarantine_from_state, :t0_lit}}} =
+             HomeostaticCycle.ExecuteS1.compensate(:boom, %{system_id: lit.id}, @actor_ctx, [])
+  end
+
   defp interrupt_ids do
     AlgedonicInterrupt |> Ash.read!(actor: %{role: :s5}) |> Enum.map(& &1.id) |> Enum.sort()
   end
@@ -462,5 +693,51 @@ defmodule AshPPlan.VSM.ResourceBargainTest do
     b = Ash.create!(ResourceBargain, params(), actor: s3())
     g = b |> Ash.Changeset.for_update(:grant, %{}, actor: s3()) |> Ash.update!()
     assert {:error, _} = g |> Ash.Changeset.for_update(:grant, %{}, actor: s3()) |> Ash.update()
+  end
+
+  test ":expire transitions :open and :granted to :expired and refuses non-s3 actors" do
+    b_open = Ash.create!(ResourceBargain, params(), actor: s3())
+
+    for actor <- [nil, %{role: :s5}, %{role: :s3_star}] do
+      assert {:error, _} =
+               b_open |> Ash.Changeset.for_update(:expire, %{}, actor: actor) |> Ash.update()
+    end
+
+    e_open = b_open |> Ash.Changeset.for_update(:expire, %{}, actor: s3()) |> Ash.update!()
+    assert e_open.status == :expired
+
+    assert {:error, _} =
+             e_open |> Ash.Changeset.for_update(:grant, %{}, actor: s3()) |> Ash.update()
+
+    b_granted =
+      Ash.create!(ResourceBargain, params(), actor: s3())
+      |> Ash.Changeset.for_update(:grant, %{}, actor: s3())
+      |> Ash.update!()
+
+    e_granted = b_granted |> Ash.Changeset.for_update(:expire, %{}, actor: s3()) |> Ash.update!()
+    assert e_granted.status == :expired
+  end
+
+  test ":refuse transitions :open to :refused and refuses :granted or non-s3 actors" do
+    b_open = Ash.create!(ResourceBargain, params(), actor: s3())
+
+    for actor <- [nil, %{role: :s5}, %{role: :s3_star}] do
+      assert {:error, _} =
+               b_open |> Ash.Changeset.for_update(:refuse, %{}, actor: actor) |> Ash.update()
+    end
+
+    refused = b_open |> Ash.Changeset.for_update(:refuse, %{}, actor: s3()) |> Ash.update!()
+    assert refused.status == :refused
+
+    assert {:error, _} =
+             refused |> Ash.Changeset.for_update(:grant, %{}, actor: s3()) |> Ash.update()
+
+    b_granted =
+      Ash.create!(ResourceBargain, params(), actor: s3())
+      |> Ash.Changeset.for_update(:grant, %{}, actor: s3())
+      |> Ash.update!()
+
+    assert {:error, _} =
+             b_granted |> Ash.Changeset.for_update(:refuse, %{}, actor: s3()) |> Ash.update()
   end
 end

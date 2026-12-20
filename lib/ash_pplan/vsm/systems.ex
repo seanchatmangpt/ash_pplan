@@ -112,7 +112,9 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt.Mint.Owner do
   defp validate_rail(_), do: {:error, :invalid_admit_attrs}
 
   defp validate_hex64(hex) when is_binary(hex) do
-    if Regex.match?(@hex64, hex), do: :ok, else: {:error, :invalid_admit_attrs}
+    if byte_size(hex) == 64 and Regex.match?(@hex64, hex),
+      do: :ok,
+      else: {:error, :invalid_admit_attrs}
   end
 
   defp validate_hex64(_), do: {:error, :invalid_admit_attrs}
@@ -245,7 +247,7 @@ defmodule AshPPlan.VSM.Supervisor do
                   :ok
 
                 {:error, {:already_started, _}} ->
-                  :ok
+                  wait_for_owner(System.monotonic_time(:millisecond) + 1_000)
 
                 {:error, reason} ->
                   {:error, reason}
@@ -276,6 +278,21 @@ defmodule AshPPlan.VSM.Supervisor do
         end
     end
   end
+
+  defp wait_for_owner(deadline_ms) do
+    case Process.whereis(Owner) do
+      pid when is_pid(pid) ->
+        :ok
+
+      nil ->
+        if System.monotonic_time(:millisecond) >= deadline_ms do
+          {:error, :owner_unavailable}
+        else
+          Process.sleep(5)
+          wait_for_owner(deadline_ms)
+        end
+    end
+  end
 end
 
 defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
@@ -284,12 +301,21 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
 
   Callers must supply explicit `:s3_actor` and `:s3_star_actor` context keys
   (for example, `Reactor.run(HomeostaticCycle, inputs, %{s3_actor: s3, s3_star_actor: s3_star})`).
-  Missing or invalid actor context fails closed with `{:error, :missing_actor}` before any
-  resource mutation or S1 execution. S3 (`Attenuate`, `Bargain`, `ExecuteS1.compensate/4`) uses
-  only `:s3_actor`; S3* (`Audit`) uses only `:s3_star_actor`.
+  Missing or empty actor context fails closed with `{:error, :missing_actor}` before any
+  resource mutation or S1 execution. Wrong-role actors fail closed with
+  `{:error, {:invalid_actor_role, key, role}}`, and an `:s3_star_actor` claiming a ceiling other
+  than `:construct` fails closed with `{:error, {:invalid_actor_ceiling, :s3_star_actor, ceiling}}`.
+  S3 (`Attenuate`, `Bargain`, `ExecuteS1.compensate/4`) uses only `:s3_actor`; S3* (`Audit`) uses
+  only `:s3_star_actor`.
 
-  Attenuate and Bargain define `undo/4` (destroy their record on downstream failure). The S1 step's `compensate/4` moves the system to `:quarantined_dark` (no interrupt created). The S1 work is data: `s1_mfa` is `{module, function, args}` returning
-  `{:ok, term}` or `{:error, reason}` (never a closure).
+  `Attenuate` verifies the target `ViableSystem` exists and is `:dark_nominal` before mutating.
+  `Bargain` verifies the upstream `VarietyChannel`. `ExecuteS1` enforces a `%ResourceBargain{}`
+  bound to `system_id` with status `:granted` and an unexpired integer `expires_at_monotonic`.
+  Attenuate and Bargain define `undo/4` (destroy their record on downstream failure). The S1 step's
+  `compensate/4` moves `:dark_nominal`/`:attenuating` systems to `:quarantined_dark` (idempotent if
+  already `:quarantined_dark`, explicit error from `:t0_lit`; no interrupt created). The S1 work is
+  data: `s1_mfa` is `{module, function, args}` returning `{:ok, term}` or `{:error, reason}`
+  (never a closure).
   The MFA must be listed in `config :ash_pplan, :s1_allowed_mfas` (default `[]`); anything else
   returns `{:error, {:s1_not_allowed, m, f, arity}}` without being invoked.
   """
@@ -338,9 +364,21 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
 
   @doc false
   def require_actor(ctx, key) when is_map(ctx) and key in [:s3_actor, :s3_star_actor] do
+    expected_role = if key == :s3_actor, do: :s3, else: :s3_star
+
     case Map.get(ctx, key) do
-      actor when is_map(actor) and map_size(actor) > 0 -> {:ok, actor}
-      _ -> {:error, :missing_actor}
+      %{role: ^expected_role} = actor ->
+        if key == :s3_star_actor and is_map_key(actor, :ceiling) and actor.ceiling != :construct do
+          {:error, {:invalid_actor_ceiling, key, actor.ceiling}}
+        else
+          {:ok, actor}
+        end
+
+      actor when is_map(actor) and map_size(actor) > 0 ->
+        {:error, {:invalid_actor_role, key, Map.get(actor, :role)}}
+
+      _ ->
+        {:error, :missing_actor}
     end
   end
 
@@ -367,7 +405,10 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
 
     @impl true
     def run(%{system_id: id}, ctx, _opts) do
-      with {:ok, actor} <- HomeostaticCycle.require_actor(ctx, :s3_actor) do
+      with {:ok, actor} <- HomeostaticCycle.require_actor(ctx, :s3_actor),
+           :ok <- validate_system_id(id),
+           {:ok, sys} <- Ash.get(ViableSystem, id, actor: actor),
+           :ok <- require_dark_nominal(sys) do
         VarietyChannel
         |> Ash.create(
           %{
@@ -382,6 +423,12 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
         )
       end
     end
+
+    defp validate_system_id(id) when is_binary(id) and byte_size(id) > 0, do: :ok
+    defp validate_system_id(_), do: {:error, :invalid_system_id}
+
+    defp require_dark_nominal(%{state: :dark_nominal}), do: :ok
+    defp require_dark_nominal(%{state: state}), do: {:error, {:system_not_dark_nominal, state}}
 
     @impl true
     def undo(channel, _args, ctx, _opts) do
@@ -401,8 +448,9 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
     alias AshPPlan.VSM.Reactors.HomeostaticCycle
 
     @impl true
-    def run(%{system_id: id}, ctx, _opts) do
+    def run(%{system_id: id} = args, ctx, _opts) do
       with {:ok, actor} <- HomeostaticCycle.require_actor(ctx, :s3_actor),
+           :ok <- validate_channel(Map.get(args, :channel)),
            {:ok, open} <-
              Ash.create(
                ResourceBargain,
@@ -419,6 +467,9 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
         {:ok, granted}
       end
     end
+
+    defp validate_channel(%VarietyChannel{direction: :attenuate}), do: :ok
+    defp validate_channel(_), do: {:error, :invalid_channel}
 
     @impl true
     def undo(bargain, _args, ctx, _opts) do
@@ -438,20 +489,38 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
     alias AshPPlan.VSM.Reactors.HomeostaticCycle
 
     @impl true
-    def run(%{s1_mfa: {m, f, a} = mfa, bargain: bargain}, _ctx, _opts)
+    def run(%{s1_mfa: {m, f, a} = mfa, bargain: bargain} = args, _ctx, _opts)
         when is_atom(m) and is_atom(f) and is_list(a) do
-      cond do
-        bargain.status != :granted ->
-          {:error, {:bargain_not_granted, bargain.status}}
+      case bargain do
+        %ResourceBargain{} ->
+          cond do
+            not Map.has_key?(args, :system_id) ->
+              {:error, :missing_system_id}
 
-        System.monotonic_time(:millisecond) >= bargain.expires_at_monotonic ->
-          {:error, :bargain_expired}
+            not is_binary(args.system_id) or byte_size(args.system_id) == 0 ->
+              {:error, :invalid_system_id}
 
-        mfa in Application.get_env(:ash_pplan, :s1_allowed_mfas, []) ->
-          apply(m, f, a)
+            bargain.viable_system_id != args.system_id ->
+              {:error, {:bargain_system_mismatch, bargain.viable_system_id, args.system_id}}
 
-        true ->
-          {:error, {:s1_not_allowed, m, f, length(a)}}
+            bargain.status != :granted ->
+              {:error, {:bargain_not_granted, bargain.status}}
+
+            not is_integer(bargain.expires_at_monotonic) ->
+              {:error, :invalid_bargain_expiry}
+
+            System.monotonic_time(:millisecond) >= bargain.expires_at_monotonic ->
+              {:error, :bargain_expired}
+
+            mfa in Application.get_env(:ash_pplan, :s1_allowed_mfas, []) ->
+              apply(m, f, a)
+
+            true ->
+              {:error, {:s1_not_allowed, m, f, length(a)}}
+          end
+
+        _ ->
+          {:error, :invalid_bargain}
       end
     end
 
@@ -462,19 +531,32 @@ defmodule AshPPlan.VSM.Reactors.HomeostaticCycle do
       # Dark Cockpit: faults never notify S5; quarantine silently.
       with {:ok, actor} <- HomeostaticCycle.require_actor(ctx, :s3_actor) do
         with {:ok, sys} <- Ash.get(ViableSystem, id, actor: actor),
-             {:ok, sys} <- ensure_attenuating(sys, actor),
-             {:ok, _} <- Ash.update(sys, %{}, action: :quarantine, actor: actor) do
+             :ok <- quarantine_system(sys, actor) do
           :ok
         else
+          {:error, err} -> {:error, {:quarantine_transition_failed, reason, err}}
           err -> {:error, {:quarantine_transition_failed, reason, err}}
         end
       end
     end
 
-    defp ensure_attenuating(%{state: :dark_nominal} = sys, actor),
-      do: Ash.update(sys, %{}, action: :attenuate, actor: actor)
+    defp quarantine_system(%{state: :quarantined_dark}, _actor), do: :ok
 
-    defp ensure_attenuating(sys, _actor), do: {:ok, sys}
+    defp quarantine_system(%{state: :dark_nominal} = sys, actor) do
+      with {:ok, att} <- Ash.update(sys, %{}, action: :attenuate, actor: actor),
+           {:ok, _} <- Ash.update(att, %{}, action: :quarantine, actor: actor) do
+        :ok
+      end
+    end
+
+    defp quarantine_system(%{state: :attenuating} = sys, actor) do
+      with {:ok, _} <- Ash.update(sys, %{}, action: :quarantine, actor: actor) do
+        :ok
+      end
+    end
+
+    defp quarantine_system(%{state: state}, _actor),
+      do: {:error, {:cannot_quarantine_from_state, state}}
   end
 
   defmodule Audit do
