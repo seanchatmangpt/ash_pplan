@@ -221,10 +221,51 @@ defmodule AshPPlan.Courts.PackGateMutationCourtTest do
   defp read_graph(rel), do: rel |> fixture_path!() |> RDF.Turtle.read_file!()
   defp read_gate(rel), do: rel |> fixture_path!() |> File.read!()
 
+  @glaw "/Users/sac/.local/bin/glaw"
+
   defp run_gate(graph, gate_text) do
-    case SPARQL.execute_query(graph, gate_text) do
-      %SPARQL.Query.Result{results: results} -> results
-      other -> flunk("SPARQL execution failed: #{inspect(other)}")
+    tmp =
+      Path.join(
+        System.tmp_dir!(),
+        "ash_pplan_gate_#{System.unique_integer([:positive])}.ttl"
+      )
+
+    File.write!(tmp, RDF.Turtle.write_string!(graph))
+
+    try do
+      case System.cmd(@glaw, [
+             "rdf",
+             "query",
+             "--input",
+             tmp,
+             "--dialect",
+             "turtle",
+             "--query",
+             gate_text,
+             "--format",
+             "json"
+           ]) do
+        {out, 0} ->
+          case Jason.decode!(out) do
+            %{"ok" => true, "variables" => vars, "rows" => rows} ->
+              Enum.map(rows, fn row ->
+                vars
+                |> Enum.zip(row)
+                |> Map.new(fn
+                  {k, %{"value" => v}} -> {k, v}
+                  {k, v} -> {k, v}
+                end)
+              end)
+
+            other ->
+              flunk("glaw rdf query returned unexpected payload: #{inspect(other)}")
+          end
+
+        {out, status} ->
+          flunk("glaw rdf query failed (exit #{status}): #{out}")
+      end
+    after
+      File.rm(tmp)
     end
   end
 
