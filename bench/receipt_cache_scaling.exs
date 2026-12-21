@@ -114,7 +114,7 @@ defmodule ReceiptCacheScaling do
     Standing.receipt_cached(run, opts)
     hit_us = mean_us(fn -> Standing.receipt_cached(run, opts) end, batches, max(reps, 50))
     ident_us = identity_us(run, opts, batches, reps)
-    ident_bytes = size_bytes(:erlang.term_to_binary({run, opts}))
+    ident_bytes = size_bytes(:erlang.term_to_binary({run, opts}, [:deterministic]))
 
     %{
       events: n,
