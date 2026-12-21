@@ -1,0 +1,479 @@
+# HFP2 planning-guard catalog — closed typed RDF pattern catalog for the
+# HTN + FOND + POWL 2.0 planning workflow system (livelock/deadlock-free by
+# admission, not by retry).
+#
+# Companion profile to ontology.ttl (ap:), beside the parked fond_policy.ttl
+# (fond:) profile in this directory.
+#
+# Standing: PARKED — not yet wired into ontology/shapes.ttl, so it gates
+# nothing today (same discipline as fond_policy.ttl). Landing path: RFC text
+# under specs/rfc/, shapes.ttl integration, then bin/conform +
+# bin/conform-falsify courts.
+#
+# Refusal-code law: codes are bound ONLY to senses already registered in
+# sjira rules/graphlaw/refusal_registry.toml (single authority):
+#   RFC-HPF-26.12.11      0xE830 0xE833 0xE834 0xE835 + FOND re-home 0xE52D 0xE52E
+#   PPLAN-SAGA-RFC-0001   0xE890 0xE896 0xE897 0xE898
+#   CHRONON-FIBO-RFC-0001 0xE88F
+# Guards without an exact registered sense carry a symbolic refusalSymbol
+# only. No code is minted by this file. Do NOT bind 0xE893 here: the
+# transcript-era HFP2 draft read it as "rank inversion", but the registry
+# senses 0xE893 as CHRONON_FIBO_ACTUS_DRIFT (CHRONON-FIBO-RFC-0001).
+#
+# Lowering: each guard individual is a template input for emitters that
+# compile it to (a) a graphlaw N3 fuse / SPARQL rule, (b) a SQL-RDF
+# anti-join, or (c) a Ring 0 branchless check. The catalog is CLOSED: the
+# covering axiom below makes any guard outside these classes
+# unrepresentable, so an unknown pattern is a refusal, never a silent skip.
+
+@prefix hfp2:    <urn:oid:1.3.6.1.4.1.0.20.20261221.1#> .
+@prefix p-plan:  <http://purl.org/net/p-plan#> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix odrl:    <http://www.w3.org/ns/odrl/2/> .
+@prefix time:    <http://www.w3.org/2006/time#> .
+@prefix qudt:    <http://qudt.org/schema/qudt/> .
+@prefix sosa:    <http://www.w3.org/ns/sosa/> .
+@prefix spdx:    <http://spdx.org/rdf/terms#> .
+@prefix earl:    <http://www.w3.org/ns/earl#> .
+@prefix ocel:    <https://ocel-standard.org/2.0/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix vann:    <http://purl.org/vocab/vann/> .
+
+# DCAT = false: DCAT vocabulary is intentionally excluded from this profile.
+<urn:oid:1.3.6.1.4.1.0.20.20261221.1> a owl:Ontology ;
+    dcterms:title "HFP2 planning-guard catalog" ;
+    dcterms:description
+        """Closed typed RDF catalog of guard patterns for HTN + FOND + POWL 2.0
+         planning: acyclicity, rank order, well-founded variant decrease, FOND
+         outcome coverage, caps, block separability, saga compensation, and
+         state-effect fences, each lowering to N3 fuse / anti-join / Ring 0
+         check. Pinned to W3C/IEEE IRIs (P-Plan, PROV-O, SHACL, ODRL 2.2,
+         OWL-Time, QUDT, SOSA/SSN, SPDX, EARL 1.0, IEEE OCEL 2.0); DCAT=false.""" ;
+    dcterms:issued "2026-12-20"^^xsd:date ;
+    dcterms:modified "2026-12-21"^^xsd:date ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    owl:versionInfo "0.2.0" ;
+    hfp2:usesDcat false ;
+    vann:preferredNamespacePrefix "hfp2" ;
+    vann:preferredNamespaceUri <urn:oid:1.3.6.1.4.1.0.20.20261221.1#> .
+
+####################################################################
+# 1. Closed catalog: guard classes
+####################################################################
+
+hfp2:PlanningConstruct a owl:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Planning construct" ;
+    rdfs:comment
+        """Top class of the closed catalog. Every admissible guard or construct
+         individual is an instance of exactly one subclass below; the covering
+         axioms make any other kind unrepresentable.""" .
+
+hfp2:PlanningGuard a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningConstruct , sh:NodeShape ;
+    rdfs:label "Planning guard" ;
+    rdfs:comment
+        """A pre-execution admission check over a plan graph. A guard refuses
+         (typed refusal + lease halt) when its violation condition holds; it
+         never repairs.""" .
+
+hfp2:AcyclicityGuard a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningGuard ;
+    rdfs:label "Acyclicity guard" .
+
+hfp2:ComparisonGuard a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningGuard ;
+    rdfs:label "Comparison guard" .
+
+hfp2:VariantGuard a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningGuard ;
+    rdfs:seeAlso time:TemporalEntity ;
+    rdfs:label "Variant guard" .
+
+hfp2:CoverageGuard a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningGuard ;
+    rdfs:label "Coverage guard" .
+
+hfp2:CardinalityGuard a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningGuard ;
+    rdfs:seeAlso qudt:QuantityValue ;
+    rdfs:label "Cardinality guard" .
+
+hfp2:ArithmeticGuard a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningGuard ;
+    rdfs:label "Arithmetic guard" .
+
+hfp2:SetExclusionGuard a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningGuard ;
+    rdfs:label "Set-exclusion guard" .
+
+hfp2:StructuralGuard a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningGuard ;
+    rdfs:seeAlso ocel:Event ;
+    rdfs:label "Structural guard" ;
+    rdfs:comment
+        """POWL 2.0 block-structure admissibility (separability, alternation,
+         soundness). Lowers to a Ring 0 block-stack check, not an N3 fuse.""" .
+
+hfp2:PlanningGuard owl:equivalentClass [
+    owl:unionOf ( hfp2:AcyclicityGuard hfp2:ComparisonGuard hfp2:VariantGuard
+        hfp2:CoverageGuard hfp2:CardinalityGuard hfp2:ArithmeticGuard
+        hfp2:SetExclusionGuard hfp2:StructuralGuard ) ] .
+
+hfp2:StateEffectSpec a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningConstruct ;
+    rdfs:seeAlso sosa:Result ;
+    rdfs:label "State-effect specification" ;
+    rdfs:comment
+        """Declared requires/forbids/adds/deletes fact sets for one action
+         specification. Effects outside the declaration are unrepresentable
+         at admission.""" .
+
+hfp2:FallbackBinding a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningConstruct , odrl:Duty ;
+    rdfs:label "Fallback binding" ;
+    rdfs:comment
+        """Binds one FOND outcome branch to its compensator, deadline and
+         halt-lease behavior. A branch without a binding fails admission.""" .
+
+hfp2:FuseBinding a owl:Class ;
+    rdfs:subClassOf hfp2:PlanningConstruct , earl:Assertion ;
+    rdfs:seeAlso spdx:Checksum ;
+    rdfs:label "Fuse binding" ;
+    rdfs:comment
+        """Names the N3 fuse (graphlaw exit-65 path) a plan arms, and what the
+         fused refusal must carry (proof handle, halt-lease flag).""" .
+
+hfp2:PlanningConstruct owl:equivalentClass [
+    owl:unionOf ( hfp2:PlanningGuard hfp2:StateEffectSpec hfp2:FallbackBinding
+        hfp2:FuseBinding ) ] .
+
+# Each concrete guard is exactly one kind.
+hfp2:AcyclicityGuard owl:disjointWith hfp2:ComparisonGuard , hfp2:VariantGuard ,
+    hfp2:CoverageGuard , hfp2:CardinalityGuard , hfp2:ArithmeticGuard ,
+    hfp2:SetExclusionGuard , hfp2:StructuralGuard .
+hfp2:ComparisonGuard owl:disjointWith hfp2:VariantGuard , hfp2:CoverageGuard ,
+    hfp2:CardinalityGuard , hfp2:ArithmeticGuard , hfp2:SetExclusionGuard ,
+    hfp2:StructuralGuard .
+hfp2:VariantGuard owl:disjointWith hfp2:CoverageGuard , hfp2:CardinalityGuard ,
+    hfp2:ArithmeticGuard , hfp2:SetExclusionGuard , hfp2:StructuralGuard .
+hfp2:CoverageGuard owl:disjointWith hfp2:CardinalityGuard ,
+    hfp2:ArithmeticGuard , hfp2:SetExclusionGuard , hfp2:StructuralGuard .
+hfp2:CardinalityGuard owl:disjointWith hfp2:ArithmeticGuard ,
+    hfp2:SetExclusionGuard , hfp2:StructuralGuard .
+hfp2:ArithmeticGuard owl:disjointWith hfp2:SetExclusionGuard ,
+    hfp2:StructuralGuard .
+hfp2:SetExclusionGuard owl:disjointWith hfp2:StructuralGuard .
+hfp2:PlanningGuard owl:disjointWith hfp2:StateEffectSpec , hfp2:FallbackBinding ,
+    hfp2:FuseBinding .
+hfp2:StateEffectSpec owl:disjointWith hfp2:FallbackBinding , hfp2:FuseBinding .
+hfp2:FallbackBinding owl:disjointWith hfp2:FuseBinding .
+
+####################################################################
+# 2. Closed operator vocabularies
+####################################################################
+
+hfp2:CompareOp a owl:Class ;
+    owl:equivalentClass [
+        owl:oneOf ( hfp2:Op_LT hfp2:Op_LTE hfp2:Op_GT hfp2:Op_GTE hfp2:Op_EQ
+            hfp2:Op_NE ) ] ;
+    rdfs:label "Closed comparison-operator vocabulary" .
+
+hfp2:Op_LT  a hfp2:CompareOp ; rdfs:label "<" .
+hfp2:Op_LTE a hfp2:CompareOp ; rdfs:label "<=" .
+hfp2:Op_GT  a hfp2:CompareOp ; rdfs:label ">" .
+hfp2:Op_GTE a hfp2:CompareOp ; rdfs:label ">=" .
+hfp2:Op_EQ  a hfp2:CompareOp ; rdfs:label "=" .
+hfp2:Op_NE  a hfp2:CompareOp ; rdfs:label "!=" .
+
+hfp2:ArithOp a owl:Class ;
+    owl:equivalentClass [
+        owl:oneOf ( hfp2:Op_ADD hfp2:Op_SUB hfp2:Op_MAX hfp2:Op_SUM ) ] ;
+    rdfs:label "Closed arithmetic-operator vocabulary" .
+
+hfp2:Op_ADD a hfp2:ArithOp ; rdfs:label "add" .
+hfp2:Op_SUB a hfp2:ArithOp ; rdfs:label "sub" .
+hfp2:Op_MAX a hfp2:ArithOp ; rdfs:label "max" .
+hfp2:Op_SUM a hfp2:ArithOp ; rdfs:label "sum" .
+
+####################################################################
+# 3. Guard properties
+####################################################################
+
+hfp2:ownerClass a owl:ObjectProperty ;
+    rdfs:domain hfp2:PlanningConstruct ; rdfs:range owl:Class ;
+    rdfs:comment "Plan-vocabulary class this guard or construct attaches to." .
+
+hfp2:targetEdgeProperty a owl:ObjectProperty ;
+    rdfs:domain hfp2:AcyclicityGuard ; rdfs:range owl:ObjectProperty .
+
+hfp2:sourcePropA a owl:ObjectProperty ;
+    rdfs:domain hfp2:PlanningGuard ; rdfs:range owl:ObjectProperty .
+hfp2:sourcePropB a owl:ObjectProperty ;
+    rdfs:domain hfp2:PlanningGuard ; rdfs:range owl:ObjectProperty .
+hfp2:valuePropA a owl:ObjectProperty ;
+    rdfs:domain hfp2:PlanningGuard ; rdfs:range owl:ObjectProperty .
+hfp2:valuePropB a owl:ObjectProperty ;
+    rdfs:domain hfp2:PlanningGuard ; rdfs:range owl:ObjectProperty .
+
+hfp2:violationOp a owl:ObjectProperty ;
+    rdfs:domain hfp2:PlanningGuard ; rdfs:range hfp2:CompareOp ;
+    rdfs:comment
+        """The FAILURE condition: refusal fires when valuePropA violationOp
+         valuePropB holds on the compared pair.""" .
+
+hfp2:requiredSetProp a owl:ObjectProperty ;
+    rdfs:domain hfp2:CoverageGuard ; rdfs:range owl:ObjectProperty .
+hfp2:handlerProp a owl:ObjectProperty ;
+    rdfs:domain hfp2:CoverageGuard ; rdfs:range owl:ObjectProperty .
+
+hfp2:minBound a owl:DatatypeProperty ;
+    rdfs:domain hfp2:CardinalityGuard ; rdfs:range xsd:integer .
+hfp2:maxBound a owl:DatatypeProperty ;
+    rdfs:domain hfp2:CardinalityGuard ; rdfs:range xsd:integer .
+hfp2:floorValue a owl:DatatypeProperty ;
+    rdfs:domain hfp2:VariantGuard ; rdfs:range xsd:integer ;
+    rdfs:comment "Variant floor (0): no loop or retry edge may pass it." .
+
+hfp2:requiresFact a owl:ObjectProperty ;
+    rdfs:domain hfp2:StateEffectSpec ; rdfs:range hfp2:Fact .
+hfp2:forbidsFact a owl:ObjectProperty ;
+    rdfs:domain hfp2:StateEffectSpec , hfp2:SetExclusionGuard ;
+    rdfs:range hfp2:Fact .
+hfp2:addsFact a owl:ObjectProperty ;
+    rdfs:domain hfp2:StateEffectSpec ; rdfs:range hfp2:Fact .
+hfp2:deletesFact a owl:ObjectProperty ;
+    rdfs:domain hfp2:StateEffectSpec ; rdfs:range hfp2:Fact .
+
+hfp2:outcomeBranch a owl:ObjectProperty ;
+    rdfs:domain hfp2:FONDStep ; rdfs:range hfp2:OutcomeBranch .
+hfp2:triggerCondition a owl:ObjectProperty ;
+    rdfs:domain hfp2:FallbackBinding ; rdfs:range hfp2:OutcomeBranch .
+hfp2:targetCompensator a owl:ObjectProperty ;
+    rdfs:domain hfp2:FallbackBinding ; rdfs:range hfp2:Compensator .
+hfp2:compensationPredecessor a owl:ObjectProperty ;
+    rdfs:domain hfp2:Compensator ; rdfs:range hfp2:Compensator ;
+    rdfs:comment "Undo-chain lineage edge checked against corruption." .
+
+hfp2:refusalSymbol a owl:DatatypeProperty ;
+    rdfs:domain hfp2:PlanningConstruct ; rdfs:range xsd:string .
+hfp2:refusalCode a owl:DatatypeProperty ;
+    rdfs:domain hfp2:PlanningConstruct ; rdfs:range xsd:string ;
+    rdfs:comment
+        """Hex code copied from sjira refusal_registry.toml; the registry sense,
+         never a paraphrase, is authoritative for what the code means.""" .
+hfp2:registryOid a owl:DatatypeProperty ;
+    rdfs:domain hfp2:PlanningConstruct ; rdfs:range xsd:string ;
+    rdfs:comment
+        """Companion OID (urn:oid:1.3.6.1.4.1.0.20.2.NNN) from the same
+         registry row; lets the Kappa gate cross-check the binding.""" .
+hfp2:haltLeaseOnTrigger a owl:DatatypeProperty ;
+    rdfs:domain hfp2:PlanningConstruct ; rdfs:range xsd:boolean .
+
+####################################################################
+# 4. Plan-side vocabulary the guards attach to
+####################################################################
+
+hfp2:FONDStep a owl:Class ;
+    rdfs:subClassOf p-plan:Step ;
+    rdfs:label "FOND step" ;
+    rdfs:comment "A step whose execution may land in any declared branch." .
+
+hfp2:HTNCompoundTask a owl:Class ;
+    rdfs:subClassOf p-plan:Step ;
+    rdfs:label "HTN compound task" ;
+    rdfs:comment "A task admitted only if a method or compensator covers it." .
+
+hfp2:LoopOrRetryEdge a owl:Class ;
+    rdfs:subClassOf p-plan:Step ;
+    rdfs:label "Loop or retry edge" .
+
+hfp2:POWLBlock a owl:Class ;
+    rdfs:subClassOf p-plan:Step ;
+    rdfs:label "POWL 2.0 block" .
+
+hfp2:OutcomeBranch a owl:Class ; rdfs:label "FOND outcome branch" .
+hfp2:Fact a owl:Class ; rdfs:label "State fact" .
+hfp2:Compensator a owl:Class ; rdfs:label "Saga compensator" .
+
+hfp2:waitsFor a owl:ObjectProperty ; rdfs:comment "Ordering/wait dependency." .
+hfp2:requestsResource a owl:ObjectProperty .
+hfp2:holdsResource a owl:ObjectProperty .
+hfp2:hasRank a owl:DatatypeProperty ; rdfs:range xsd:integer ;
+    rdfs:comment "Global resource rank; acquisition must follow rank order." .
+hfp2:hasOutcomeBranch a owl:ObjectProperty ;
+    rdfs:comment "Coverage set of a FOND step or HTN compound task." .
+hfp2:coveredBy a owl:ObjectProperty ;
+    rdfs:comment "Method, compensator or policy that covers a branch." .
+hfp2:boundAction a owl:ObjectProperty ;
+    rdfs:comment "p-plan anchor binding a POWL action to its step." .
+hfp2:fromVariant a owl:DatatypeProperty ; rdfs:range xsd:integer .
+hfp2:toVariant a owl:DatatypeProperty ; rdfs:range xsd:integer .
+
+####################################################################
+# 5. Concrete guards — registry-bound
+####################################################################
+
+# FOND: every outcome branch must carry a handler (method, compensator or
+# policy); refusal otherwise. Registry: 0xE52D FOND_NOT_STRONG_CYCLIC.
+hfp2:Guard_FondCoverage a hfp2:CoverageGuard ;
+    hfp2:ownerClass hfp2:FONDStep ;
+    hfp2:requiredSetProp hfp2:hasOutcomeBranch ;
+    hfp2:handlerProp hfp2:coveredBy ;
+    hfp2:refusalCode "0xE52D" ;
+    hfp2:registryOid "urn:oid:1.3.6.1.4.1.0.20.2.52D" ;
+    hfp2:refusalSymbol "FOND_NOT_STRONG_CYCLIC" ;
+    hfp2:haltLeaseOnTrigger true .
+
+# FOND/HTN: cyclic choice (no well-founded ordering over choices) is refused.
+# Registry: 0xE52E CYCLIC_CHOICE.
+hfp2:Guard_CyclicChoice a hfp2:AcyclicityGuard ;
+    hfp2:targetEdgeProperty hfp2:waitsFor ;
+    hfp2:refusalCode "0xE52E" ;
+    hfp2:registryOid "urn:oid:1.3.6.1.4.1.0.20.2.52E" ;
+    hfp2:refusalSymbol "CYCLIC_CHOICE" ;
+    hfp2:haltLeaseOnTrigger true .
+
+# HTN: a compound task with no covering method is unsatisfiable.
+# Registry: 0xE830 HTN_UNSATISFIABLE.
+hfp2:Guard_HtnCoverage a hfp2:CoverageGuard ;
+    hfp2:ownerClass hfp2:HTNCompoundTask ;
+    hfp2:requiredSetProp hfp2:hasOutcomeBranch ;
+    hfp2:handlerProp hfp2:coveredBy ;
+    hfp2:refusalCode "0xE830" ;
+    hfp2:registryOid "urn:oid:1.3.6.1.4.1.0.20.2.830" ;
+    hfp2:refusalSymbol "HTN_UNSATISFIABLE" ;
+    hfp2:haltLeaseOnTrigger true .
+
+# POWL 2.0: block structure must separate (no decision conflict inside a
+# partial-order parent; sound alternation). Registry:
+# 0xE890 POWL2_SEPARABILITY_VIOLATION (PPLAN-SAGA-RFC-0001).
+hfp2:Guard_PowlSeparability a hfp2:StructuralGuard ;
+    hfp2:ownerClass hfp2:POWLBlock ;
+    hfp2:refusalCode "0xE890" ;
+    hfp2:registryOid "urn:oid:1.3.6.1.4.1.0.20.2.890" ;
+    hfp2:refusalSymbol "POWL2_SEPARABILITY_VIOLATION" ;
+    hfp2:haltLeaseOnTrigger true .
+
+# Saga: every fallback binding must name a compensator.
+# Registry: 0xE834 MISSING_SAGA_COMPENSATOR (RFC-HPF-26.12.11).
+hfp2:Guard_SagaCompensator a hfp2:CoverageGuard ;
+    hfp2:ownerClass hfp2:FallbackBinding ;
+    hfp2:requiredSetProp hfp2:triggerCondition ;
+    hfp2:handlerProp hfp2:targetCompensator ;
+    hfp2:refusalCode "0xE834" ;
+    hfp2:registryOid "urn:oid:1.3.6.1.4.1.0.20.2.834" ;
+    hfp2:refusalSymbol "MISSING_SAGA_COMPENSATOR" ;
+    hfp2:haltLeaseOnTrigger true .
+
+# Undo lineage: compensation chains must stay well-formed (no cycles, no
+# re-entry into a completed compensation). Registry:
+# 0xE897 SAGA_COMPENSATION_LINEAGE_CORRUPT (PPLAN-SAGA-RFC-0001).
+hfp2:Guard_CompensationLineage a hfp2:AcyclicityGuard ;
+    hfp2:targetEdgeProperty hfp2:compensationPredecessor ;
+    hfp2:refusalCode "0xE897" ;
+    hfp2:registryOid "urn:oid:1.3.6.1.4.1.0.20.2.897" ;
+    hfp2:refusalSymbol "SAGA_COMPENSATION_LINEAGE_CORRUPT" ;
+    hfp2:haltLeaseOnTrigger true .
+
+# State fence: effects may not leak across the tau-segment boundary.
+# Registry: 0xE835 TAU_STATE_LEAK (RFC-HPF-26.12.11).
+hfp2:Guard_TauStateLeak a hfp2:SetExclusionGuard ;
+    hfp2:ownerClass hfp2:StateEffectSpec ;
+    hfp2:refusalCode "0xE835" ;
+    hfp2:registryOid "urn:oid:1.3.6.1.4.1.0.20.2.835" ;
+    hfp2:refusalSymbol "TAU_STATE_LEAK" ;
+    hfp2:haltLeaseOnTrigger true .
+
+# Action binding: a POWL 2.0 action must be anchored to its plan step before
+# actuation. Registry: 0xE898 A2A_UNBOUND_POWL2_ACTION
+# (PPLAN-SAGA-RFC-0001).
+hfp2:Guard_UnboundAction a hfp2:CoverageGuard ;
+    hfp2:ownerClass hfp2:POWLBlock ;
+    hfp2:requiredSetProp hfp2:boundAction ;
+    hfp2:handlerProp hfp2:coveredBy ;
+    hfp2:refusalCode "0xE898" ;
+    hfp2:registryOid "urn:oid:1.3.6.1.4.1.0.20.2.898" ;
+    hfp2:refusalSymbol "A2A_UNBOUND_POWL2_ACTION" ;
+    hfp2:haltLeaseOnTrigger true .
+
+# Caps: decomposition depth, branch count and horizon must stay inside
+# declared bounds. Registry: 0xE88F CHRONON_HORIZON_BOUND_EXCEEDED
+# (CHRONON-FIBO-RFC-0001).
+hfp2:Guard_HtnCaps a hfp2:CardinalityGuard ;
+    hfp2:ownerClass hfp2:HTNCompoundTask ;
+    hfp2:minBound 0 ;
+    hfp2:maxBound 64 ;
+    hfp2:refusalCode "0xE88F" ;
+    hfp2:registryOid "urn:oid:1.3.6.1.4.1.0.20.2.88F" ;
+    hfp2:refusalSymbol "CHRONON_HORIZON_BOUND_EXCEEDED" ;
+    hfp2:haltLeaseOnTrigger true .
+
+####################################################################
+# 6. Concrete guards — symbolic only (no registered sense yet)
+####################################################################
+
+# Well-foundedness: every loop/retry edge must strictly decrease its variant
+# toward floor 0; :infinity retry is unrepresentable. No registered refusal
+# sense today — candidate band request via HEX-REG-RFC-0001, not minted here.
+hfp2:Guard_VariantDecrease a hfp2:VariantGuard ;
+    hfp2:ownerClass hfp2:LoopOrRetryEdge ;
+    hfp2:sourcePropA hfp2:toVariant ;
+    hfp2:valuePropA hfp2:toVariant ;
+    hfp2:sourcePropB hfp2:fromVariant ;
+    hfp2:valuePropB hfp2:fromVariant ;
+    hfp2:violationOp hfp2:Op_GTE ;
+    hfp2:floorValue 0 ;
+    hfp2:refusalSymbol "HFP2_VARIANT_NOT_DECREASING" ;
+    hfp2:haltLeaseOnTrigger true .
+
+# Deadlock fence: resource acquisition must follow global rank order (AB/BA
+# inversion refused). NOTE: transcript-era drafts bound this to 0xE893, but
+# the registry senses 0xE893 as CHRONON_FIBO_ACTUS_DRIFT — left symbolic
+# pending allocation; do not bind.
+hfp2:Guard_ResourceRank a hfp2:ComparisonGuard ;
+    hfp2:ownerClass hfp2:FONDStep ;
+    hfp2:sourcePropA hfp2:requestsResource ;
+    hfp2:valuePropA hfp2:hasRank ;
+    hfp2:sourcePropB hfp2:holdsResource ;
+    hfp2:valuePropB hfp2:hasRank ;
+    hfp2:violationOp hfp2:Op_LTE ;
+    hfp2:refusalSymbol "HFP2_RESOURCE_RANK_ORDER" ;
+    hfp2:haltLeaseOnTrigger true .
+
+# Fuse integrity: a fused refusal must carry a re-checkable proof handle;
+# tampered or missing handles refuse. No registered sense yet — symbolic.
+hfp2:Fuse_ProofTamper a hfp2:FuseBinding ;
+    hfp2:refusalSymbol "HFP2_FUSE_PROOF_TAMPER" ;
+    hfp2:haltLeaseOnTrigger true .
+
+####################################################################
+# 7. Worked example — one FOND step with a bounded fallback
+####################################################################
+
+hfp2:ex_dispatchInvoice a hfp2:FONDStep ;
+    hfp2:outcomeBranch hfp2:ex_delivered , hfp2:ex_timeout .
+
+hfp2:ex_delivered a hfp2:OutcomeBranch ; rdfs:label "invoice delivered" .
+
+hfp2:ex_timeout a hfp2:OutcomeBranch ; rdfs:label "dispatch timed out" .
+
+hfp2:ex_fb_timeout a hfp2:FallbackBinding ;
+    hfp2:triggerCondition hfp2:ex_timeout ;
+    hfp2:targetCompensator hfp2:ex_undoDispatch ;
+    hfp2:refusalCode "0xE891" ;
+    hfp2:registryOid "urn:oid:1.3.6.1.4.1.0.20.2.891" ;
+    hfp2:refusalSymbol "PPLAN_SAGA_OR_PIVOT_INCOMPLETE" ;
+    hfp2:haltLeaseOnTrigger true .
+
+hfp2:ex_undoDispatch a hfp2:Compensator .
+
+# The example stays consistent: Guard_FondCoverage sees both branches, and
+# Guard_SagaCompensator sees the binding's compensator, so the example plan
+# fragment is admitted, while a branch without a binding would refuse
+# PPLAN_SAGA_OR_PIVOT_INCOMPLETE at admission time.

@@ -1,0 +1,39 @@
+# Term 2 N3 / IFR denial rules skeleton for HFP2 decidable admission guards.
+# Companion to ontology/hfp2_guards.ttl and specs/rfc/HFP2-RFC-0001.md.
+#
+# Status: PARKED skeleton — not yet wired into ggen.toml [law].rules or
+# bin/conform. Follows the ontology/law_parity.n3 dialect conventions:
+#   - no hyphenated prefix names (pplan:, not p-plan:)
+#   - exact log: namespace http://www.w3.org/2000/10/swap/log#
+#   - denial fuses use `=> false`
+#
+# Hard block: never bind colliding codes 0xE201, 0xE501, 0xE502, 0xE503, 0xE893.
+
+@prefix hfp2:  <https://w3id.org/ash-pplan/hfp2#> .
+@prefix pplan: <http://purl.org/net/p-plan#> .
+@prefix log:   <http://www.w3.org/2000/10/swap/log#> .
+@prefix math:  <http://www.w3.org/2000/10/swap/math#> .
+
+# [0xE52E CYCLIC_CHOICE] Self-loop on hfp2:waitsFor ordering dependency.
+{ ?s hfp2:waitsFor ?t . ?s log:equalTo ?t } => false .
+
+# [0xE897 SAGA_COMPENSATION_LINEAGE_CORRUPT] Self-loop on compensation lineage.
+{ ?c hfp2:compensationPredecessor ?p . ?c log:equalTo ?p } => false .
+
+# [0xE88F CHRONON_HORIZON_BOUND_EXCEEDED] HTN decomposition bound > 64.
+{ ?g a hfp2:CardinalityGuard ; hfp2:ownerClass hfp2:HTNCompoundTask ; hfp2:maxBound ?m . ?m math:greaterThan 64 } => false .
+
+# [HFP2_VARIANT_NOT_DECREASING] Loop/retry variant must strictly decrease toward floor 0.
+{ ?e a hfp2:LoopOrRetryEdge ; hfp2:fromVariant ?f ; hfp2:toVariant ?t . ?t math:notLessThan ?f } => false .
+{ ?e a hfp2:LoopOrRetryEdge ; hfp2:toVariant ?t . ?t math:lessThan 0 } => false .
+
+# [HFP2_RESOURCE_RANK_ORDER] Resource acquisition must follow strict rank order.
+{ ?s a hfp2:FONDStep ; hfp2:requestsResource ?req ; hfp2:holdsResource ?held .
+  ?req hfp2:hasRank ?r1 . ?held hfp2:hasRank ?r2 . ?r1 math:notGreaterThan ?r2 } => false .
+
+# [Hard block] Reject colliding refusal codes on any hfp2:PlanningGuard.
+{ ?g a hfp2:PlanningGuard ; hfp2:refusalCode "0xE201" } => false .
+{ ?g a hfp2:PlanningGuard ; hfp2:refusalCode "0xE501" } => false .
+{ ?g a hfp2:PlanningGuard ; hfp2:refusalCode "0xE502" } => false .
+{ ?g a hfp2:PlanningGuard ; hfp2:refusalCode "0xE503" } => false .
+{ ?g a hfp2:PlanningGuard ; hfp2:refusalCode "0xE893" } => false .

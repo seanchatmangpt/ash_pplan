@@ -1021,3 +1021,66 @@ ap:RealizationShape a sh:NodeShape ;
     sh:message "ap:Art25_NoticeIssued must carry exactly the plan state Art25_NoticeIssued." ;
     sh:path ap:planState .
 
+####################################################################
+# HFP2 closed-enum SHACL falsifiers
+#   - 4 PlanningConstruct classes
+#   - 8 disjoint PlanningGuard kinds
+#   - 12 canonical guard/fuse instances
+####################################################################
+
+@prefix hfp2: <urn:oid:1.3.6.1.4.1.0.20.20261221.1#> .
+
+hfp2:PlanningConstructShape a sh:NodeShape ;
+    sh:targetClass hfp2:PlanningConstruct ;
+    sh:property [
+        sh:path rdf:type ;
+        sh:in ( hfp2:PlanningGuard hfp2:StateEffectSpec
+                hfp2:FallbackBinding hfp2:FuseBinding
+                hfp2:AcyclicityGuard hfp2:ComparisonGuard hfp2:VariantGuard
+                hfp2:CoverageGuard hfp2:CardinalityGuard hfp2:ArithmeticGuard
+                hfp2:SetExclusionGuard hfp2:StructuralGuard ) ;
+        sh:message "HFP2 PlanningConstruct must be one of the 4 closed classes (or 8 disjoint PlanningGuard kinds)." ;
+    ] ;
+    sh:property [
+        sh:path hfp2:haltLeaseOnTrigger ;
+        sh:datatype xsd:boolean ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Every HFP2 PlanningConstruct must declare haltLeaseOnTrigger." ;
+    ] .
+
+hfp2:PlanningGuardKindShape a sh:NodeShape ;
+    sh:targetClass hfp2:PlanningGuard ;
+    sh:property [
+        sh:path rdf:type ;
+        sh:in ( hfp2:AcyclicityGuard hfp2:ComparisonGuard hfp2:VariantGuard
+                hfp2:CoverageGuard hfp2:CardinalityGuard hfp2:ArithmeticGuard
+                hfp2:SetExclusionGuard hfp2:StructuralGuard ) ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "HFP2 PlanningGuard must belong to exactly one of the 8 disjoint guard kinds." ;
+    ] .
+
+hfp2:CanonicalInstanceShape a sh:NodeShape ;
+    sh:targetNode hfp2:Guard_FondCoverage , hfp2:Guard_CyclicChoice ,
+        hfp2:Guard_HtnCoverage , hfp2:Guard_PowlSeparability ,
+        hfp2:Guard_SagaCompensator , hfp2:Guard_CompensationLineage ,
+        hfp2:Guard_TauStateLeak , hfp2:Guard_UnboundAction ,
+        hfp2:Guard_HtnCaps , hfp2:Guard_VariantDecrease ,
+        hfp2:Guard_ResourceRank , hfp2:Fuse_ProofTamper ;
+    sh:property [
+        sh:path hfp2:refusalSymbol ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Every canonical HFP2 guard/fuse instance must declare one refusalSymbol." ;
+    ] ;
+    sh:property [
+        sh:path hfp2:haltLeaseOnTrigger ;
+        sh:hasValue true ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Every canonical HFP2 guard/fuse instance must halt its lease on trigger." ;
+    ] .
+
+
