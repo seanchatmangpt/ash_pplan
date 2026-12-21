@@ -519,6 +519,15 @@ defmodule AshPPlan.Reactor.Durable.UnwindUndoableRaiseTest do
     def undo(_value, _args, _ctx, _opts), do: :ok
   end
 
+  defmodule BadUndoReturn do
+    @moduledoc false
+    use Reactor.Step
+    @impl true
+    def run(_args, _ctx, _opts), do: {:ok, :done}
+    @impl true
+    def undo(_value, _args, _ctx, _opts), do: :unexpected_atom
+  end
+
   defmodule MarkUndoneFailStore do
     @moduledoc false
     defdelegate get_run(store, run_id), to: Ets
@@ -612,5 +621,33 @@ defmodule AshPPlan.Reactor.Durable.UnwindUndoableRaiseTest do
 
     assert Enum.any?(Ets.standing(store, "um1"), &(&1.step_key == key))
     assert {:ok, _} = Ets.claim_undo(store, "um1", key, DateTime.utc_now())
+  end
+
+  test "non-contract undo/4 return reports bad_undo_result, leaves checkpoint standing, and releases undo claim" do
+    {:ok, store} = Ets.start_link()
+
+    {:ok, _} =
+      Ets.start_run(store, %{
+        id: "ub1",
+        context: %{
+          AshPPlan.Reactor.context_key() => %{subject: "ni:///sha-512;court", workflow: :court}
+        }
+      })
+
+    key = Key.for_name(:a)
+    label = Key.label(:a)
+
+    {:ok, _} =
+      Ets.record(store, "ub1", key, label, :out, %{
+        impl: {BadUndoReturn, []},
+        args: %{},
+        name: :a
+      })
+
+    assert {:error, [{:undo_failed, ^label, {:bad_undo_result, :unexpected_atom}}]} =
+             Unwind.run(store, "ub1", store_module: Ets)
+
+    assert Enum.any?(Ets.standing(store, "ub1"), &(&1.step_key == key))
+    assert {:ok, _} = Ets.claim_undo(store, "ub1", key, DateTime.utc_now())
   end
 end

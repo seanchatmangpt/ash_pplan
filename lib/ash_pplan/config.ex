@@ -60,9 +60,9 @@ defmodule AshPPlan.Config do
   does).
 
   Fail-closed: an explicitly-configured `nil` is a misconfiguration, not a
-  fallback — it returns `{:error, %{reason: :durable_store_unconfigured}}`
-  which `Reactor.Durable.Run.run/3` surfaces as a typed refusal before any
-  step executes.
+  fallback — it returns `{:error, %{reason: :durable_store_unconfigured}}`,
+  on which `Reactor.Durable.Run.store_module/1` (called by `Run.run/3`)
+  raises `ArgumentError` before any step executes.
   """
   @spec durable_store_module() ::
           {:ok, module()} | {:error, %{reason: :durable_store_unconfigured}}

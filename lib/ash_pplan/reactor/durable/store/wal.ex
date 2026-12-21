@@ -736,6 +736,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
                           end
                         end
 
+                      # Fail-closed: missing {:run, run_id} (or :cancelling) returns :none without
+                      # inserting an orphan checkpoint, consuming the signal, or releasing the waiter.
                       _ ->
                         :none
                     end

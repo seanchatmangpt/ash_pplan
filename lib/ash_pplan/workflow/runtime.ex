@@ -243,6 +243,9 @@ defmodule AshPPlan.Workflow.Runtime do
         state
         |> Map.merge(%{store: store, run_id: run_id, inputs: inputs})
         |> attempt_durable(opts)
+
+      {:error, reason} ->
+        {:error, %{reason: reason, run_id: run_id}}
     end
   end
 

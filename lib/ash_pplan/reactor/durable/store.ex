@@ -10,7 +10,8 @@ defmodule AshPPlan.Reactor.Durable.Store do
   @type id :: String.t()
 
   # runs
-  @callback start_run(store, attrs :: map()) :: {:ok, Record.t()} | {:error, :exists}
+  @doc "Start a run; returns `{:error, :exists}` if present or `{:error, reason}` on failure."
+  @callback start_run(store, attrs :: map()) :: {:ok, Record.t()} | {:error, term()}
   @callback get_run(store, id) :: Record.t() | nil
   @callback list_runs(store) :: [Record.t()]
   @doc "Guarded transition: applies only if the run's status is in `from` (or `:any` non-terminal); bumps version."

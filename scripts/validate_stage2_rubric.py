@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import base64
 import datetime
 import hashlib
@@ -172,11 +173,41 @@ def inspect_wasm_sections(wasm_bytes: bytes) -> tuple[bool, list[str], int | Non
     return has_import_section, exports, initial_pages
 
 
-def check_r1_temporal_and_vcs() -> str:
-    now_la = datetime.datetime.now(ZoneInfo("America/Los_Angeles"))
-    iso_weekday = now_la.isoweekday()
+VALID_ACTORS = ("autonomous", "llm", "human")
+
+
+def resolve_actor_kind(actor_arg: str | None = None) -> str:
+    raw = actor_arg if actor_arg is not None else os.environ.get("ACTOR_KIND", "autonomous")
+    actor = raw.strip().lower() or "autonomous"
+    if actor not in VALID_ACTORS:
+        raise ValueError(f"Invalid actor kind {actor!r}; expected one of {', '.join(VALID_ACTORS)}")
+    return actor
+
+
+def check_r1_temporal_and_vcs(
+    actor_kind: str | None = None,
+    now_la: datetime.datetime | None = None,
+) -> str:
+    actor = resolve_actor_kind(actor_kind)
+    pt_tz = ZoneInfo("America/Los_Angeles")
+    current_la = now_la if now_la is not None else datetime.datetime.now(pt_tz)
+    if current_la.tzinfo is None:
+        current_la = current_la.replace(tzinfo=pt_tz)
+    else:
+        current_la = current_la.astimezone(pt_tz)
+    iso_weekday = current_la.isoweekday()
     if iso_weekday in (6, 7):
-        raise RubricFailure("0xE550", f"America/Los_Angeles weekend blackout (weekday={iso_weekday})")
+        # C180: Sat-Sun PT blackout is human-only; autonomous/LLM execution runs every day.
+        # 0xE550 is strictly reserved for REFUSAL_SYSTEM5_EXPLORE_HOLD_VIOLATION.
+        if actor == "human":
+            raise RubricFailure(
+                "0xE550",
+                "REFUSAL_SYSTEM5_EXPLORE_HOLD_VIOLATION: "
+                f"human-only America/Los_Angeles weekend blackout (weekday={iso_weekday}, actor=human)",
+            )
+        window_note = f"weekend_blackout=human_only_bypassed(actor={actor})"
+    else:
+        window_note = f"actor={actor}"
     git = find_tool("git") or "git"
     head = subprocess.check_output([git, "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
     manifest = tomllib.loads(EXPECTED_MANIFEST_TOML.read_text(encoding="utf-8"))
@@ -186,7 +217,7 @@ def check_r1_temporal_and_vcs() -> str:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    return f"PT weekday={iso_weekday}, HEAD={head[:12]} (descends from {pinned_head[:12]})"
+    return f"PT weekday={iso_weekday}, {window_note}, HEAD={head[:12]} (descends from {pinned_head[:12]})"
 
 
 def check_r2_wasm_wafer() -> str:
@@ -410,9 +441,25 @@ def check_r7_one_byte_drift_falsification() -> str:
     return "1-byte WASM & TTL drift both refused with 0xE811 (non-vacuous, zero disk mutations)"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Stage 2 + W0 Rubric & [projection_seal] Validator (zero file mutations)."
+    )
+    parser.add_argument(
+        "--actor",
+        choices=VALID_ACTORS,
+        default=None,
+        help="Execution actor plane (overrides ACTOR_KIND; default: autonomous). "
+        "Sat-Sun PT blackout (0xE550 REFUSAL_SYSTEM5_EXPLORE_HOLD_VIOLATION) applies only to actor=human.",
+    )
+    args = parser.parse_args(argv)
+    try:
+        actor = resolve_actor_kind(args.actor)
+    except ValueError as exc:
+        parser.error(str(exc))
+
     checks = [
-        ("R1_TEMPORAL_VCS", check_r1_temporal_and_vcs),
+        ("R1_TEMPORAL_VCS", lambda: check_r1_temporal_and_vcs(actor_kind=actor)),
         ("R2_WASM_WAFER", check_r2_wasm_wafer),
         ("R3_BRIDGE_ONTOLOGY", check_r3_bridge_ontology),
         ("R4_SEALED_MANIFESTS", check_r4_sealed_manifests),

@@ -865,7 +865,12 @@ defmodule AshPPlan.Chronon.GallLadder do
   end
 
   @doc "Execute monotonic vertical rungs `C0 -> C1 -> C2 -> C3 -> C4` end-to-end."
-  @spec run_full_c0_to_c4_ladder() :: {:ok, %{sealed: [atom()]}} | {:error, atom()}
+  @spec run_full_c0_to_c4_ladder() ::
+          {:ok, %{sealed: [atom()]}}
+          | {:error, atom()}
+          | {:error, atom(), String.t()}
+          | {:partial, map()}
+          | {:refuse, map()}
   def run_full_c0_to_c4_ladder do
     with {:ok, _c0} <- run_c0_art14_seed(),
          # C1: ATS hiring & FCRA 5-business-day cooling-off clock via FIBO BusinessDates

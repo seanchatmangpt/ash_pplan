@@ -95,7 +95,13 @@ defmodule AshPPlan.VSM.ViableSystem do
   attributes do
     uuid_v7_primary_key :id
     attribute :uri, :string, allow_nil?: false, public?: true
-    attribute :recursion_level, :integer, default: 0, allow_nil?: false, public?: true
+
+    attribute :recursion_level, :integer,
+      default: 0,
+      allow_nil?: false,
+      public?: true,
+      constraints: [min: 0]
+
     attribute :parent_system_id, :uuid, public?: true
     attribute :powl2_plan_ref, :string, public?: true
     attribute :receipt_hash, :string, public?: true
@@ -197,6 +203,26 @@ defmodule AshPPlan.VSM.ResourceBargain do
       validate attribute_equals(:status, :open), message: "only an :open bargain can be granted"
       change set_attribute(:status, :granted)
     end
+
+    update :expire do
+      require_atomic? false
+      accept []
+
+      validate attribute_in(:status, [:open, :granted]),
+        message: "only an :open or :granted bargain can be expired"
+
+      change set_attribute(:status, :expired)
+    end
+
+    update :refuse do
+      require_atomic? false
+      accept []
+
+      validate attribute_equals(:status, :open),
+        message: "only an :open bargain can be refused"
+
+      change set_attribute(:status, :refused)
+    end
   end
 
   policies do
@@ -234,8 +260,9 @@ defmodule AshPPlan.VSM.SporadicAudit do
   S3* sporadic audit record. `anti_vacuity_passed` and `p99_p50_ratio` are nil unless a real
   measurement supplies them; `verifier_wafer_hash` is a digest of the S1 result, not a verifier output. Authority ceiling :construct (observes, never actuates).
 
-  Creation and reads require an actor with `role: :s3_star`; an actor claiming a
-  ceiling other than `:construct` is refused by `AshPPlan.VSM.SporadicAudit.CeilingValidation`.
+  Creation and reads require an actor with `role: :s3_star`; `nil`/non-map actors and actors
+  claiming a ceiling other than `:construct` are refused by
+  `AshPPlan.VSM.SporadicAudit.CeilingValidation`.
   """
   use Ash.Resource,
     domain: AshPPlan.VSM,
@@ -285,6 +312,7 @@ defmodule AshPPlan.VSM.SporadicAudit do
     def validate(_changeset, _opts, context) do
       case context.actor do
         nil ->
+          # Defer missing-actor rejection to resource policies (%Ash.Error.Forbidden{}).
           :ok
 
         %{} = a when not is_map_key(a, :ceiling) ->
@@ -303,8 +331,8 @@ end
 defmodule AshPPlan.VSM.AlgedonicInterrupt do
   @moduledoc """
   Dark Cockpit T0 settlement signal to S5. Lifecycle: t0_settled -> acknowledged.
-  `:admit` validates vsm:T0SettlementShape (rail, amount >= 1.0, acceptance receipt hex,
-  required crcb receipt hex).
+  `:admit` validates `vsm:T0SettlementShape` (see `ontology/ontology.ttl`: rail, amount >= 1.0,
+  acceptance receipt hex, required crcb receipt hex).
   """
   use Ash.Resource,
     domain: AshPPlan.VSM,
@@ -396,8 +424,11 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt do
   end
 
   @doc """
-  Single admit entry point. Requires the turnstile gate verdict (`{:open, _}` from
-  `Tai.Settlement.TwoPortGate.evaluate/5`); any other verdict is refused before sealing.
+  Single admit entry point. Requires an `{:open, _}` gate verdict tuple; any other verdict is
+  refused before sealing.
+
+  Note: this function checks only the `{:open, _}` tuple shape (no external `TwoPortGate` module
+  exists in this repository) and does not transition any `ViableSystem`.
   """
   @spec admit(map(), term()) :: {:ok, struct()} | {:error, term()}
   def admit(attrs, {:open, _} = gate_verdict) when is_map(attrs) do

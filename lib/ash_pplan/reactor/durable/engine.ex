@@ -38,7 +38,8 @@ defmodule AshPPlan.Reactor.Durable.Engine do
   def lease_ms, do: @lease_ms
 
   @doc "Start a run. Idempotent by `attrs.id`: an existing run is returned unchanged."
-  @spec start(term(), map(), keyword()) :: {:ok, AshPPlan.Reactor.Durable.Record.t()}
+  @spec start(term(), map(), keyword()) ::
+          {:ok, AshPPlan.Reactor.Durable.Record.t() | nil} | {:error, term()}
   def start(store, attrs, opts \\ []) do
     mod = Run.store_module(opts)
     attrs = attrs |> Map.put_new_lazy(:id, &new_id/0) |> defaults()
@@ -46,6 +47,7 @@ defmodule AshPPlan.Reactor.Durable.Engine do
     case mod.start_run(store, attrs) do
       {:ok, record} -> {:ok, record}
       {:error, :exists} -> {:ok, mod.get_run(store, attrs.id)}
+      {:error, reason} -> {:error, reason}
     end
   end
 

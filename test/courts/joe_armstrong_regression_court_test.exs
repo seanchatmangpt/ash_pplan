@@ -238,7 +238,8 @@ defmodule AshPPlan.Courts.JoeArmstrongRegressionCourtTest do
              PolicySupervisor.observe(exhausted, 0, :pending)
 
     assert {:ok, sup} = PolicySupervisor.start(domain, :pending, :strong_cyclic, horizon: 2)
-    assert {:error, {:stale_epoch, 0.0, 0}} = PolicySupervisor.observe(sup, 0.0, :pending)
+    assert {:error, {:stale_epoch, got, 0}} = PolicySupervisor.observe(sup, 0.0, :pending)
+    assert got === 0.0
     assert {:ok, %{epoch: 1, attempts: 1}} = PolicySupervisor.observe(sup, 0, :pending)
   end
 end
