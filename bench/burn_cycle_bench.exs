@@ -37,14 +37,14 @@ defmodule Bench.BurnCycle do
     tasks =
       Enum.map(1..n, fn i ->
         %AshPPlan.Workflow.Task{
-          id: :"t#{i}",
+          id: "t#{i}",
           capability: Enum.at(caps, rem(i - 1, length(caps))),
-          depends_on: if(i == 1, do: [], else: [:"t#{i - 1}"]),
+          depends_on: if(i == 1, do: [], else: ["t#{i - 1}"]),
           authority: :observe
         }
       end)
 
-    {:ok, m} = Model.new(name: :burn_cycle_linear, goal: :"t#{n}", tasks: tasks)
+    {:ok, m} = Model.new(name: :burn_cycle_linear, goal: "t#{n}", tasks: tasks)
     m
   end
 
@@ -122,7 +122,7 @@ defmodule Bench.BurnCycle do
   end
 
   defp run_store(kind) do
-    {:ok, fx} = Effects.start_link(name: :"burn_cycle_fx_#{System.unique_integer([:positive])}")
+    {:ok, fx} = Effects.start_link(name: :burn_cycle_fx)
     {store, cleanup} = start_store(kind)
 
     model = build_model(@tasks_per_run)
@@ -184,7 +184,7 @@ defmodule Bench.BurnCycle do
 
   defp assert_fx(fx, expected) do
     for i <- 1..@tasks_per_run do
-      task = :"t#{i}"
+      task = "t#{i}"
       n = Effects.count(fx, task)
 
       if n != expected do
@@ -197,7 +197,7 @@ defmodule Bench.BurnCycle do
   defp impl(:dets), do: Dets
 
   defp start_store(:ets) do
-    {:ok, pid} = Ets.start_link(name: :"burn_cycle_ets_#{System.unique_integer([:positive])}")
+    {:ok, pid} = Ets.start_link()
     {pid, fn -> GenServer.stop(pid) end}
   end
 
