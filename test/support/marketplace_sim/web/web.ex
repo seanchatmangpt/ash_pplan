@@ -2,16 +2,12 @@ defmodule AshPPlan.MarketplaceSim.TTL do
   @moduledoc false
 
   @ttl_path Path.expand("../lifecycle_plan.ttl", __DIR__)
+  @glaw "/Users/sac/.local/bin/glaw"
 
-  # Compile-time SPARQL helpers. A nested module compiles before the outer
-  # module body evaluates, so the outer module's attribute computations can
-  # call these (bare defp/defs of the outer module cannot be called during
-  # its own compilation).
-
-  def graph, do: RDF.Turtle.read_file!(@ttl_path)
+  def graph, do: @ttl_path
   def text, do: File.read!(@ttl_path)
 
-  def solutions!(graph, qs) do
+  def solutions!(ttl_path, qs) when is_binary(ttl_path) do
     prefixes = ~S(
       PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
       PREFIX prov: <http://www.w3.org/ns/prov#>
@@ -19,9 +15,30 @@ defmodule AshPPlan.MarketplaceSim.TTL do
       PREFIX gcp: <https://cloud.google.com/marketplace/ontology/v1#>
     )
 
-    case SPARQL.execute_query(graph, prefixes <> qs) do
-      %SPARQL.Query.Result{results: solutions} -> solutions
-    end
+    {out, 0} =
+      System.cmd(@glaw, [
+        "rdf",
+        "query",
+        "--input",
+        ttl_path,
+        "--dialect",
+        "turtle",
+        "--query",
+        prefixes <> qs,
+        "--format",
+        "json"
+      ])
+
+    %{"ok" => true, "variables" => vars, "rows" => rows} = Jason.decode!(out)
+
+    Enum.map(rows, fn row ->
+      vars
+      |> Enum.zip(row)
+      |> Map.new(fn
+        {k, %{"value" => v}} -> {k, v}
+        {k, v} -> {k, v}
+      end)
+    end)
   end
 
   def list_prop(graph, iri, prop) do
