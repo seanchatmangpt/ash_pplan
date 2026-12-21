@@ -31,18 +31,13 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate.ConformEngine do
     time. The verdict is cached in `:persistent_term` under the content
     digests, so the cost is paid once per process per ontology/shapes
     content change - never per step.
-  * `bounds/1` reads the pinned clock bounds in-process with `RDF.Turtle`
-    (bundled transitively through `:sparql`; NOT declared in this repo's
-    `mix.exs`, so it is probed first exactly like `AshGraphLaw` in
-    `AshPPlan.GraphLawBridge` and fails closed when absent). Measured:
-    ~110-195 ms per cold read of the real 2151-triple ontology; cached per
-    digest.
+  * `bounds/1` reads the pinned clock bounds via `/Users/sac/.local/bin/glaw rdf query`
+    over `ontology.ttl` and caches the result per digest.
   """
 
   @behaviour AshPPlan.Reactor.Durable.StatutoryGate.Engine
-  @compile {:no_warn_undefined, [RDF, RDF.Turtle, RDF.Literal]}
 
-  @ns "https://w3id.org/ash-pplan#"
+  @glaw "/Users/sac/.local/bin/glaw"
   @bound_props ~w(maxDuration minDuration durationWorkingDays extensionMax chargeAmount chargeFreeFrom)
 
   @impl true
@@ -142,26 +137,58 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate.ConformEngine do
 
   defp read_bounds(dir) do
     path = Path.join(dir, "ontology.ttl")
+    props_filter = Enum.map_join(@bound_props, ", ", &("ap:" <> &1))
 
-    with true <- Code.ensure_loaded?(RDF.Turtle),
-         {:ok, graph} <- RDF.Turtle.read_file(path) do
-      props = MapSet.new(@bound_props, &RDF.iri(@ns <> &1))
+    query = """
+    PREFIX ap: <https://w3id.org/ash-pplan#>
+    SELECT ?s ?p ?o WHERE {
+      ?s ?p ?o .
+      FILTER(?p IN (#{props_filter}))
+    }
+    """
 
+    with true <- File.exists?(@glaw),
+         {out, 0} <-
+           System.cmd(@glaw, [
+             "rdf",
+             "query",
+             "--input",
+             path,
+             "--dialect",
+             "turtle",
+             "--query",
+             query,
+             "--format",
+             "json"
+           ]),
+         {:ok, %{"ok" => true, "rows" => rows}} <- Jason.decode(out) do
       bounds =
-        graph
-        |> Enum.filter(fn {_s, p, _o} -> MapSet.member?(props, p) end)
-        |> Enum.map(fn {s, p, o} -> {to_string(s), {prop_name(p), raw(o)}} end)
+        rows
+        |> Enum.map(fn [s, p, o] ->
+          {term_value(s), {prop_name(term_value(p)), literal_value(o)}}
+        end)
         |> Enum.group_by(fn {clock, _pair} -> clock end, fn {_clock, pair} -> pair end)
 
       {:ok, bounds}
     else
-      false -> {:error, {:unreachable, {:optional_capability, :rdf_turtle}}}
+      false -> {:error, {:unreachable, {:optional_capability, :glaw_rdf_query}}}
+      {out, code} -> {:error, {:unreachable, {:glaw_exit, code, out}}}
       {:error, reason} -> {:error, {:unreachable, reason}}
     end
   end
 
-  defp raw(o) when is_struct(o, RDF.Literal), do: RDF.Literal.value(o)
-  defp raw(o), do: to_string(o)
+  defp term_value(%{"value" => v}), do: v
+  defp term_value(v), do: to_string(v)
+
+  defp literal_value(%{"datatype" => "http://www.w3.org/2001/XMLSchema#integer", "value" => v}) do
+    case Integer.parse(v) do
+      {int, ""} -> int
+      _ -> v
+    end
+  end
+
+  defp literal_value(%{"value" => v}), do: v
+  defp literal_value(v), do: to_string(v)
 
   defp prop_name(p), do: p |> to_string() |> String.split("#") |> List.last()
 

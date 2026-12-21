@@ -260,8 +260,6 @@ defmodule AshPPlan.Courts.OntologySemanticsCourtTest do
   @min_capabilities 30
 
   defp ontology_capabilities do
-    graph = RDF.Turtle.read_file!(@ontology_path)
-
     query = """
     PREFIX ap: <https://w3id.org/ash-pplan#>
     SELECT ?id ?family WHERE {
@@ -269,14 +267,37 @@ defmodule AshPPlan.Courts.OntologySemanticsCourtTest do
     }
     """
 
-    case SPARQL.execute_query(graph, query) do
-      %SPARQL.Query.Result{results: results} ->
-        results
-        |> Enum.map(&%{id: to_string(&1["id"]), family: to_string(&1["family"])})
+    case System.cmd("/Users/sac/.local/bin/glaw", [
+           "rdf",
+           "query",
+           "--input",
+           @ontology_path,
+           "--dialect",
+           "turtle",
+           "--query",
+           query,
+           "--format",
+           "json"
+         ]) do
+      {out, 0} ->
+        %{"ok" => true, "variables" => vars, "rows" => rows} = Jason.decode!(out)
+
+        rows
+        |> Enum.map(fn row ->
+          map =
+            vars
+            |> Enum.zip(row)
+            |> Map.new(fn
+              {k, %{"value" => v}} -> {k, v}
+              {k, v} -> {k, v}
+            end)
+
+          %{id: to_string(map["id"]), family: to_string(map["family"])}
+        end)
         |> Enum.uniq_by(& &1.id)
 
-      other ->
-        flunk("ontology.ttl SPARQL query failed: #{inspect(other)}")
+      {out, status} ->
+        flunk("ontology.ttl glaw rdf query failed (exit #{status}): #{out}")
     end
   end
 
