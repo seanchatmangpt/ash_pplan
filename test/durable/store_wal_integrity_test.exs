@@ -248,6 +248,33 @@ defmodule AshPPlan.Reactor.Durable.StoreWalIntegrityTest do
     cleanup(ctx)
   end
 
+  test "Z6: drain_mailbox bounds coalesced batch across > @batch_frames concurrent acks" do
+    ctx = fresh_wal()
+    {wal, path} = ctx
+
+    total = 40
+
+    results =
+      for i <- 1..total do
+        Task.async(fn ->
+          assert :ok = Wal.Writer.append_ack(wal.writer, signal_frame_bytes(wal, 300 + i))
+          assert :ok = Wal.Writer.flush(wal.writer)
+          Process.info(self(), :messages)
+        end)
+      end
+      |> Task.await_many(5_000)
+
+    assert Enum.all?(results, &(&1 == {:messages, []}))
+    Wal.close(wal)
+
+    assert {:ok, reopened} = Wal.open(path)
+    sigs = Wal.signals(reopened, "r1")
+    assert length(sigs) == total
+    Wal.close(reopened)
+    File.rm(path)
+    :ok
+  end
+
   test "writer I/O error propagates {:error, {:io_error, _}} and never mutates the index" do
     ctx = fresh_wal()
     {wal, path} = ctx

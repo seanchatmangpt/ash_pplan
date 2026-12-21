@@ -1328,8 +1328,12 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
       }
     end
 
-    # Coalescing: frames already queued behind the current message join this batch.
+    # Coalescing: frames already queued behind the current message join this batch,
+    # capped at @batch_frames so sustained concurrent writes flush bounded batches
+    # instead of spinning in drain_mailbox/1 and starving callers.
     # Raw protocol tuples (:"$gen_call"/:"$gen_cast") so drain sees both classes.
+    defp drain_mailbox(%{buf_count: count} = st) when count >= @batch_frames, do: st
+
     defp drain_mailbox(st) do
       receive do
         {:"$gen_call", from2, {:ack, frame}} -> drain_mailbox(push(st, frame, from2))
