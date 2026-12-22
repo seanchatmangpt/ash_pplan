@@ -36,7 +36,13 @@ defmodule AshPPlan.Airbus.Turtle do
   @initial_subject_locals ~w(initial isInitial initialState)
   @initial_object_locals ~w(initial initialState hasInitialState initialStates)
 
-  @spec parse(String.t()) :: {:ok, t()} | {:error, map()}
+  @max_input_bytes 1_048_576
+
+  @spec parse(String.t()) :: {:ok, t()} | {:error, :input_too_large | map()}
+  def parse(text) when is_binary(text) and byte_size(text) > @max_input_bytes do
+    {:error, :input_too_large}
+  end
+
   def parse(text) when is_binary(text) do
     with {:ok, tokens} <- tokenize(String.to_charlist(text)) do
       parse_statements(tokens, %{}, [])
