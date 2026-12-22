@@ -147,35 +147,43 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate.ConformEngine do
     }
     """
 
-    with true <- File.exists?(@glaw),
-         {out, 0} <-
-           System.cmd(@glaw, [
-             "rdf",
-             "query",
-             "--input",
-             path,
-             "--dialect",
-             "turtle",
-             "--query",
-             query,
-             "--format",
-             "json"
-           ]),
-         {:ok, %{"ok" => true, "rows" => rows}} <- Jason.decode(out) do
-      bounds =
-        rows
-        |> Enum.map(fn [s, p, o] ->
-          {term_value(s), {prop_name(term_value(p)), literal_value(o)}}
-        end)
-        |> Enum.group_by(fn {clock, _pair} -> clock end, fn {_clock, pair} -> pair end)
+    if File.exists?(@glaw) do
+      args = [
+        "rdf",
+        "query",
+        "--input",
+        path,
+        "--dialect",
+        "turtle",
+        "--query",
+        query,
+        "--format",
+        "json"
+      ]
 
-      {:ok, bounds}
+      case System.cmd(@glaw, args) do
+        {out, 0} ->
+          decode_bounds_response(out)
+
+        {out, code} ->
+          {:error, {:unreachable, {:glaw_exit, code, out}}}
+      end
     else
-      false ->
-        {:error, {:unreachable, {:optional_capability, :glaw_rdf_query}}}
+      {:error, {:unreachable, {:optional_capability, :glaw_rdf_query}}}
+    end
+  end
 
-      {out, code} when is_binary(out) and is_integer(code) ->
-        {:error, {:unreachable, {:glaw_exit, code, out}}}
+  defp decode_bounds_response(out) do
+    case Jason.decode(out) do
+      {:ok, %{"ok" => true, "rows" => rows}} ->
+        bounds =
+          rows
+          |> Enum.map(fn [s, p, o] ->
+            {term_value(s), {prop_name(term_value(p)), literal_value(o)}}
+          end)
+          |> Enum.group_by(fn {clock, _pair} -> clock end, fn {_clock, pair} -> pair end)
+
+        {:ok, bounds}
 
       {:error, reason} ->
         {:error, {:unreachable, reason}}
