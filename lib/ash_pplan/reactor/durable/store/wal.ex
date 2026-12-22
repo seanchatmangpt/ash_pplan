@@ -1206,14 +1206,17 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     @batch_frames 32
     @flush_ms 25
 
-    defstruct [:fd, :buf, :buf_count, :pending, :timer, sync: true]
+    defstruct [:fd, :buf, :buf_count, :pending, :timer, sync: true, linger_ms: 0, min_batch: 1]
 
     @type t :: %__MODULE__{
             fd: :file.io_device(),
             buf: [binary()],
             buf_count: non_neg_integer(),
             pending: [GenServer.from()],
-            timer: reference() | nil
+            timer: reference() | nil,
+            sync: boolean(),
+            linger_ms: non_neg_integer(),
+            min_batch: pos_integer()
           }
 
     # Bounded call contract (mirrors Dets): no client call may block on :infinity. A wedged
@@ -1259,8 +1262,29 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
         {:ok, fd} ->
           # Test-only opt-out: `config :ash_pplan, :wal_datasync, false` skips fsync (default true).
           sync = Application.get_env(:ash_pplan, :wal_datasync, true) != false
+          linger_ms =
+            case Application.get_env(:ash_pplan, :wal_group_commit_linger_ms, 0) do
+              ms when is_integer(ms) and ms > 0 -> ms
+              _ -> 0
+            end
 
-          {:ok, %__MODULE__{fd: fd, buf: [], buf_count: 0, pending: [], timer: nil, sync: sync}}
+          min_batch =
+            case Application.get_env(:ash_pplan, :wal_group_commit_min_batch, 1) do
+              n when is_integer(n) and n >= 1 -> min(n, @batch_frames)
+              _ -> 1
+            end
+
+          {:ok,
+           %__MODULE__{
+             fd: fd,
+             buf: [],
+             buf_count: 0,
+             pending: [],
+             timer: nil,
+             sync: sync,
+             linger_ms: linger_ms,
+             min_batch: min_batch
+           }}
 
         {:error, reason} ->
           {:stop, {:io_error, reason}}
@@ -1270,12 +1294,17 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
     @impl GenServer
     def handle_call({:ack, frame}, from, st) do
       st = st |> push(frame, from) |> drain_mailbox()
-      # Ack-class law: flush before ANY pending ack replies (coalesced frames ride along).
-      # flush_buffer/1 replies to all pending callers via GenServer.reply/2; returning
-      # {:noreply, ...} prevents sending a duplicate reply to `from`.
-      case flush_buffer(st) do
-        {:ok, st} -> {:noreply, st}
-        {:error, reason, st} -> {:stop, {:io_error, reason}, st}
+
+      if st.linger_ms > 0 and st.buf_count < st.min_batch do
+        {:noreply, arm_linger_timer(st)}
+      else
+        # Ack-class law: flush before ANY pending ack replies (coalesced frames ride along).
+        # flush_buffer/1 replies to all pending callers via GenServer.reply/2; returning
+        # {:noreply, ...} prevents sending a duplicate reply to `from`.
+        case flush_buffer(st) do
+          {:ok, st} -> {:noreply, st}
+          {:error, reason, st} -> {:stop, {:io_error, reason}, st}
+        end
       end
     end
 
@@ -1364,6 +1393,12 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
           {:error, reason, %{st | buf: [], buf_count: 0, pending: [], timer: nil}}
       end
     end
+
+    defp arm_linger_timer(%{timer: nil, linger_ms: linger_ms} = st) do
+      %{st | timer: Process.send_after(self(), :flush_deadline, linger_ms)}
+    end
+
+    defp arm_linger_timer(st), do: st
 
     defp arm_timer(%{timer: nil} = st) do
       %{st | timer: Process.send_after(self(), :flush_deadline, @flush_ms)}

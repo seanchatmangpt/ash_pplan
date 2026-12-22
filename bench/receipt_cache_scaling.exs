@@ -2,9 +2,9 @@
 #
 # For each size (100 / 1k / 10k events):
 #   * raw (miss) cost of receipt_cached/2 — receipt/2 work + identity + insert
-#   * cached-hit cost — identity (term_to_binary + sha256) + ETS lookup
+#   * cached-hit cost — identity (term_to_binary + sha512) + ETS lookup
 #   * hit speedup vs receipt/2
-#   * identity-hash overhead growth — is term_to_binary+sha256 itself non-trivial at 10k events?
+#   * identity-hash overhead growth — is term_to_binary+sha512 itself non-trivial at 10k events?
 #
 #   MIX_BUILD_ROOT=_build-b1b MIX_ENV=test mix run bench/receipt_cache_scaling.exs [out.json]
 #
@@ -32,11 +32,11 @@ defmodule ReceiptCacheScaling do
   defp chain_run(n) do
     tasks =
       for i <- 1..n do
-        %{id: :"t#{i}", depends_on: (i == 1 && []) || [:"t#{i - 1}"]}
+        %{id: "t#{i}", depends_on: (i == 1 && []) || ["t#{i - 1}"]}
       end
 
     model = %{tasks: tasks}
-    selection = Map.new(1..n, fn i -> {"t#{i}", :"p#{i}"} end)
+    selection = Map.new(1..n, fn i -> {"t#{i}", "p#{i}"} end)
 
     events =
       for i <- 1..n do
@@ -50,7 +50,7 @@ defmodule ReceiptCacheScaling do
         }
       end
 
-    attempts = Map.new(1..n, fn i -> {:"t#{i}", 1} end)
+    attempts = Map.new(1..n, fn i -> {"t#{i}", 1} end)
 
     %{
       run_id: "r1",
@@ -151,7 +151,7 @@ Enum.each(results, fn r ->
     receipt/2 (raw)          #{r.receipt_us} us/call
     receipt_cached cold miss #{r.cached_miss_us} us/call
     receipt_cached hit       #{r.cached_hit_us} us/call  (#{r.hit_speedup}x vs raw)
-    identity (t2b+sha256)    #{r.identity_us} us/call  (#{r.identity_share_of_hit_pct}% of hit; term #{r.identity_term_bytes} B)
+    identity (t2b+sha512)    #{r.identity_us} us/call  (#{r.identity_share_of_hit_pct}% of hit; term #{r.identity_term_bytes} B)
   """)
 end)
 
