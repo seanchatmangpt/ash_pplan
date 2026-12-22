@@ -171,9 +171,17 @@ defmodule AshPPlan.Reactor.Durable.StatutoryGate.ConformEngine do
 
       {:ok, bounds}
     else
-      false -> {:error, {:unreachable, {:optional_capability, :glaw_rdf_query}}}
-      {out, code} -> {:error, {:unreachable, {:glaw_exit, code, out}}}
-      {:error, reason} -> {:error, {:unreachable, reason}}
+      false ->
+        {:error, {:unreachable, {:optional_capability, :glaw_rdf_query}}}
+
+      {out, code} when is_binary(out) and is_integer(code) ->
+        {:error, {:unreachable, {:glaw_exit, code, out}}}
+
+      {:error, reason} ->
+        {:error, {:unreachable, reason}}
+
+      {:ok, other} ->
+        {:error, {:unreachable, {:glaw_unexpected_response, other}}}
     end
   end
 
