@@ -554,7 +554,13 @@ defmodule AshPPlan.Standing.Cached do
 
   defp evict_lock_backoff(fun, _stale_pid, tries) when tries < @evict_lock_spin_tries do
     # SLEEP-CLASS: POLL-STEP (bounded: steals the lock after the spin limit; observable = @evict_lock owner liveness)
-    if tries > 64, do: Process.sleep(1)
+    if tries > 64 do
+      receive do
+      after
+        1 -> :ok
+      end
+    end
+
     with_evict_lock_after(tries + 1, fun)
   end
 

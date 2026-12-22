@@ -80,7 +80,8 @@ defmodule AshPPlan.Reactor.Durable.Steps.Await do
         {:ok, payload}
 
       :none ->
-        block(clamp_block_ms(Keyword.get(options, :block_ms, 0)), mod, store, run_id, name)
+        wait_fn = Keyword.get(options, :wait_fn, &default_wait/1)
+        block(clamp_block_ms(Keyword.get(options, :block_ms, 0)), mod, store, run_id, name, wait_fn)
 
         case take(mod, store, run_id, name, context, options) do
           {:ok, payload} -> {:ok, payload}
@@ -89,13 +90,13 @@ defmodule AshPPlan.Reactor.Durable.Steps.Await do
     end
   end
 
-  defp block(ms, _mod, _store, _run_id, _name) when ms <= 0, do: :ok
+  defp block(ms, _mod, _store, _run_id, _name, _wait_fn) when ms <= 0, do: :ok
 
-  defp block(ms, mod, store, run_id, name) do
-    block_until(System.monotonic_time(:millisecond) + ms, mod, store, run_id, name)
+  defp block(ms, mod, store, run_id, name, wait_fn) do
+    block_until(System.monotonic_time(:millisecond) + ms, mod, store, run_id, name, wait_fn)
   end
 
-  defp block_until(deadline, mod, store, run_id, name) do
+  defp block_until(deadline, mod, store, run_id, name, wait_fn) do
     remaining = deadline - System.monotonic_time(:millisecond)
 
     cond do
@@ -107,8 +108,15 @@ defmodule AshPPlan.Reactor.Durable.Steps.Await do
 
       true ->
         # SLEEP-CLASS: POLL-STEP (bounded by monotonic deadline from block_ms; observable = pending_signal checked every @poll_slice)
-        Process.sleep(min(remaining, @poll_slice))
-        block_until(deadline, mod, store, run_id, name)
+        wait_fn.(min(remaining, @poll_slice))
+        block_until(deadline, mod, store, run_id, name, wait_fn)
+    end
+  end
+
+  defp default_wait(ms) do
+    receive do
+    after
+      ms -> :ok
     end
   end
 

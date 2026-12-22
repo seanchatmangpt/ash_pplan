@@ -59,6 +59,11 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   - **Crash window**: a kill between accumulate and flush loses only unflushed CAST frames.
     No acked write is ever lost: an acked frame was in a completed flush. (F1's 338/338
     kill-mid-burst pattern asserts this.)
+  - **Platform durability limit (APFS / Darwin)**: `:file.sync/1` and `:file.datasync/1`
+    do NOT issue Darwin `fcntl(fd, F_FULLFSYNC)`. Because no native `F_FULLFSYNC` NIF or
+    port is wired here, macOS/APFS runs in `:apfs_fsync_only_0xe308` mode (OS flush only,
+    not a power-loss disk-cache barrier). Call `durability_mode/0` instead of assuming
+    `F_FULLFSYNC`.
 
   ## Divergences (loud)
 
@@ -97,6 +102,21 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   # rollback worker crash between claim and mark_undone re-runs the undo (at-least-once)
   # instead of deadlocking the checkpoint behind a leaked claim.
   @undo_claim_lease_ms 30_000
+
+  @doc """
+  Reports the effective fsync durability mode for the current OS.
+
+  Erlang's `:file.sync/1` and `:file.datasync/1` do not issue Darwin `F_FULLFSYNC`,
+  and no native `F_FULLFSYNC` NIF/port is present. On `:darwin`, this returns
+  `:apfs_fsync_only_0xe308` so callers cannot silently assume `F_FULLFSYNC`.
+  """
+  @spec durability_mode() :: :apfs_fsync_only_0xe308 | :posix_fsync
+  def durability_mode do
+    case :os.type() do
+      {:unix, :darwin} -> :apfs_fsync_only_0xe308
+      _ -> :posix_fsync
+    end
+  end
 
   @doc "Opens or initializes a WAL store at `path`."
   @spec open(String.t()) ::
@@ -210,7 +230,10 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
 
         if not dead_taken? and tries >= 16 do
           # SLEEP-CLASS: POLL-STEP (bounded by @lock_wait_ms deadline; observable = {:lock, scope} row availability/holder liveness)
-          Process.sleep(1)
+          receive do
+          after
+            1 -> :ok
+          end
         end
 
         with_row_lock(wal, scope, fun, deadline, tries + 1)

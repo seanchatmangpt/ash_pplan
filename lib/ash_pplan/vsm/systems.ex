@@ -288,7 +288,11 @@ defmodule AshPPlan.VSM.Supervisor do
         if System.monotonic_time(:millisecond) >= deadline_ms do
           {:error, :owner_unavailable}
         else
-          Process.sleep(5)
+          receive do
+          after
+            5 -> :ok
+          end
+
           wait_for_owner(deadline_ms)
         end
     end

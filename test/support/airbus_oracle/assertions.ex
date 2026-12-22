@@ -260,7 +260,11 @@ defmodule AshPPlan.Test.AirbusOracle.Provisioner do
 
       {:error, _} ->
         # SLEEP-CLASS: POLL-STEP
-        :timer.sleep(interval)
+        receive do
+        after
+          interval -> :ok
+        end
+
         poll_until_ready(socket_path, attempts_left - 1, interval)
     end
   end

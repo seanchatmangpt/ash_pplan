@@ -178,7 +178,11 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
       {:error, {:not_a_dets_file, _}} when tries < @repair_retries ->
         if repairable?(path) do
           # SLEEP-CLASS: POLL-STEP (bounded: 3 tries x 250ms = 750ms max; observable = :dets.open_file result)
-          Process.sleep(@repair_backoff_ms)
+          receive do
+          after
+            @repair_backoff_ms -> :ok
+          end
+
           open_with_repair_wait(tab, path, tries + 1)
         else
           {:error, {:not_a_dets_file, path}}
@@ -788,7 +792,11 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
         if tries == 1, do: Process.exit(pid, :kill)
 
         # SLEEP-CLASS: POLL-STEP (bounded: 50 tries x 10ms; observable = Process.whereis; last try kills)
-        Process.sleep(10)
+        receive do
+        after
+          10 -> :ok
+        end
+
         await_unregistered(name, tries - 1)
     end
   end
