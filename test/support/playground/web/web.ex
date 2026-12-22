@@ -20,7 +20,6 @@ defmodule AshPPlan.Playground.Layouts do
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="csrf-token" content={Phoenix.Controller.get_csrf_token()} />
         <title>Tactical COP // ash_pplan Flight Deck</title>
-        <script src="https://cdn.tailwindcss.com"></script>
         <script>
           tailwind.config = {
             darkMode: 'class',
@@ -37,8 +36,6 @@ defmodule AshPPlan.Playground.Layouts do
             }
           }
         </script>
-        <script src="https://cdn.jsdelivr.net/npm/phoenix@1.7.14/priv/static/phoenix.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/phoenix_live_view@1.0.0/priv/static/phoenix_live_view.min.js"></script>
         <script>
           window.Hooks = {
             ReactFlowHook: {

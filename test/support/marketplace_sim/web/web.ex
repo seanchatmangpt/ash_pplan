@@ -15,30 +15,33 @@ defmodule AshPPlan.MarketplaceSim.TTL do
       PREFIX gcp: <https://cloud.google.com/marketplace/ontology/v1#>
     )
 
-    {out, 0} =
-      System.cmd(@glaw, [
-        "rdf",
-        "query",
-        "--input",
-        ttl_path,
-        "--dialect",
-        "turtle",
-        "--query",
-        prefixes <> qs,
-        "--format",
-        "json"
-      ])
+    case System.cmd(System.get_env("GLAW_BIN", @glaw), [
+           "rdf",
+           "query",
+           "--input",
+           ttl_path,
+           "--dialect",
+           "turtle",
+           "--query",
+           prefixes <> qs,
+           "--format",
+           "json"
+         ]) do
+      {out, 0} ->
+        %{"ok" => true, "variables" => vars, "rows" => rows} = Jason.decode!(out)
 
-    %{"ok" => true, "variables" => vars, "rows" => rows} = Jason.decode!(out)
+        Enum.map(rows, fn row ->
+          vars
+          |> Enum.zip(row)
+          |> Map.new(fn
+            {k, %{"value" => v}} -> {k, v}
+            {k, v} -> {k, v}
+          end)
+        end)
 
-    Enum.map(rows, fn row ->
-      vars
-      |> Enum.zip(row)
-      |> Map.new(fn
-        {k, %{"value" => v}} -> {k, v}
-        {k, v} -> {k, v}
-      end)
-    end)
+      {out, code} ->
+        {:error, {:glaw_exit, code, out}}
+    end
   end
 
   def list_prop(graph, iri, prop) do

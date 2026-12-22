@@ -1,4 +1,5 @@
 # Bench: Standing.receipt_cached/2 vs Standing.receipt/2 across evidence sizes.
+# Honest standing: PARTIAL_ALIVE, ga_eligible = false, crypto_mode = "SHA-512-CHAIN-PHASE0", DCAT = false.
 #
 # For each size (100 / 1k / 10k events):
 #   * raw (miss) cost of receipt_cached/2 — receipt/2 work + identity + insert
