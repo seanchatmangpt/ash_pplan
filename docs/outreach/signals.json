@@ -1,0 +1,87 @@
+{
+  "repo": "ash_pplan",
+  "path": "/Users/sac/ash_pplan",
+  "head": "930e645",
+  "standing": "PARTIAL_ALIVE",
+  "stack": [
+    "Elixir/OTP",
+    "Ash (~> 3.0)",
+    "AshStateMachine (~> 0.2.13)",
+    "Reactor (~> 1.0)",
+    "RDF/SHACL (P-PLAN/PROV-O)",
+    "WASM (planlaw-slice-v1)"
+  ],
+  "signals": [
+    {
+      "id": "ASH_PPLAN-01",
+      "kind": "refusal_code",
+      "title": "Typed 49-code Planlaw ABI refusal registry (0xE501-0xE90D) and 32-opcode wire codec",
+      "evidence_path": "lib/ash_pplan/planlaw/codec.ex:101",
+      "buyer_segment": "DoD_SBIR",
+      "trigger": "ATO / STIG / CNSA 2.0 cryptographic-hygiene review or DoD SBIR evaluation requiring deterministic, fail-closed refusal codes instead of silent fallback or untyped exceptions",
+      "claim_defensible": "Pure-Elixir wire codec (zero JSON, zero ambient wall clock) enumerates 32 opcodes (0x0301-0x0320) and 49 typed refusal entries (0xE501-0xE90D), including 0xE811 (:seal_tamper), 0xE820-0xE824 (crypto downgrade, NSS prohibited algorithm, non-HSM LMS signing, standalone lattice, crypto profile mismatch), 0xE880 (:blank_node_forbidden), 0xE882 (:digest_mismatch), 0xE895 (:ambient_clock_forbidden), and 0xE90D (:wasm_soak_page_growth), aligning error semantics with structured fail-closed interface controls.",
+      "cta": "15-min codec walkthrough: inspect lib/ash_pplan/planlaw/codec.ex lines 43-151 and run the local planlaw court test suite in an offline checkout."
+    },
+    {
+      "id": "ASH_PPLAN-02",
+      "kind": "conformance_court",
+      "title": "Exact-triple ontology conformance gate and pack byte-equality court",
+      "evidence_path": "bin/conform",
+      "buyer_segment": "Compliance",
+      "trigger": "Schema/policy drift audit finding where copied specifications diverge from canonical governance artifacts or silently parse to near-empty graphs",
+      "claim_defensible": "bin/conform enforces an exact RDF triple count (EXACT_TRIPLES = 2151, 0 blank nodes) against ontology.ttl via ggen law validate (SHACL/N3 rules), requires real-file byte-identical copies in COPY_PACKS, pins OVERLAY_PACKS by SHA-256, and emits a typed refusal for any unregistered priv/ggen/*/ontology.ttl rather than skipping it.",
+      "cta": "Reproducible artifact check: run ./bin/conform --json on a checkout with ggen/rdflib installed and inspect the 2151-triple and pack-digest output."
+    },
+    {
+      "id": "ASH_PPLAN-03",
+      "kind": "falsifier",
+      "title": "Non-vacuous SHACL/GraphLaw mutation falsifier suite",
+      "evidence_path": "bin/conform-falsify",
+      "buyer_segment": "Compliance",
+      "trigger": "Internal audit or third-party assessor challenging whether automated validation gates actually reject invalid policies rather than passing vacuously",
+      "claim_defensible": "bin/conform-falsify mutates a scratch copy of ontology.ttl with 15 core MUTATIONS plus paired SHAPE_MUTATIONS and checks both that the canonical shape refuses each counterexample and that weakening the target shape clause admits it (non-vacuity check). Historical local receipt receipts/release_v26_12_18_phase0.toml recorded 42 counterexamples refused and 27 non-vacuous at commit c987d660.",
+      "cta": "15-min verification review: walk through bin/conform-falsify paired mutations and execute ./bin/conform-falsify against a scratch checkout."
+    },
+    {
+      "id": "ASH_PPLAN-04",
+      "kind": "architecture_control",
+      "title": "Guarded durable run ledger, absorbing terminal states, and fail-closed WAL integrity",
+      "evidence_path": "lib/ash_pplan/reactor/durable/engine.ex:93",
+      "buyer_segment": "Platform",
+      "trigger": "Production incident, reliability review, or SOX/SOC 2 workflow audit asking why a cancelled/failed job re-ran, overwrote terminal status, or silently loaded a corrupt log",
+      "claim_defensible": "AshPPlan.Reactor.Durable.Engine enforces lease-claimed attempts with guarded transitions from AshPPlan.Reactor.Durable.Status (terminal states :completed, :failed, :cancelled are absorbing and never re-run; late attempts cannot overwrite :cancelling/:unwinding). Store.Wal frames entries with CRC32 and fails closed on mid-stream corruption ({:wal_integrity, detail}) without requiring Postgres or Oban.",
+      "cta": "15-min architecture review: trace Status.@allowed in lib/ash_pplan/reactor/durable/status.ex and Store.Wal's CRC32 recovery policy in lib/ash_pplan/reactor/durable/store/wal.ex."
+    },
+    {
+      "id": "ASH_PPLAN-05",
+      "kind": "architecture_control",
+      "title": "Server-side handler pinning and allowlisted plan execution at the Ash action boundary",
+      "evidence_path": "lib/ash_pplan/action/run.ex:186",
+      "buyer_segment": "CISO",
+      "trigger": "Pentest finding or AppSec review flagging dynamic dispatch / caller-controlled module execution or unauthorized workflow actuation through API parameters",
+      "claim_defensible": "AshPPlan.Action.Run pins :handlers on the server (refusing caller-supplied :handlers with :handlers_argument_refused), enforces a :plans IRI allowlist (:plan_not_allowed), runs optional InputAdmission before compilation, forces async?: false inside Ash transactions, and separates planning/evidence modules (e.g., AshPPlan.FrontierEvidence) at a CONSTRUCT ceiling with no actuation authority.",
+      "cta": "15-min AppSec boundary check: inspect lib/ash_pplan/action/run.ex lines 63-193 and lib/ash_pplan/frontier_evidence.ex lines 12-43."
+    },
+    {
+      "id": "ASH_PPLAN-06",
+      "kind": "receipt",
+      "title": "SHA-512 local court and soak receipts with red-witness coverage (non-GA, prior heads)",
+      "evidence_path": "receipts/wave_v26_12_18_D_seal.toml",
+      "buyer_segment": "CISO",
+      "trigger": "Vendor security questionnaire or change-control review requesting reproducible, digest-bound test evidence for runtime stability and negative-path verification",
+      "claim_defensible": "receipts/wave_v26_12_18_D_seal.toml binds SHA-512 ni:///sha-512; artifact digests to commit 6ba27870, recording 35/35 planlaw court tests passing, 24/24 red witnesses (RW-APPL-01..24), 1593/0 fast-tier tests (1383 excluded), and a 100,000-call WASM soak with zero page growth (676 -> 676, guarded by 0xE90D) with ga_eligible = false.",
+      "cta": "Evidence review: compare the SHA-512 digests in receipts/wave_v26_12_18_D_seal.toml and release-receipt.json against local file hashes, and note the exact-head CI gap to close before ALIVE standing."
+    }
+  ],
+  "known_limits": [
+    "Standing is PARTIAL_ALIVE, not ALIVE: no exact-head CI observation exists for current HEAD 930e645. Sealed receipts are local-only and pinned to earlier commits (release-receipt.json: 6ae397fe; receipts/release_v26_12_18_phase0.toml: c987d660; receipts/wave_v26_12_18_D_seal.toml: 6ba27870); receipt label ALIVE_PHASE0 in those TOMLs is a local phase label with ga_eligible = false, not canonical ALIVE standing.",
+    "Dependency audit currency: mix hex.audit was not re-run at HEAD 930e645. Historical archived receipts (receipts/archive/publish-matrix-2026-10-01.md, receipts/archive/gate-bin-gate-2026-10-04.md) recorded prior advisories (ash 3.33.1 EEF-CVE-2026-93477 / EEF-CVE-2026-86338, lazy_html 0.1.12 EEF-CVE-2026-92106, earmark 1.4.49 EEF-CVE-2026-48591); while mix.lock now pins ash 3.39.1, lazy_html 0.1.16, mint 1.11.0, and igniter 0.9.0, current transitive advisories remain unverified until mix hex.audit runs at exact head.",
+    "External verification oracles may be offline/absent on a minimal checkout: ./bin/conform and ./bin/conform-falsify require ggen/rdflib/pyshacl; differential TLA+/TLC checking requires tla2tools 1.7.4 (bin/fetch-tlc); graphlaw main CLI is recorded as MISSING_LOCAL (GAP-APPL-12) in receipts/release_v26_12_18_phase0.toml.",
+    "Stale pin and quarantined backlog: receipts/release_v26_12_18_phase0.toml notes receipts/wave_W3_seal.toml carries a stale WASM size pin (792103 B vs 179864 B on disk) and lists Horizon-2 quarantined items (GAP-APPL-01, GAP-APPL-05, GAP-APPL-08, GAP-APPL-12, GAP-APPL-13, SWAP_TO_HEX_ON_RELEASE). The earlier phase0 receipt also recorded 5 0xE50E failures in test/courts/planlaw_integration_court_test.exs prior to Wave D (wave_v26_12_18_D_seal.toml later recorded 35/0 passing at 6ba27870).",
+    "No clustered durable store ships: Store.Ets is in-memory single-node; Store.Dets (:dets.sync/1 per mutating call) and Store.Wal (CRC32-framed append log) are single-node local files. External effects remain at-least-once across a crash between side effect and checkpoint unless callers pass context.durable_intent_token as an external idempotency key.",
+    "No automatic definition versioning or persistent wakeup scheduler: AshPPlan.Scheduler is in-memory Process.send_after/3 (no Oban/Postgres). Host code owns background wakeup polling and manual migration correspondence.",
+    "Fresh-clone dev/test dependencies & Hex status: mix.exs references sibling path checkouts (../ex4pm, ../ash_ex4pm, ../pm4exunit) and vendored vendor/reactor_process; Hex publication availability for version 26.12.18 is unverified per docs/OUTREACH_BRIEF.md.",
+    "Control-plane ceiling only: FOND, ControlPlane, FrontierEvidence, ProcessEvidence, PolicyDriver, Counterfactual, Migration, SA2A, and ReleaseReceipt operate at observe/select/construct ceilings and grant no DO/actuation authority."
+  ],
+  "outbound_brief": "ash_pplan (v26.12.18, MIT, Elixir ~> 1.17, head 930e645, standing PARTIAL_ALIVE) is a P-PLAN/PROV-O control plane over Ash, AshStateMachine, and Reactor with no Postgres or Oban dependency. For teams facing audit, ATO, or reliability reviews on multi-step workflows, it ships concrete, inspectable enforcement controls: a 49-code typed refusal registry in lib/ash_pplan/planlaw/codec.ex (covering crypto downgrade, seal tamper, blank nodes, and ambient clock checks), exact-triple RDF/SHACL conformance and non-vacuous mutation falsifiers (bin/conform and bin/conform-falsify), server-side handler pinning and plan allowlisting at the Ash action boundary (lib/ash_pplan/action/run.ex), and a guarded durable run ledger with absorbing terminal states and CRC32-checked WAL integrity (lib/ash_pplan/reactor/durable/engine.ex, store/wal.ex). All claims are bounded: standing is PARTIAL_ALIVE (no exact-head CI at 930e645, local-only receipts bound to prior commits 6ae397fe/c987d660/6ba27870, ga_eligible = false), mix hex.audit must be re-run at exact head to verify transitive advisories, shipped durable stores are single-node only, external side effects are at-least-once without caller idempotency keys, and external oracles (ggen, TLC 1.7.4) are required for full verification."
+}
