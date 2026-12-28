@@ -158,6 +158,10 @@ defmodule AshPPlan.AutonomicLoop do
   @spec validate_loop_transition(term(), term(), term(), term(), term()) ::
           :ok | {:error, refusal_code()}
   def validate_loop_transition(from_stage, to_stage, from_epoch, to_epoch, kappa) do
-    validate_transition(from_stage, to_stage, from_epoch, to_epoch, kappa)
+    if is_integer(from_stage) and is_integer(to_stage) do
+      validate_transition(from_stage, to_stage, from_epoch, to_epoch, kappa)
+    else
+      {:error, @e501_bad_envelope}
+    end
   end
 end
