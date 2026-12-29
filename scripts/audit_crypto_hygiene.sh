@@ -1,15 +1,16 @@
 #!/bin/sh
 # 0xE820 Crypto Hygiene Guillotine:
-# Refuses active banned legacy cryptography (SHA-256, SHA-384, BLAKE3, MD5,
-# ML-DSA-65, ML-KEM-768, RSA, ECDSA-P256) across lib/, priv/, ontology.ttl,
-# ontology/, and IMPLEMENTATION_EXECUTION_ORDER.toml.
+# Refuses active banned legacy cryptography (SHA-256, BLAKE3, MD5, ML-DSA-65,
+# ML-KEM-768, RSA, ECDSA-P256) across lib/, priv/, ontology.ttl, ontology/,
+# and IMPLEMENTATION_EXECUTION_ORDER.toml. SHA-384 and SHA-512 are permitted
+# under CNSA 2.0 FAQ v2.2 profile 0x0014.
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 export PATH
 
-PATTERN='BLAKE3|SHA-?256|SHA-?384|ML-DSA-65|ML-KEM-768|ECDSA-P256|\bRSA\b|:sha256|:sha384|:md5|"sha256"|"sha384"|"blake3"|sha256:|ni:///sha-256'
+PATTERN='BLAKE3|SHA-?256|ML-DSA-65|ML-KEM-768|ECDSA-P256|\bRSA\b|:sha256|:md5|"sha256"|"blake3"|sha256:|ni:///sha-256'
 
 # Scan active Elixir source files in lib/, masking ONLY the explicit refusal ban-list
 # module attributes (@banned_algs in chronon/gate.ex, @banned_primitives in chronon/dflss_dmedi.ex).

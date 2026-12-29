@@ -53,7 +53,7 @@ The following constructs MUST remain symbolic-only until allocated via `HEX-REG-
 
 HFP2 guards MUST NOT bind or emit any of the following five codes:
 
-- `0xE201` (unregistered; cross-spec collision in `sjira`)
+- `0xE201` (active `ERR_DFLSS_LEASE_EXPIRED_OR_REPLAYED`, `spec = "S086"` in `refusal_registry.toml:1799-1804`; MUST NOT be bound to `hfp2:PlanningGuard`)
 - `0xE501` (`foreign_do_not_emit` — `planlaw:0xE501`)
 - `0xE502` (`foreign_do_not_emit` — `planlaw:0xE502`, pending X-lane move)
 - `0xE503` (`foreign_do_not_emit` — `planlaw:0xE503`)

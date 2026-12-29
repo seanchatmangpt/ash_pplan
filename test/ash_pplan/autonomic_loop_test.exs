@@ -152,9 +152,20 @@ defmodule AshPPlan.AutonomicLoopTest do
 
     test "enforces strict 6-step precedence across conflicting violations" do
       # Step 1 (stage bounds) precedes Step 2 (kappa) and Step 3 (zero epoch).
-      for {from_stage, to_stage} <- [{0, 1}, {1, 0}, {5, 6}, {6, 1}, {0, 6}, {255, 2}] do
+      for {from_stage, to_stage} <- [
+            {0, 1},
+            {1, 0},
+            {5, 6},
+            {6, 1},
+            {0, 6},
+            {255, 2},
+            {1, 255}
+          ] do
         assert {:error, @e547} = AutonomicLoop.validate_transition(from_stage, to_stage, 0, 0, 0)
       end
+
+      # Step 1 (stage bounds) precedes Step 5 (epoch mismatch) and kappa != 1.
+      assert {:error, @e547} = AutonomicLoop.validate_transition(5, 6, 1, 2, 2)
 
       # Step 2 (kappa bounds) precedes Step 3 (zero epoch), Step 5 (0xE812), and Step 6 (0xE547).
       for bad_kappa <- [0, 4, 255] do
@@ -162,9 +173,13 @@ defmodule AshPPlan.AutonomicLoopTest do
         assert {:error, @e501} = AutonomicLoop.validate_transition(1, 4, 0, 0, bad_kappa)
       end
 
-      # Step 3 (zero epoch) precedes Step 6 (in-range causal jump).
+      # Step 3 (zero epoch) precedes Step 5 (3->4 kappa == 2 -> 0xE812) and Step 6 (in-range causal jump).
+      assert {:error, @e546} = AutonomicLoop.validate_transition(3, 4, 0, 0, 2)
       assert {:error, @e546} = AutonomicLoop.validate_transition(1, 4, 0, 1, 1)
       assert {:error, @e546} = AutonomicLoop.validate_transition(1, 4, 1, 0, 1)
+
+      # Step 4 (5->1 wrap epoch increment) refuses stale epoch even with kappa == 2.
+      assert {:error, @e546} = AutonomicLoop.validate_transition(5, 1, 1, 1, 2)
 
       # Step 5 (epoch equality) precedes Step 5 (3->4 kappa == 1).
       assert {:error, @e546} = AutonomicLoop.validate_transition(3, 4, 1, 2, 2)

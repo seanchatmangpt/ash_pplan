@@ -263,6 +263,11 @@ defmodule AshPPlan.StandingTest do
       {:ok, bad_chain} = Chain.build_sealed([{"e1", "t", "ALIVE"}], "seal", "ALIVE", bad_subject)
       refute Chain.verify(bad_chain)
     end
+
+    {:ok, d0} = Chain.append_pending([], "dup-id", "s", "act")
+    {:ok, d1} = Chain.append_outcome(d0, "dup-id", "ALIVE", "s", "act")
+    {:ok, d2} = Chain.seal(d1, "seal", "ALIVE", "s")
+    refute Chain.verify(d2)
   end
 
   test "Ladder climbs single-rung to VERIFIED, stops at first gap, re-admits, and refuses illegal claims" do

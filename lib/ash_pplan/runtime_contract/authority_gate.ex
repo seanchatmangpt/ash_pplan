@@ -9,7 +9,17 @@ defmodule AshPPlan.RuntimeContract.AuthorityGate do
   @moduledoc false
   @allowed_action "CONSTRUCT"
 
-  def authorize(%{action: @allowed_action, policy: policy}) when not is_nil(policy), do: :ok
+  def authorize(%{action: @allowed_action, policy: policy})
+      when (is_binary(policy) and byte_size(policy) > 0) or
+             (is_atom(policy) and not is_boolean(policy) and not is_nil(policy)) or
+             (is_map(policy) and map_size(policy) > 0) do
+    if is_binary(policy) and String.trim(policy) == "" do
+      {:error, {:refused, :authority, @allowed_action}}
+    else
+      :ok
+    end
+  end
+
   def authorize(%{action: action}), do: {:error, {:refused, :authority, action}}
   def authorize(_), do: {:error, {:refused, :authority, :missing_action}}
 end

@@ -90,7 +90,7 @@ delta (`delta_s = []`):
 | `RW-APPL-13` | `FixedOd` branch-sync conflict (`0xE906`), negative STN cycle (`0xE50B`/`0xE50E`), CBF collapse (`0xE514`) | `0xE906`, `0xE50B`, `0xE50E`, `0xE514` | `Planner.FixedOd`, `Reactor.Replan` |
 | `RW-APPL-14` | Ambient clock under hermetic quarantine (`0xE895`) & fuel/state caps (`0xE508`/`0xE507`) | `0xE895`, `0xE508`, `0xE507` | `Durable.Clock`, `Planner.Reactive` |
 | `RW-APPL-15` | WASM soak linear-memory page growth (`0xE90D`) & `v26.12.18` manifest bounds drift (`0xE811`) | `0xE90D`, `0xE811` | `Adapter.Wasmex.memory_pages/1`, `Manifest.verify/1` |
-| `RW-APPL-16` | Banned legacy crypto algorithms (`SHA-256`, `SHA-384`, `BLAKE3`, `ML-DSA-65`, `RSA`, `ECDSA-P256`) | `0xE820` | `AshPPlan.Chronon.Gate`, `scripts/audit_crypto_hygiene.sh` |
+| `RW-APPL-16` | Banned legacy crypto algorithms (`SHA-256`, `BLAKE3`, `ML-DSA-65`, `RSA`, `ECDSA-P256`; CNSA 2.0 FAQ v2.2 profile `0x0014` permits `SHA-384` alongside `SHA-512`, house default `SHA-512`) | `0xE820` | `AshPPlan.Chronon.Gate`, `scripts/audit_crypto_hygiene.sh` |
 | `RW-APPL-17` | Turtle blank nodes (`0xE880`) and DCAT / private HTTP IRIs (`0xE881`) | `0xE880`, `0xE881` | `AshPPlan.Chronon.Gate`, `Manifest`, `scripts/audit_blank_nodes.sh` |
 | `RW-APPL-18` | Malformed or 1-char mismatched `ni:///sha-512;` URI pin | `0xE882` | `AshPPlan.Planlaw.verify_ni_artifact/1`, `Manifest.verify/1` |
 | `RW-APPL-19` | Unported opcodes (`0x0306`, `0x0317`) and `planlaw_seal` on `179,864 B` zero-alloc wafer | `0xE50E` | `AshPPlan.Planlaw.Engine`, `planlaw_wasm.wasm` |
@@ -135,7 +135,7 @@ delta (`delta_s = []`):
 
 | Script | Code | Scope Enforced |
 |---|---|---|
-| [`scripts/audit_crypto_hygiene.sh`](../../../scripts/audit_crypto_hygiene.sh) | `0xE820` | `0` active banned-crypto hits (`SHA-256`, `SHA-384`, `BLAKE3`, `MD5`, `ML-DSA-65`, `ML-KEM-768`, `RSA`, `ECDSA-P256`) repo-wide |
+| [`scripts/audit_crypto_hygiene.sh`](../../../scripts/audit_crypto_hygiene.sh) | `0xE820` | `0` active banned-crypto hits (`SHA-256`, `BLAKE3`, `MD5`, `ML-DSA-65`, `ML-KEM-768`, `RSA`, `ECDSA-P256`) repo-wide (CNSA 2.0 FAQ v2.2 profile `0x0014` permits `SHA-384` alongside `SHA-512`, house default `SHA-512`) |
 | [`scripts/audit_ambient_clock.sh`](../../../scripts/audit_ambient_clock.sh) | `0xE895` | `0` unguarded `DateTime.utc_now` / `NaiveDateTime.utc_now` / `System.system_time` / `System.os_time` / `:os.timestamp` in `lib/` outside `clock.ex` |
 | [`scripts/audit_blank_nodes.sh`](../../../scripts/audit_blank_nodes.sh) | `0xE880` | `rapper -i turtle -o ntriples` `0` blank nodes across all `.ttl` files |
 | [`scripts/validate_stage2_rubric.py`](../../../scripts/validate_stage2_rubric.py) | `0xE811` / `0xE812` | `7/7 PASS` (`179,864 B` wafer, `169 <= 192` pages, `36 <= 64` traps, `ggen 26.11.5`, 1-byte drift falsifier) |

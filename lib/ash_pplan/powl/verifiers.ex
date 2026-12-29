@@ -1,3 +1,56 @@
+defmodule AshPPlan.POWL.Verifiers.Helpers do
+  @moduledoc false
+
+  alias Spark.Error.DslError
+
+  @spec verify_with(map(), (map() -> [DslError.t()]), String.t()) ::
+          :ok | {:error, DslError.t()}
+  def verify_with(dsl_state, violations_fn, heading) do
+    case violations_fn.(dsl_state) do
+      [] -> :ok
+      [single] -> {:error, single}
+      [first | _] = many -> {:error, combine_errors(first, many, heading)}
+    end
+  end
+
+  @spec combine_errors(DslError.t(), [DslError.t()], String.t()) :: DslError.t()
+  def combine_errors(%DslError{} = first, errors, heading) do
+    joined =
+      errors
+      |> Enum.with_index(1)
+      |> Enum.map_join("\n", fn {%DslError{message: msg}, idx} -> "#{idx}. #{msg}" end)
+
+    DslError.exception(
+      module: first.module,
+      path: first.path,
+      message: "#{heading} (#{length(errors)} violation(s)):\n#{joined}"
+    )
+  end
+
+  @spec nested_steps(struct()) :: [struct()]
+  def nested_steps(%{__struct__: Reactor.Dsl.Switch} = switch) do
+    match_steps =
+      switch
+      |> Map.get(:matches, [])
+      |> Enum.flat_map(&Map.get(&1, :steps, []))
+
+    default_steps =
+      case Map.get(switch, :default) do
+        nil -> []
+        default -> Map.get(default, :steps, [])
+      end
+
+    match_steps ++ default_steps
+  end
+
+  def nested_steps(step) when is_struct(step) do
+    case Map.get(step, :steps) do
+      list when is_list(list) -> list
+      _ -> []
+    end
+  end
+end
+
 defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
   @moduledoc """
   Compile-time `Spark.Dsl.Verifier` and Ring-1 runtime admission verifier enforcing
@@ -7,10 +60,11 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
      (`:a2a`, `:mcp`, `:external_agent`, or `AshPPlan.Reactor.Steps.Await`) are
      admitted only at explicit `:frontier` boundaries and never inside interior
      execution blocks (`map`, `around`, transactions, or interior-marked slots).
-  2. `G_VAULT` stripping & non-disclosure (`0xE549`): outbound external agent
-     bindings and triples MUST NOT carry `G_VAULT` triples, keys, or non-zero
-     vault bytes (`strip_g_vault/1` strips before boundary egress; unstripped
-     contamination fails closed with `0xE549`).
+  2. `G_VAULT` stripping & non-disclosure (`0xE597`, `ANONYMITY_ZERO_EGRESS_BREACH`;
+     alias of reserved `0xE549`): outbound external agent bindings and triples
+     MUST NOT carry `G_VAULT` triples, keys, or non-zero vault bytes
+     (`strip_g_vault/1` strips before boundary egress; unstripped contamination
+     fails closed with `0xE597`).
 
   100% pure Elixir (`FMAM_POPCORN=1` compatible, zero ambient clock, zero crypto).
   """
@@ -18,7 +72,10 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
   use Spark.Dsl.Verifier
 
   alias AshPPlan.POWL.Dsl
+  alias AshPPlan.POWL.Verifiers.Helpers
   alias Spark.Error.DslError
+
+  @combined_heading "0xE898_FRONTIER_ACTION_BINDING: POWL 2.0 action binding verification failed"
 
   @external_transports [:a2a, :mcp, :external_agent, "a2a", "mcp", "external_agent"]
   @external_prefixes ["a2a.", "mcp.", "external.", "agent."]
@@ -31,13 +88,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
 
   @impl Spark.Dsl.Verifier
   @spec verify(map()) :: :ok | {:error, DslError.t()}
-  def verify(dsl_state) do
-    case violations(dsl_state) do
-      [] -> :ok
-      [single] -> {:error, single}
-      [first | _] = many -> {:error, combine_errors(first, many)}
-    end
-  end
+  def verify(dsl_state), do: Helpers.verify_with(dsl_state, &violations/1, @combined_heading)
 
   @doc """
   Returns all POWL 2.0 action-binding violations on `dsl_state` as
@@ -57,15 +108,16 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
 
   @doc """
   Verify a single action-binding map or step specification against frontier-only
-  admission (`0xE898`) and `G_VAULT` non-disclosure (`0xE549`).
+  admission (`0xE898`) and `G_VAULT` non-disclosure (`0xE597`,
+  `ANONYMITY_ZERO_EGRESS_BREACH`; alias of reserved `0xE549`).
 
   Options:
   - `:strip_vault` (boolean, default `false`): when `true`, strips `G_VAULT` keys
     and triples before returning `{:ok, sanitized}`; when `false` (default), any
-    `G_VAULT` contamination fails closed with `{:error, :"0xE549", reason}`.
+    `G_VAULT` contamination fails closed with `{:error, :"0xE597", reason}`.
   """
   @spec verify_binding(map(), keyword()) ::
-          {:ok, map()} | {:error, :"0xE898" | :"0xE549", String.t()}
+          {:ok, map()} | {:error, :"0xE898" | :"0xE597", String.t()}
   def verify_binding(binding, opts \\ []) when is_map(binding) and is_list(opts) do
     with {:ok, clean_binding} <-
            check_or_strip_vault(binding, Keyword.get(opts, :strip_vault, false)),
@@ -75,11 +127,11 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
   end
 
   @doc """
-  Verify a list of step/binding maps in sequence (`0xE898` / `0xE549`), returning
+  Verify a list of step/binding maps in sequence (`0xE898` / `0xE597`), returning
   `{:ok, verified_steps}` or the first typed refusal.
   """
   @spec verify_steps([map()], keyword()) ::
-          {:ok, [map()]} | {:error, :"0xE898" | :"0xE549", String.t()}
+          {:ok, [map()]} | {:error, :"0xE898" | :"0xE597", String.t()}
   def verify_steps(steps, opts \\ []) when is_list(steps) and is_list(opts) do
     Enum.reduce_while(steps, {:ok, []}, fn step, {:ok, acc} ->
       case verify_binding(step, opts) do
@@ -95,10 +147,11 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
 
   @doc """
   Admit an external agent step at `boundary` (`:frontier` required) after enforcing
-  `G_VAULT` non-disclosure (`0xE549`) and frontier-only placement (`0xE898`).
+  `G_VAULT` non-disclosure (`0xE597`, alias of reserved `0xE549`) and
+  frontier-only placement (`0xE898`).
   """
   @spec admit_frontier_step(map(), atom(), keyword()) ::
-          {:ok, map()} | {:error, :"0xE898" | :"0xE549", String.t()}
+          {:ok, map()} | {:error, :"0xE898" | :"0xE597", String.t()}
   def admit_frontier_step(step, boundary, opts \\ [])
       when is_map(step) and is_atom(boundary) and is_list(opts) do
     step
@@ -109,7 +162,8 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
 
   @doc """
   Strip `G_VAULT` keys, triples, and vault byte counters from an outbound external
-  agent binding or payload (`0xE549`). Returns `{:ok, stripped_map, %{stripped_count: n}}`.
+  agent binding or payload (`0xE597`, alias of reserved `0xE549`). Returns
+  `{:ok, stripped_map, %{stripped_count: n}}`.
   """
   @spec strip_g_vault(map()) :: {:ok, map(), %{stripped_count: non_neg_integer()}}
   def strip_g_vault(bundle) when is_map(bundle) do
@@ -141,7 +195,8 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
               dsl_error(
                 cfg.module,
                 step_path,
-                "0xE549_G_VAULT_LEAK: Step `#{inspect(name)}` carries unstripped `G_VAULT` data across an action binding."
+                # Alias of reserved_no_emit 0xE549 (G_VAULT_LEAK)
+                "0xE597_ANONYMITY_ZERO_EGRESS_BREACH: Step `#{inspect(name)}` carries unstripped `G_VAULT` data across an action binding."
               )
               | errs
             ]
@@ -160,7 +215,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
             errs
         end
 
-      check_reactor_bindings(errs, cfg, nested_steps(step), step_path, step_interior?)
+      check_reactor_bindings(errs, cfg, Helpers.nested_steps(step), step_path, step_interior?)
     end)
   end
 
@@ -176,7 +231,8 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
             dsl_error(
               cfg.module,
               path,
-              "0xE549_G_VAULT_LEAK: Workflow step `#{inspect(name)}` carries unstripped `G_VAULT` data."
+              # Alias of reserved_no_emit 0xE549 (G_VAULT_LEAK)
+              "0xE597_ANONYMITY_ZERO_EGRESS_BREACH: Workflow step `#{inspect(name)}` carries unstripped `G_VAULT` data."
             )
             | errs
           ]
@@ -223,7 +279,9 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
     {:ok, stripped, _meta} = strip_g_vault(binding)
 
     if vault_contaminated?(stripped) do
-      {:error, :"0xE549", "G_VAULT contamination persisted after stripping (0xE549)"}
+      # Alias of reserved_no_emit 0xE549 (G_VAULT_LEAK)
+      {:error, :"0xE597",
+       "ANONYMITY_ZERO_EGRESS_BREACH: G_VAULT contamination persisted after stripping (0xE597)"}
     else
       {:ok, stripped}
     end
@@ -231,7 +289,9 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
 
   defp check_or_strip_vault(binding, false) do
     if vault_contaminated?(binding) do
-      {:error, :"0xE549", "unstripped G_VAULT data forbidden on POWL 2.0 action binding (0xE549)"}
+      # Alias of reserved_no_emit 0xE549 (G_VAULT_LEAK)
+      {:error, :"0xE597",
+       "ANONYMITY_ZERO_EGRESS_BREACH: unstripped G_VAULT data forbidden on POWL 2.0 action binding (0xE597)"}
     else
       {:ok, binding}
     end
@@ -378,44 +438,8 @@ defmodule AshPPlan.POWL.Verifiers.VerifyPowl2ActionBinding do
   defp to_string_safe(k) when is_binary(k), do: k
   defp to_string_safe(k), do: inspect(k)
 
-  defp nested_steps(%{__struct__: Reactor.Dsl.Switch} = switch) do
-    match_steps =
-      switch
-      |> Map.get(:matches, [])
-      |> Enum.flat_map(&Map.get(&1, :steps, []))
-
-    default_steps =
-      case Map.get(switch, :default) do
-        nil -> []
-        default -> Map.get(default, :steps, [])
-      end
-
-    match_steps ++ default_steps
-  end
-
-  defp nested_steps(step) when is_struct(step) do
-    case Map.get(step, :steps) do
-      list when is_list(list) -> list
-      _ -> []
-    end
-  end
-
   defp dsl_error(module, path, message) do
     DslError.exception(module: module, path: path, message: message)
-  end
-
-  defp combine_errors(%DslError{} = first, errors) do
-    joined =
-      errors
-      |> Enum.with_index(1)
-      |> Enum.map_join("\n", fn {%DslError{message: msg}, idx} -> "#{idx}. #{msg}" end)
-
-    DslError.exception(
-      module: first.module,
-      path: first.path,
-      message:
-        "0xE898_FRONTIER_ACTION_BINDING: POWL 2.0 action binding verification failed (#{length(errors)} violation(s)):\n#{joined}"
-    )
   end
 end
 
@@ -430,7 +454,10 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
 
   alias AshPPlan.POWL.Dsl
   alias AshPPlan.POWL.Dsl.Transition
+  alias AshPPlan.POWL.Verifiers.Helpers
   alias Spark.Error.DslError
+
+  @combined_heading "POWL 2.0 Saga completeness verification failed"
 
   @silent_reactor_structs [
     Reactor.Dsl.Debug,
@@ -467,13 +494,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
 
   @impl Spark.Dsl.Verifier
   @spec verify(map()) :: :ok | {:error, DslError.t()}
-  def verify(dsl_state) do
-    case violations(dsl_state) do
-      [] -> :ok
-      [single] -> {:error, single}
-      [first | _] = many -> {:error, combine_errors(first, many)}
-    end
-  end
+  def verify(dsl_state), do: Helpers.verify_with(dsl_state, &violations/1, @combined_heading)
 
   @doc """
   Returns all Saga completeness and security quarantine violations as
@@ -524,7 +545,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
           errs
         end
 
-      check_authorize_quarantine(errs, cfg, nested_steps(step), step_path)
+      check_authorize_quarantine(errs, cfg, Helpers.nested_steps(step), step_path)
     end)
   end
 
@@ -626,7 +647,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
 
       errs = verify_single_reactor_step(errs, cfg, step, transition, step_path, in_tx?)
       child_in_tx? = in_tx? or step.__struct__ == Ash.Reactor.Dsl.Transaction
-      check_reactor_saga_steps(errs, cfg, nested_steps(step), step_path, child_in_tx?)
+      check_reactor_saga_steps(errs, cfg, Helpers.nested_steps(step), step_path, child_in_tx?)
     end)
   end
 
@@ -653,7 +674,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
         verify_map_container(errs, cfg, step, declared_silent?, path)
 
       declared_silent? and mod in @container_structs and
-          Enum.any?(nested_steps(step), &mutating_tree?/1) ->
+          Enum.any?(Helpers.nested_steps(step), &mutating_tree?/1) ->
         [
           dsl_error(
             cfg.module,
@@ -678,7 +699,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
         verify_compose_reversibility(errs, cfg, step, path)
 
       mod == Reactor.Dsl.Recurse ->
-        verify_recurse_reversibility(errs, cfg, step, path)
+        delegate_recurse_reversibility(errs, cfg, step, path)
 
       declared_silent? ->
         errs
@@ -690,7 +711,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
 
   defp verify_map_container(errs, cfg, step, declared_silent?, path) do
     name = Map.fetch!(step, :name)
-    nested = nested_steps(step)
+    nested = Helpers.nested_steps(step)
 
     cond do
       declared_silent? and Enum.any?(nested, &mutating_tree?/1) ->
@@ -719,7 +740,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
   end
 
   defp mutating_tree?(step) when is_struct(step) do
-    step.__struct__ in @mutating_ash_structs or Enum.any?(nested_steps(step), &mutating_tree?/1)
+    step.__struct__ in @mutating_ash_structs or Enum.any?(Helpers.nested_steps(step), &mutating_tree?/1)
   end
 
   defp mutating_tree?(_other), do: false
@@ -1089,7 +1110,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
     verify_child_reactor_saga(errs, cfg, Map.get(compose, :reactor), path ++ [:reactor], name)
   end
 
-  defp verify_recurse_reversibility(errs, cfg, recurse, path) do
+  defp delegate_recurse_reversibility(errs, cfg, recurse, path) do
     name = Map.fetch!(recurse, :name)
     verify_child_reactor_saga(errs, cfg, Map.get(recurse, :reactor), path ++ [:reactor], name)
   end
@@ -1370,28 +1391,6 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
     end
   end
 
-  defp nested_steps(%{__struct__: Reactor.Dsl.Switch} = switch) do
-    match_steps =
-      switch
-      |> Map.get(:matches, [])
-      |> Enum.flat_map(&Map.get(&1, :steps, []))
-
-    default_steps =
-      case Map.get(switch, :default) do
-        nil -> []
-        default -> Map.get(default, :steps, [])
-      end
-
-    match_steps ++ default_steps
-  end
-
-  defp nested_steps(step) when is_struct(step) do
-    case Map.get(step, :steps) do
-      list when is_list(list) -> list
-      _ -> []
-    end
-  end
-
   defp has_powl_extension?(mod) do
     AshPPlan.POWL.Extension in Spark.extensions(mod)
   rescue
@@ -1400,20 +1399,6 @@ defmodule AshPPlan.POWL.Verifiers.VerifySagaCompleteness do
 
   defp dsl_error(module, path, message) do
     DslError.exception(module: module, path: path, message: message)
-  end
-
-  defp combine_errors(%DslError{} = first, errors) do
-    joined =
-      errors
-      |> Enum.with_index(1)
-      |> Enum.map_join("\n", fn {%DslError{message: msg}, idx} -> "#{idx}. #{msg}" end)
-
-    DslError.exception(
-      module: first.module,
-      path: first.path,
-      message:
-        "POWL 2.0 Saga completeness verification failed (#{length(errors)} violation(s)):\n#{joined}"
-    )
   end
 
   @doc """
@@ -1654,17 +1639,14 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
 
   alias AshPPlan.POWL.Dsl
   alias AshPPlan.POWL.Dsl.Edge
+  alias AshPPlan.POWL.Verifiers.Helpers
   alias Spark.Error.DslError
+
+  @combined_heading "0xE833_NON_SEPARABLE_UNSOUND: POWL 2.0 separability verification failed"
 
   @impl Spark.Dsl.Verifier
   @spec verify(map()) :: :ok | {:error, DslError.t()}
-  def verify(dsl_state) do
-    case violations(dsl_state) do
-      [] -> :ok
-      [single] -> {:error, single}
-      [first | _] = many -> {:error, combine_errors(first, many)}
-    end
-  end
+  def verify(dsl_state), do: Helpers.verify_with(dsl_state, &violations/1, @combined_heading)
 
   @doc """
   Returns all POWL 2.0 separability violations as `%Spark.Error.DslError{}` structs
@@ -1691,7 +1673,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
   end
 
   defp flatten_steps(steps) do
-    Enum.flat_map(steps, fn step -> [step | flatten_steps(nested_steps(step))] end)
+    Enum.flat_map(steps, fn step -> [step | flatten_steps(Helpers.nested_steps(step))] end)
   end
 
   defp check_sese_kernel_dsl([], cfg, steps) when cfg.kind in [:partial_order, :choice_graph] do
@@ -1866,7 +1848,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
           errs
         end
 
-      check_async_policy(errs, cfg, nested_steps(step), step_path)
+      check_async_policy(errs, cfg, Helpers.nested_steps(step), step_path)
     end)
   end
 
@@ -1884,7 +1866,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
           errs
         end
 
-      check_switch_invariants(errs, cfg, nested_steps(step), step_path)
+      check_switch_invariants(errs, cfg, Helpers.nested_steps(step), step_path)
     end)
   end
 
@@ -1938,7 +1920,7 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
             errs
         end
 
-      check_composed_separability(errs, cfg, nested_steps(step))
+      check_composed_separability(errs, cfg, Helpers.nested_steps(step))
     end)
   end
 
@@ -2756,28 +2738,6 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
     Enum.map_join(nodes, " -> ", &inspect/1)
   end
 
-  defp nested_steps(%{__struct__: Reactor.Dsl.Switch} = switch) do
-    match_steps =
-      switch
-      |> Map.get(:matches, [])
-      |> Enum.flat_map(&Map.get(&1, :steps, []))
-
-    default_steps =
-      case Map.get(switch, :default) do
-        nil -> []
-        default -> Map.get(default, :steps, [])
-      end
-
-    match_steps ++ default_steps
-  end
-
-  defp nested_steps(step) when is_struct(step) do
-    case Map.get(step, :steps) do
-      list when is_list(list) -> list
-      _ -> []
-    end
-  end
-
   defp has_powl_extension?(mod) do
     extensions = Spark.extensions(mod)
     AshPPlan.POWL.Extension in extensions
@@ -2803,20 +2763,6 @@ defmodule AshPPlan.POWL.Verifiers.VerifySeparability do
       true ->
         "0xE833_NON_SEPARABLE_UNSOUND: " <> message
     end
-  end
-
-  defp combine_errors(%DslError{} = first, errors) do
-    joined =
-      errors
-      |> Enum.with_index(1)
-      |> Enum.map_join("\n", fn {%DslError{message: msg}, idx} -> "#{idx}. #{msg}" end)
-
-    DslError.exception(
-      module: first.module,
-      path: first.path,
-      message:
-        "0xE833_NON_SEPARABLE_UNSOUND: POWL 2.0 separability verification failed (#{length(errors)} violation(s)):\n#{joined}"
-    )
   end
 
   @doc """

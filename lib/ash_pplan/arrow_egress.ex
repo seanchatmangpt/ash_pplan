@@ -7,26 +7,26 @@ defmodule AshPPlan.ArrowEgress do
 
   ## Wire layout (little-endian)
 
-    * Bytes `0..7`   — magic `"GLAWARRW"` (8 bytes)
-    * Bytes `8..9`   — `schema_version` (`u16`, always `2`)
-    * Bytes `10..11` — `flags` (`u16`, defined bits `0..2`: `0x0007`)
-    * Bytes `12..15` — `batch_count` (`u32`)
-    * Bytes `16..19` — `payload_offset` (`u32`, always `128`)
-    * Bytes `20..27` — `payload_len` (`u64`)
-    * Bytes `28..35` — `total_len` (`u64`, always `payload_len + 192`)
-    * Bytes `36..67` — `triples_digest` (32 bytes, SHA-512[0..32])
-    * Bytes `68..99` — `columnar_digest` (32 bytes, SHA-512[0..32] of payload)
-    * Bytes `100..127` — reserved (28 bytes, all zero)
+    * Bytes `0..7`     — magic `"GLAWARRW"` (8 bytes)
+    * Bytes `8..9`     — `schema_version` (`u16`, always `2`)
+    * Bytes `10..11`   — `flags` (`u16`, defined bits `0..2`: `0x0007`)
+    * Bytes `12..15`   — `batch_count` (`u32`)
+    * Bytes `16..19`   — `payload_offset` (`u32`, always `192`)
+    * Bytes `20..27`   — `payload_len` (`u64`)
+    * Bytes `28..35`   — `total_len` (`u64`, always `payload_len + 256`)
+    * Bytes `36..99`   — `triples_digest` (64 bytes, full SHA-512)
+    * Bytes `100..163` — `columnar_digest` (64 bytes, full SHA-512 of payload)
+    * Bytes `164..191` — reserved (28 bytes, all zero)
 
-  A full frame is `header (128B) || payload (payload_len) || trailing_pad (64B zeros)`.
+  A full frame is `header (192B) || payload (payload_len) || trailing_pad (64B zeros)`.
   """
 
   import Bitwise, only: [band: 2, bnot: 1, bor: 2]
 
   @magic "GLAWARRW"
   @schema_version 2
-  @header_size 128
-  @payload_offset 128
+  @header_size 192
+  @payload_offset 192
   @trailing_pad_size 64
   @framing_overhead @header_size + @trailing_pad_size
   @max_u32 0xFFFFFFFF
@@ -45,11 +45,11 @@ defmodule AshPPlan.ArrowEgress do
           schema_version: 2,
           flags: non_neg_integer(),
           batch_count: non_neg_integer(),
-          payload_offset: 128,
+          payload_offset: 192,
           payload_len: non_neg_integer(),
           total_len: non_neg_integer(),
-          triples_digest: <<_::256>>,
-          columnar_digest: <<_::256>>
+          triples_digest: <<_::512>>,
+          columnar_digest: <<_::512>>
         }
 
   @type header_error ::
@@ -69,13 +69,13 @@ defmodule AshPPlan.ArrowEgress do
           | :columnar_digest_mismatch
 
   @doc """
-  Decodes and validates a 128-byte little-endian `GLAWARRW` v2 `ArrowEgressHeader`.
+  Decodes and validates a 192-byte little-endian `GLAWARRW` v2 `ArrowEgressHeader`.
   """
   @spec decode_header(binary()) :: {:ok, header()} | {:error, header_error()}
   def decode_header(
-        <<"GLAWARRW", 2::little-16, flags::little-16, batch_count::little-32, 128::little-32,
-          payload_len::little-64, total_len::little-64, triples_digest::binary-size(32),
-          columnar_digest::binary-size(32), 0::size(224)>>
+        <<"GLAWARRW", 2::little-16, flags::little-16, batch_count::little-32, 192::little-32,
+          payload_len::little-64, total_len::little-64, triples_digest::binary-size(64),
+          columnar_digest::binary-size(64), 0::size(224)>>
       ) do
     cond do
       band(flags, bnot(@flags_mask)) != 0 ->
@@ -109,8 +109,8 @@ defmodule AshPPlan.ArrowEgress do
 
   @doc """
   Verifies a complete `GLAWARRW` v2 frame: header validity,
-  `total_len == payload_len + 192`, exact frame byte length, all-zero 64-byte
-  trailing pad, and constant-time SHA-512[0..32] digest match against
+  `total_len == payload_len + 256`, exact frame byte length, all-zero 64-byte
+  trailing pad, and constant-time full 64-byte SHA-512 digest match against
   `columnar_digest`.
   """
   @spec verify_frame(binary()) ::
@@ -138,12 +138,12 @@ defmodule AshPPlan.ArrowEgress do
   def verify_frame(_), do: {:error, :invalid_input}
 
   @doc """
-  Encodes a `GLAWARRW` v2 frame (128B header + payload + 64B trailing zero pad)
+  Encodes a `GLAWARRW` v2 frame (192B header + payload + 64B trailing zero pad)
   for Elixir-to-Rust slab handoff.
 
-  Computes `columnar_digest` as `binary_part(:crypto.hash(:sha512, payload), 0, 32)`.
+  Computes `columnar_digest` as full 64-byte `:crypto.hash(:sha512, payload)`.
   """
-  @spec encode_frame(binary(), <<_::256>>, non_neg_integer(), non_neg_integer()) ::
+  @spec encode_frame(binary(), <<_::512>>, non_neg_integer(), non_neg_integer()) ::
           {:ok, binary()} | {:error, atom() | {:bad_flags, integer()}}
   def encode_frame(payload, triples_digest, batch_count, flags \\ 0)
 
@@ -154,7 +154,7 @@ defmodule AshPPlan.ArrowEgress do
     total_len = payload_len + @framing_overhead
 
     cond do
-      byte_size(triples_digest) != 32 ->
+      byte_size(triples_digest) != 64 ->
         {:error, :bad_triples_digest}
 
       batch_count < 0 or batch_count > @max_u32 ->
@@ -167,12 +167,12 @@ defmodule AshPPlan.ArrowEgress do
         {:error, :payload_too_large}
 
       true ->
-        columnar_digest = sha512_32(payload)
+        columnar_digest = sha512_64(payload)
 
         header =
           <<@magic, @schema_version::little-16, flags::little-16, batch_count::little-32,
             @payload_offset::little-32, payload_len::little-64, total_len::little-64,
-            triples_digest::binary-size(32), columnar_digest::binary-size(32), @zero_reserved>>
+            triples_digest::binary-size(64), columnar_digest::binary-size(64), @zero_reserved>>
 
         {:ok, <<header::binary, payload::binary, @zero_pad>>}
     end
@@ -185,7 +185,7 @@ defmodule AshPPlan.ArrowEgress do
       pad != @zero_pad ->
         {:error, :pad_not_zero}
 
-      not :crypto.hash_equals(sha512_32(payload), header.columnar_digest) ->
+      not :crypto.hash_equals(sha512_64(payload), header.columnar_digest) ->
         {:error, :columnar_digest_mismatch}
 
       true ->
@@ -193,15 +193,12 @@ defmodule AshPPlan.ArrowEgress do
     end
   end
 
-  defp sha512_32(data) do
-    :crypto.hash(:sha512, data)
-    |> binary_part(0, 32)
-  end
+  defp sha512_64(data), do: :crypto.hash(:sha512, data)
 
   defp classify_header_error(
          <<magic::binary-size(8), version::little-16, flags::little-16, _batch_count::little-32,
            offset::little-32, payload_len::little-64, total_len::little-64,
-           _triples_digest::binary-size(32), _columnar_digest::binary-size(32),
+           _triples_digest::binary-size(64), _columnar_digest::binary-size(64),
            reserved::binary-size(28)>>
        ) do
     cond do

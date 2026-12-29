@@ -116,7 +116,7 @@ defmodule AshPPlan.Telemetry.Emit.Event do
   @doc "Constructor for `AshPPlan.Telemetry.Event.CheckpointCommitted`."
   @spec checkpoint_committed(term(), term(), keyword()) ::
           AshPPlan.Telemetry.Event.CheckpointCommitted.t()
-  def checkpoint_committed(run_id, store, opts \\ []) do
+  def checkpoint_committed(run_id, store, opts \\ []) when is_list(opts) do
     %AshPPlan.Telemetry.Event.CheckpointCommitted{
       run_id: run_id,
       store: store,

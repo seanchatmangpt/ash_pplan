@@ -77,7 +77,8 @@ defmodule AshPPlan.Obligation do
       }) do
     binary_repr = :erlang.term_to_binary({run_id, step_name, intent, payload}, [:deterministic])
     actual_hash = :crypto.hash(:sha512, binary_repr) |> Base.url_encode64(padding: false)
-    actual_hash == expected_hash
+    byte_size(actual_hash) == byte_size(expected_hash) and
+      :crypto.hash_equals(actual_hash, expected_hash)
   end
 
   def verify_digest(_), do: false

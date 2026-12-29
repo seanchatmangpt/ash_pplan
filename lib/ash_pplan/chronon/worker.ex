@@ -219,9 +219,29 @@ defmodule AshPPlan.Chronon.Parity do
             "AshPPlan.Chronon.Parity.sweep_10m :timeout must be a positive integer (ms), got: #{inspect(lane_timeout_ms)}"
     end
 
-    {:ok, ny} = tz_dir |> Path.join("America_New_York.tzif") |> File.read!() |> Tzif.parse()
-    {:ok, sofia} = tz_dir |> Path.join("Europe_Sofia.tzif") |> File.read!() |> Tzif.parse()
-    {:ok, tripoli} = tz_dir |> Path.join("Africa_Tripoli.tzif") |> File.read!() |> Tzif.parse()
+    {:ok, ny} =
+      tz_dir
+      |> Path.join("America_New_York.tzif")
+      |> File.read!()
+      |> Tzif.parse(
+        "ni:///sha-512;uaKrd8KFGe8-Pkf1Owmbwe7uNiS8b0QGb2NAzTOXQdEV_ZIAyi4t3F26ID6WCzBCMnxCgKSJ1G-f8EXRRymeEw"
+      )
+
+    {:ok, sofia} =
+      tz_dir
+      |> Path.join("Europe_Sofia.tzif")
+      |> File.read!()
+      |> Tzif.parse(
+        "ni:///sha-512;5MiFR5EJgnj8vcEmsi-AMWzJ2wJ9kLcB8H4o1zLsh2bWnCbmjFLIG5iGO0X0iNUomgbudTHRa2vg3qu8hTuXNA"
+      )
+
+    {:ok, tripoli} =
+      tz_dir
+      |> Path.join("Africa_Tripoli.tzif")
+      |> File.read!()
+      |> Tzif.parse(
+        "ni:///sha-512;QcAdpCFfAraBb5-6JOYMA3qWf2DmdXfOjCXKyrX383-Yfxb7PopWo7DR7zGDL7b3oCHq_d3E8qaSbXiWAFiIGg"
+      )
     zones = {ny, sofia, tripoli}
     table = parity_schedule_table()
 

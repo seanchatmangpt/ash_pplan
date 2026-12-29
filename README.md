@@ -1,7 +1,7 @@
 # ash_pplan
 
 **P-PLAN/PROV-O control plane over Ash, AshStateMachine and Reactor** (see the `description` in
-`mix.exs`, package `:ash_pplan` v26.12.18, MIT). `ash_pplan` is an Elixir library that owns the
+`mix.exs`, package `:ash_pplan` v26.12.29, MIT). `ash_pplan` is an Elixir library that owns the
 semantic/control-plane layer between the Ash-process runtimes: hierarchical process representation,
 FOND policy validation, compile-checked extension introspection, capability composition, Reactor
 outcome observations, content-addressed execution evidence, and a native durable run ledger
@@ -549,12 +549,17 @@ plan is `test/support/marketplace_sim/lifecycle_plan.ttl`. See `docs/gcp-lifecyc
 
 | Field | Value | How it was derived |
 |---|---|---|
-| Release version | `26.12.18` | `mix.exs` `@version` |
+| Release version | `26.12.29` | `mix.exs` `@version` |
 | Standing target | `PARTIAL_ALIVE` (pending exact-head CI; `ga_eligible = false`) | Pending human push (`SAC_MANUAL_PUSH_ACK=1`, `0xE541`) and exact-head CI; local runs never grant `ALIVE` |
 | Branch | `main` | `git branch --show-current`; remote `https://github.com/seanchatmangpt/ash_pplan.git` |
-| Source files (`lib/` + `test/`) | `418` `.ex` + `260` `.exs` | `find lib test -name '*.ex'`, `find lib test -name '*.exs'` |
-| Test modules | `254` `*_test.exs` files | `find test -name '*_test.exs' \| wc -l` |
-| Turtle ontologies | `147` `.ttl` files (`0` blank nodes) | `./scripts/audit_blank_nodes.sh` (`0xE880`) |
-| Last updated | `2026-12-18` | `v26.12.18` local audit (exact-head CI required for `ALIVE`; do not cite historical counts as live head standing) |
+| Source files (`lib/` + `test/`) | `261` `.ex` + `160` `.exs` | `find lib test -name '*.ex'`, `find lib test -name '*.exs'` |
+| Test modules | `153` `*_test.exs` files | `find test -name '*_test.exs' \| wc -l` |
+| Turtle ontologies | `191` `.ttl` files (`0` blank nodes) | `./scripts/audit_blank_nodes.sh` (`0xE880`) |
+| Last updated | `2026-12-29` | `v26.12.29` local audit (exact-head CI required for `ALIVE`; do not cite historical counts as live head standing) |
 
-<!-- v26.12.18 audit: 2026-12-18 -->
+## Operational Limits (Phase 0)
+
+- **Darwin durability (`:apfs_fsync_only_0xe308`):** On macOS/APFS, `Store.Wal` durability is limited to `fsync` semantics (`:apfs_fsync_only_0xe308`). Because POSIX `fsync` on APFS does not guarantee physical flush across power loss without `F_FULLFSYNC`, do not treat local Darwin runs as full power-loss durability evidence.
+- **Supervision gap (`Store.Wal.open/1`, no top-level `application.ex`):** `ash_pplan` ships no top-level OTP `application.ex` supervision tree. `Store.Wal.open/1` spawns an unsupervised `Writer` process; host applications must supervise or explicitly manage the lifecycle of WAL writers (and `AshPPlan.Scheduler`) in their own supervision trees.
+
+<!-- v26.12.29 audit: 2026-12-29 -->

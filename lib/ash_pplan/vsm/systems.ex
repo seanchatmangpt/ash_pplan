@@ -13,7 +13,7 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt.Mint.Owner do
 
   @domain_prefix "ash_pplan:vsm:algedonic_interrupt:admit:v1\0"
   @rails ["azure_macc_private_offer", "wawf_dfas_eft", "commercial_subcontract_po"]
-  @hex64 ~r/\A[a-f0-9]{64}\z/
+  @sha512_prefixed ~r/\Asha512:(?!0{128}\z)[a-f0-9]{128}\z/
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -44,9 +44,9 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt.Mint.Owner do
          {:ok, raw_amount} <- fetch_attr(attrs, :settled_amount_usd),
          {:ok, amount} <- validate_amount(raw_amount),
          {:ok, acceptance_hex} <- fetch_attr(attrs, :acceptance_receipt_hex),
-         :ok <- validate_hex64(acceptance_hex),
+         :ok <- validate_receipt_digest(acceptance_hex),
          {:ok, crcb_hex} <- fetch_attr(attrs, :crcb_receipt_hex),
-         :ok <- validate_hex64(crcb_hex) do
+         :ok <- validate_receipt_digest(crcb_hex) do
       pairs = [
         {:settlement_rail, rail},
         {:settled_amount_usd, Decimal.to_string(amount)},
@@ -111,13 +111,15 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt.Mint.Owner do
   defp validate_rail(rail) when is_binary(rail) and rail in @rails, do: :ok
   defp validate_rail(_), do: {:error, :invalid_admit_attrs}
 
-  defp validate_hex64(hex) when is_binary(hex) do
-    if byte_size(hex) == 64 and Regex.match?(@hex64, hex),
-      do: :ok,
-      else: {:error, :invalid_admit_attrs}
+  defp validate_receipt_digest(digest) when is_binary(digest) do
+    if byte_size(digest) == 135 and Regex.match?(@sha512_prefixed, digest) do
+      :ok
+    else
+      {:error, :invalid_admit_attrs}
+    end
   end
 
-  defp validate_hex64(_), do: {:error, :invalid_admit_attrs}
+  defp validate_receipt_digest(_), do: {:error, :invalid_admit_attrs}
 
   defp validate_amount(raw) do
     case Decimal.cast(raw) do
@@ -195,15 +197,19 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt.Mint do
   end
 
   defp verify_with_retry(payload, mac) do
-    AshPPlan.VSM.Supervisor.ensure_started()
+    if is_binary(payload) and is_binary(mac) and byte_size(mac) == 64 do
+      AshPPlan.VSM.Supervisor.ensure_started()
 
-    try do
-      Owner.verify(payload, mac)
-    catch
-      # owner restarted between ensure and call; one retry against the fresh owner
-      :exit, {:noproc, _} ->
-        AshPPlan.VSM.Supervisor.ensure_started()
+      try do
         Owner.verify(payload, mac)
+      catch
+        # owner restarted between ensure and call; one retry against the fresh owner
+        :exit, {:noproc, _} ->
+          AshPPlan.VSM.Supervisor.ensure_started()
+          Owner.verify(payload, mac)
+      end
+    else
+      false
     end
   end
 end

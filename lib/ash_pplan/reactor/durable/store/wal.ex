@@ -106,15 +106,67 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   @doc """
   Reports the effective fsync durability mode for the current OS.
 
-  Erlang's `:file.sync/1` and `:file.datasync/1` do not issue Darwin `F_FULLFSYNC`,
-  and no native `F_FULLFSYNC` NIF/port is present. On `:darwin`, this returns
-  `:apfs_fsync_only_0xe308` so callers cannot silently assume `F_FULLFSYNC`.
+  Erlang's `:file.sync/1` and `:file.datasync/1` do not issue Darwin `F_FULLFSYNC`.
+  On `:darwin`, this returns `:darwin_fullfsync_available` only when the local
+  `priv/darwin_fullfsync` helper (`O_NOFOLLOW` + `fcntl(fd, F_FULLFSYNC)`) exists
+  and is executable; otherwise it fails closed to `:apfs_fsync_only_0xe308`.
+  Note: the hot batch writer continues to use `:file.datasync/1` unless callers
+  explicitly invoke `fullfsync_path/1`.
   """
-  @spec durability_mode() :: :apfs_fsync_only_0xe308 | :posix_fsync
+  @spec durability_mode() :: :apfs_fsync_only_0xe308 | :darwin_fullfsync_available | :posix_fsync
   def durability_mode do
     case :os.type() do
-      {:unix, :darwin} -> :apfs_fsync_only_0xe308
-      _ -> :posix_fsync
+      {:unix, :darwin} ->
+        if darwin_fullfsync_available?(), do: :darwin_fullfsync_available, else: :apfs_fsync_only_0xe308
+
+      _ ->
+        :posix_fsync
+    end
+  end
+
+  @doc "Absolute path to the optional Darwin `F_FULLFSYNC` helper binary."
+  @spec darwin_fullfsync_path() :: String.t()
+  def darwin_fullfsync_path do
+    case :code.priv_dir(:ash_pplan) do
+      {:error, _} ->
+        Path.expand("../../../../../_build/dev/lib/ash_pplan/darwin_fullfsync", __DIR__)
+
+      dir ->
+        dir_str = List.to_string(dir)
+        build_bin = Path.join(Path.dirname(dir_str), "darwin_fullfsync")
+
+        if File.regular?(build_bin) do
+          build_bin
+        else
+          Path.join(dir_str, "darwin_fullfsync")
+        end
+    end
+  end
+
+  @doc "True iff the Darwin `F_FULLFSYNC` helper binary exists and is executable."
+  @spec darwin_fullfsync_available?() :: boolean()
+  def darwin_fullfsync_available? do
+    path = darwin_fullfsync_path()
+    File.regular?(path) and Bitwise.band(File.stat!(path).mode, 0o111) != 0
+  rescue
+    _ -> false
+  end
+
+  @doc """
+  Issues Darwin `F_FULLFSYNC` via `priv/darwin_fullfsync` on an absolute regular file path.
+  Fails closed with `{:error, :apfs_fsync_only_0xe308}` if the helper is unavailable.
+  """
+  @spec fullfsync_path(String.t()) :: :ok | {:error, term()}
+  def fullfsync_path(path) when is_binary(path) do
+    bin = darwin_fullfsync_path()
+
+    if darwin_fullfsync_available?() do
+      case System.cmd(bin, [Path.expand(path)], stderr_to_stdout: true) do
+        {_, 0} -> :ok
+        {out, code} -> {:error, {:darwin_fullfsync_failed, code, String.trim(out)}}
+      end
+    else
+      {:error, :apfs_fsync_only_0xe308}
     end
   end
 

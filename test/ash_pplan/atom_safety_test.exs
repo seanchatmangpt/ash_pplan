@@ -643,12 +643,24 @@ defmodule AshPPlan.CgapBridgeTest do
       File.write!(seg_path <> ".seal", "")
       assert {:error, :missing_meta} = CgapBridge.read_sealed_segment(seg_path)
 
-      wrong_hex = String.duplicate("00", 64)
+      wrong_hex = String.duplicate("ff", 64)
       File.write!(seg_path <> ".meta.json", Jason.encode!(%{"sha512" => wrong_hex}))
       assert {:error, {:manifest_mismatch, _, _}} = CgapBridge.read_sealed_segment(seg_path)
 
+      # Red Witness: all-zero and uppercase sha512 manifest hex must fail closed
+      File.write!(
+        seg_path <> ".meta.json",
+        Jason.encode!(%{"sha512" => String.duplicate("00", 64)})
+      )
+
+      assert {:error, :invalid_manifest_hex} = CgapBridge.read_sealed_segment(seg_path)
+
       actual_sha = :crypto.hash(:sha512, bin)
       valid_hex = Base.encode16(actual_sha, case: :lower)
+      upper_hex = Base.encode16(actual_sha, case: :upper)
+      File.write!(seg_path <> ".meta.json", Jason.encode!(%{"sha512" => upper_hex}))
+      assert {:error, :invalid_manifest_hex} = CgapBridge.read_sealed_segment(seg_path)
+
       File.write!(seg_path <> ".meta.json", Jason.encode!(%{"sha512" => valid_hex}))
 
       assert {:ok, %{frames: [^f1], sha512: ^actual_sha}} =

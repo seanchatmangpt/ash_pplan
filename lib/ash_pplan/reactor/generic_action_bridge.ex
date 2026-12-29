@@ -45,6 +45,7 @@ defmodule AshPPlan.Reactor.GenericActionBridge do
     defaults([:read])
 
     action :run_reactor, :map do
+      transaction?(false)
       argument(:value, :integer, allow_nil?: false)
 
       run(AshPPlan.Reactor.GenericActionBridge.Workflow)

@@ -11,18 +11,15 @@ defmodule AshPPlan.Config do
   Graduation notes: `:durable_store_module` and `:durable_halt_timeout` have
   no runtime overrides today and could later graduate to
   `Application.compile_env` if the runtime-override need disappears.
-  `:durable_store_module` is fail-closed: an explicit `nil` is refused with
-  `{:error, %{reason: :durable_store_unconfigured}}` instead of silently
-  falling back to the ETS store.
+  `:durable_store_module` is fail-closed: both an unset key and an explicit
+  `nil` are refused with `{:error, %{reason: :durable_store_unconfigured}}`
+  instead of silently falling back to a non-persistent ETS store.
   `:extra_adapters`, `:extra_capability_families` and
   `:standing_flight_timeout_ms` are overridden at runtime by test suites and
   must stay call-time reads.
   """
 
   @default_standing_flight_timeout_ms 5_000
-  # Backward-compatible fallback when :durable_store_module is unset: single-node,
-  # non-persistent reference implementation (not a durability guarantee).
-  @default_durable_store_module AshPPlan.Reactor.Durable.Store.Ets
   @default_durable_halt_timeout 5_000
   @default_digest_module AshPPlan.Digest.SHA512
 
@@ -52,24 +49,20 @@ defmodule AshPPlan.Config do
   @doc """
   Store module for durable reactor runs.
 
-  Defaults to `AshPPlan.Reactor.Durable.Store.Ets` when unset for backward
-  compatibility with dev, doctest, and callers that omit `:durable_store_module`.
-  `Store.Ets` is single-node and non-persistent (a reference implementation, not
-  a durability guarantee); configure `:durable_store_module` explicitly in hosts
-  that need persistence or explicit environment declaration (as `config/test.exs`
-  does).
-
-  Fail-closed: an explicitly-configured `nil` is a misconfiguration, not a
-  fallback — it returns `{:error, %{reason: :durable_store_unconfigured}}`,
-  on which `Reactor.Durable.Run.store_module/1` (called by `Run.run/3`)
-  raises `ArgumentError` before any step executes.
+  Fail-closed: `:durable_store_module` must be explicitly configured (as
+  `config/test.exs` does with `AshPPlan.Reactor.Durable.Store.Ets`, or callers
+  may pass `:store_module` in options). Both an unset key and an explicit `nil`
+  return `{:error, %{reason: :durable_store_unconfigured}}`, on which
+  `Reactor.Durable.Run.store_module/1` (called by `Run.run/3`) raises
+  `ArgumentError` before any step executes.
   """
   @spec durable_store_module() ::
           {:ok, module()} | {:error, %{reason: :durable_store_unconfigured}}
   def durable_store_module do
-    case Application.get_env(:ash_pplan, :durable_store_module, @default_durable_store_module) do
+    case Application.get_env(:ash_pplan, :durable_store_module) do
       nil -> {:error, %{reason: :durable_store_unconfigured}}
-      mod -> {:ok, mod}
+      mod when is_atom(mod) -> {:ok, mod}
+      other -> {:error, %{reason: :durable_store_unconfigured, value: other}}
     end
   end
 

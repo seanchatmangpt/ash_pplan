@@ -167,6 +167,15 @@ defmodule AshPPlan.FONDHardeningTest do
 
       assert {:error, %{reason: :unavailable_policy_action, state: :start, action: :spin}} =
                FOND.validate_policy(mid, %{start: :spin}, :start, :weak)
+
+      ambiguous_trap =
+        domain!(
+          %{start: %{go: [:done, :trap]}, trap: %{alt: [:trap], spin: [:trap]}, done: %{}},
+          [:done]
+        )
+
+      assert {:error, {:ambiguous_weak_totalization, :trap, [:alt, :spin]}} =
+               Synthesis.synthesize(ambiguous_trap, :start, :weak)
     end
 
     test "Subject.bind admits :weak; Differential and to_tla refuse :weak without running checker" do

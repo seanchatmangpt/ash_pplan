@@ -304,13 +304,18 @@ defmodule AshPPlan.Compiler do
   # non-empty binary not matching any plan step IRI, be supplied in `handlers`,
   # not bypass authorization, and be a valid handler, else the plan is refused
   # before any reactor is built.
-  defp validate_inverses(steps, handlers) do
+  defp validate_inverses([], _handlers), do: :ok
+
+  defp validate_inverses(steps, handlers) when is_list(steps) and is_map(handlers) do
     step_iris = MapSet.new(steps, & &1.iri)
 
     # Sharing one inverse IRI across steps is lawful: every step gets its own
     # ReversibleHandler wrapper (own step_iri, own arguments), and the inverse
     # is a stateless handler value resolved from `handlers`.
-    Enum.find_value(steps, :ok, fn step -> inverse_refusal(step, step_iris, handlers) end)
+    case Enum.find_value(steps, fn step -> inverse_refusal(step, step_iris, handlers) end) do
+      nil -> :ok
+      {:error, _} = refusal -> refusal
+    end
   end
 
   defp inverse_refusal(step, step_iris, handlers) do

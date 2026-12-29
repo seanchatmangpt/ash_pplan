@@ -305,17 +305,24 @@ defmodule AshPPlan.Workflow.Project.FOND do
   # outcomes at all stays deterministic — the pre-terminal behavior.
   defp branches(task, state, desc) do
     {next, _next_desc} = insert(task.id, state, desc)
+    live_count = count_live_outcomes(task.outcomes, task.terminal_outcomes)
 
-    case Enum.reject(task.outcomes, &(&1 in task.terminal_outcomes)) do
-      [] ->
+    cond do
+      live_count == 0 ->
         if(task.outcomes == [], do: [next], else: [])
 
-      [_only] ->
+      live_count == 1 ->
         [next]
 
-      _live ->
+      true ->
         [next, state]
     end
+  end
+
+  defp count_live_outcomes(outcomes, []), do: length(outcomes)
+
+  defp count_live_outcomes(outcomes, terminals) do
+    Enum.count(outcomes, fn outcome -> not Enum.member?(terminals, outcome) end)
   end
 
   # States are sorted task-id lists; the sortedness must survive inserting the

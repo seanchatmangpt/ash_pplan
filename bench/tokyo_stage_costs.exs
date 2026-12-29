@@ -80,6 +80,9 @@ defmodule TokyoStageBench do
   # ProcessEvidence.Event-shaped events via the real struct
   alias AshPPlan.ProcessEvidence.Event
 
+  @subject_id "sha512:" <>
+                (:crypto.hash(:sha512, "tokyo-subject") |> Base.encode16(case: :lower))
+
   def events do
     [
       %Event{
@@ -88,7 +91,7 @@ defmodule TokyoStageBench do
         timestamp: ~U[2026-10-03 00:00:00Z],
         objects: [{"WorkflowRun", "run:r1", "run"}],
         attributes: %{task: "admit", seq: 1, provider: "p1", outcome: nil},
-        subject_id: "sha256:tokyo-subject"
+        subject_id: @subject_id
       },
       %Event{
         id: "run:r1/pay",
@@ -96,7 +99,7 @@ defmodule TokyoStageBench do
         timestamp: ~U[2026-10-03 00:00:01Z],
         objects: [{"WorkflowRun", "run:r1", "run"}],
         attributes: %{task: "pay", seq: 2, provider: "p2", outcome: "authorized"},
-        subject_id: "sha256:tokyo-subject"
+        subject_id: @subject_id
       },
       %Event{
         id: "run:r1/ship",
@@ -104,7 +107,7 @@ defmodule TokyoStageBench do
         timestamp: ~U[2026-10-03 00:00:02Z],
         objects: [{"WorkflowRun", "run:r1", "run"}],
         attributes: %{task: "ship", seq: 3, provider: "p3", outcome: nil},
-        subject_id: "sha256:tokyo-subject"
+        subject_id: @subject_id
       }
     ]
   end
@@ -147,9 +150,9 @@ defmodule TokyoStageBench do
           seq: i,
           provider: "p#{rem(i, 3) + 1}",
           outcome: nil,
-          output_digest: String.duplicate("a", 64)
+          output_digest: String.duplicate("a", 128)
         },
-        subject_id: "sha256:tokyo-subject"
+        subject_id: @subject_id
       }
     end
   end
@@ -160,10 +163,7 @@ alias AshPPlan.ProcessEvidence
 alias AshPPlan.Standing
 alias TokyoStageBench, as: B
 
-# The shared MIX_ENV=test build root is currently blocked by a compile error in
-# another lane's file (test/support/tokyo_depeg/refusals.ex: string literals in
-# a typespec union). This bench runs under MIX_ENV=dev and compiles the two
-# support modules it owns directly -- same source, no copies.
+# Compile the two support modules under test/support/tokyo_depeg when run under MIX_ENV=dev.
 Code.compile_file("canonical.ex", Path.join(File.cwd!(), "test/support/tokyo_depeg"))
 Code.compile_file("alignment.ex", Path.join(File.cwd!(), "test/support/tokyo_depeg"))
 alias AshPPlan.Test.TokyoDepeg.Canonical
@@ -322,7 +322,7 @@ evs1k = B.ocel_events(1_000)
 rows = [
   B.measure("stage6_ocel_export_1k", 20, fn ->
     {:ok, j} = ProcessEvidence.export(evs1k, :ocel2_json)
-    _d = :crypto.hash(:sha256, j)
+    _d = :crypto.hash(:sha512, j)
     :ok
   end)
   | rows
@@ -330,7 +330,7 @@ rows = [
 
 rows = [
   B.measure("stage6_ocel_digest_only_1k", 50, fn ->
-    _d = :crypto.hash(:sha256, json)
+    _d = :crypto.hash(:sha512, json)
     :ok
   end)
   | rows

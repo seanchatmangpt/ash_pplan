@@ -22,6 +22,15 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
   alias Spark.Dsl.Transformer
 
   @input_required_markers [:input_required, :INPUT_REQUIRED, "INPUT_REQUIRED"]
+  @max_segments 64
+  @segment_slots (for idx <- 0..(@max_segments - 1) do
+                    {
+                      :"seg_#{idx}",
+                      :"__powl_forward_receipt_seg_#{idx}",
+                      :"compensate_seg_#{idx}"
+                    }
+                  end)
+                 |> List.to_tuple()
 
   @mutating_ash_structs [
     Ash.Reactor.Dsl.Action,
@@ -654,7 +663,11 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
   # bounded by the number of :tau / INPUT_REQUIRED boundaries in the step list.
   defp build_segment(idx, seg_steps, boundary, segmented?, cfg)
        when is_integer(idx) and idx >= 0 do
-    seg_name = :"seg_#{idx}"
+    if idx >= @max_segments do
+      raise ArgumentError, "segment count #{idx + 1} exceeds compile-time ceiling #{@max_segments}"
+    end
+
+    {seg_name, raw_fwd_step, seg_comp_key} = elem(@segment_slots, idx)
     step_names = Enum.map(seg_steps, &Map.fetch!(&1, :name))
 
     {b_kind, b_step} =
@@ -664,7 +677,7 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
       end
 
     forward_required? = segmented? and not is_nil(b_step)
-    fwd_step = if forward_required?, do: :"__powl_forward_receipt_#{seg_name}", else: nil
+    fwd_step = if forward_required?, do: raw_fwd_step, else: nil
     idem_key = segment_idempotency_key(seg_name, cfg.module)
 
     payloads =
@@ -674,7 +687,7 @@ defmodule AshPPlan.POWL.Transformers.SegmentTauReactor do
 
     {seg_known_comp, known_comps} =
       if payloads != [] do
-        comp_key = :"compensate_#{seg_name}"
+        comp_key = seg_comp_key
         base = %{comp_key => {__MODULE__, :run_segment_compensator, [payloads]}}
 
         comps =

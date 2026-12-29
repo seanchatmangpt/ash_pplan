@@ -379,7 +379,7 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt do
   end
 
   @rails ["azure_macc_private_offer", "wawf_dfas_eft", "commercial_subcontract_po"]
-  @hex64 ~r/\A[a-f0-9]{64}\z/
+  @sha512_prefixed ~r/\Asha512:(?!0{128}\z)[a-f0-9]{128}\z/
 
   state_machine do
     state_attribute :state
@@ -399,8 +399,8 @@ defmodule AshPPlan.VSM.AlgedonicInterrupt do
 
       validate attribute_in(:settlement_rail, @rails)
       validate compare(:settled_amount_usd, greater_than_or_equal_to: Decimal.new("1.0"))
-      validate match(:acceptance_receipt_hex, @hex64)
-      validate match(:crcb_receipt_hex, @hex64)
+      validate match(:acceptance_receipt_hex, @sha512_prefixed)
+      validate match(:crcb_receipt_hex, @sha512_prefixed)
     end
 
     update :acknowledge do

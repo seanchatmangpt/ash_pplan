@@ -119,7 +119,7 @@ defmodule AshPPlan.Planlaw.Codec do
     {0xE512, :trace_deviation},
     {0xE513, :cohomological_support_obstruction},
     {0xE514, :safety_barrier_collapse},
-    {0xE549, :g_vault_leak},
+    {0xE597, :anonymity_zero_egress_breach}, # alias of reserved_no_emit 0xE549 (G_VAULT_LEAK)
     {0xE550, :weekend_blackout},
     {0xE605, :proof_absent},
     {0xE620, :heuristic_upward_commit_forbidden},
@@ -147,7 +147,8 @@ defmodule AshPPlan.Planlaw.Codec do
     {0xE908, :heuristic_as_proof_forbidden},
     {0xE909, :escort_weight_non_positive},
     {0xE90C, :loop_variant_horizon_exceeded},
-    {0xE90D, :wasm_soak_page_growth}
+    {0xE90D, :wasm_soak_page_growth},
+    {0xEB10, :blackboard_alignment}
   ]
 
   @refusal_names Map.new(@refusal_entries)
@@ -651,52 +652,67 @@ defmodule AshPPlan.Planlaw.Codec do
 
   Required: `:subject` (binary). Optional: `:domain_nquads`, `:steps`, `:cost`,
   `:holder`, `:ceiling`, `:expiry_tick`, `:sequence`, `:prev_digest`.
+
+  Genesis seal requests omit `:prev_digest` (the fixed 32-byte wire slot is
+  encoded as zero bytes). Explicitly passing `prev_digest: <<0::256>>` is
+  rejected with `{:error, :zero_prev_digest}`.
   """
-  @spec encode_seal_request(map() | keyword()) :: {:ok, binary()} | {:error, g_hex_refusal()}
+  @spec encode_seal_request(map() | keyword()) ::
+          {:ok, binary()} | {:error, :zero_prev_digest | g_hex_refusal()}
   def encode_seal_request(params) when is_list(params),
     do: params |> Map.new() |> encode_seal_request()
 
   def encode_seal_request(%{subject: subject} = params) when is_binary(subject) do
-    domain = Map.get(params, :domain_nquads, "")
-    steps = Map.get(params, :steps, [])
-    cost = Map.get(params, :cost, 0)
-    holder = Map.get(params, :holder, 0)
-    ceiling = Map.get(params, :ceiling, 0)
-    expiry_tick = Map.get(params, :expiry_tick, 0)
-    sequence = Map.get(params, :sequence, 0)
-    prev_digest = Map.get(params, :prev_digest, <<0::256>>)
+    with {:ok, prev_digest} <- seal_prev_digest(params) do
+      domain = Map.get(params, :domain_nquads, "")
+      steps = Map.get(params, :steps, [])
+      cost = Map.get(params, :cost, 0)
+      holder = Map.get(params, :holder, 0)
+      ceiling = Map.get(params, :ceiling, 0)
+      expiry_tick = Map.get(params, :expiry_tick, 0)
+      sequence = Map.get(params, :sequence, 0)
 
-    if is_binary(domain) and is_list(steps) and
-         is_integer(cost) and cost in -0x8000_0000_0000_0000..0x7FFF_FFFF_FFFF_FFFF and
-         is_integer(holder) and holder in 0..0xFFFFFFFF and
-         is_integer(ceiling) and ceiling in -0x8000_0000_0000_0000..0x7FFF_FFFF_FFFF_FFFF and
-         is_integer(expiry_tick) and expiry_tick in 0..0xFFFF_FFFF_FFFF_FFFF and
-         is_integer(sequence) and sequence in 0..0xFFFF_FFFF_FFFF_FFFF and
-         is_binary(prev_digest) and byte_size(prev_digest) == 32 and
-         Enum.all?(steps, &(is_integer(&1) and &1 >= 0 and &1 <= 0xFFFFFFFF)) do
-      steps_bin = IO.iodata_to_binary(for s <- steps, do: <<s::unsigned-little-32>>)
+      if is_binary(domain) and is_list(steps) and
+           is_integer(cost) and cost in -0x8000_0000_0000_0000..0x7FFF_FFFF_FFFF_FFFF and
+           is_integer(holder) and holder in 0..0xFFFFFFFF and
+           is_integer(ceiling) and ceiling in -0x8000_0000_0000_0000..0x7FFF_FFFF_FFFF_FFFF and
+           is_integer(expiry_tick) and expiry_tick in 0..0xFFFF_FFFF_FFFF_FFFF and
+           is_integer(sequence) and sequence in 0..0xFFFF_FFFF_FFFF_FFFF and
+           is_binary(prev_digest) and byte_size(prev_digest) == 32 and
+           Enum.all?(steps, &(is_integer(&1) and &1 >= 0 and &1 <= 0xFFFFFFFF)) do
+        steps_bin = IO.iodata_to_binary(for s <- steps, do: <<s::unsigned-little-32>>)
 
-      {:ok,
-       <<
-         byte_size(subject)::unsigned-little-32,
-         subject::binary,
-         byte_size(domain)::unsigned-little-32,
-         domain::binary,
-         length(steps)::unsigned-little-32,
-         steps_bin::binary,
-         cost::signed-little-64,
-         holder::unsigned-little-32,
-         ceiling::signed-little-64,
-         expiry_tick::unsigned-little-64,
-         sequence::unsigned-little-64,
-         prev_digest::binary-size(32)
-       >>}
-    else
-      refuse(0xE502, %{detail: :invalid_seal_request})
+        {:ok,
+         <<
+           byte_size(subject)::unsigned-little-32,
+           subject::binary,
+           byte_size(domain)::unsigned-little-32,
+           domain::binary,
+           length(steps)::unsigned-little-32,
+           steps_bin::binary,
+           cost::signed-little-64,
+           holder::unsigned-little-32,
+           ceiling::signed-little-64,
+           expiry_tick::unsigned-little-64,
+           sequence::unsigned-little-64,
+           prev_digest::binary-size(32)
+         >>}
+      else
+        refuse(0xE502, %{detail: :invalid_seal_request})
+      end
     end
   end
 
   def encode_seal_request(_), do: refuse(0xE502, %{detail: :invalid_seal_request})
+
+  defp seal_prev_digest(params) do
+    case Map.fetch(params, :prev_digest) do
+      {:ok, <<0::256>>} -> {:error, :zero_prev_digest}
+      {:ok, prev_digest} -> {:ok, prev_digest}
+      # Genesis seal requests omit :prev_digest; the fixed 32-byte wire slot carries zero bytes.
+      :error -> {:ok, <<0::256>>}
+    end
+  end
 
   @doc "Decode a `planlaw_seal` response envelope into a typed receipt map."
   @spec decode_seal_response(binary()) :: {:ok, seal_receipt()} | {:error, g_hex_refusal()}
@@ -1278,7 +1294,7 @@ defmodule AshPPlan.Planlaw.Codec do
   defp encode_trailer(payload_digest, t) when is_map(t) do
     rdfc12 = pad_or_get32(t, :rdfc12_digest)
     lease_id = pad_or_get32(t, :lease_id_digest)
-    lease_epoch = Map.get(t, :lease_epoch, 0)
+    lease_epoch = check_optional_pos_u64!(t, :lease_epoch, 0)
     fuel_budget = Map.get(t, :fuel_budget, 0)
     fuel_burned = Map.get(t, :fuel_burned, 0)
     subject = pad_or_get32(t, :subject_digest)
@@ -1325,6 +1341,19 @@ defmodule AshPPlan.Planlaw.Codec do
 
   defp check_u64!(v, key),
     do: raise(ArgumentError, "invalid u64 for #{inspect(key)}: #{inspect(v)}")
+
+  defp check_optional_pos_u64!(map, key, default) do
+    case Map.fetch(map, key) do
+      :error ->
+        default
+
+      {:ok, v} when is_integer(v) and v in 1..0xFFFF_FFFF_FFFF_FFFF ->
+        v
+
+      {:ok, bad} ->
+        raise ArgumentError, "invalid positive u64 for #{inspect(key)}: #{inspect(bad)}"
+    end
+  end
 
   defp pad_or_get32(map, key) do
     case Map.get(map, key) do
@@ -1543,6 +1572,7 @@ defmodule AshPPlan.Planlaw.Codec do
     with :ok <- check_nonzero32(trailer.payload_digest),
          :ok <- check_nonzero32(trailer.merkle_page_root),
          :ok <- check_nonzero32(trailer.trailer_seal_digest),
+         :ok <- check_fuel_bounds(trailer),
          :ok <- check_eq(payload_digest, trailer.payload_digest),
          :ok <- check_eq(seal_digest, trailer.trailer_seal_digest),
          :ok <- check_eq(merkle_root, trailer.merkle_page_root),
@@ -1554,6 +1584,13 @@ defmodule AshPPlan.Planlaw.Codec do
       end
     end
   end
+
+  defp check_fuel_bounds(%{fuel_burned: burned, fuel_budget: budget}) when burned <= budget,
+    do: :ok
+
+  defp check_fuel_bounds(%{fuel_burned: burned, fuel_budget: budget}),
+    do:
+      refuse(0xE502, %{detail: :fuel_budget_exceeded, fuel_burned: burned, fuel_budget: budget})
 
   defp check_nonzero32(<<0::256>>), do: refuse(0xE502, %{detail: :zero_digest})
   defp check_nonzero32(<<_::binary-size(32)>>), do: :ok

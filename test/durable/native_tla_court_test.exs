@@ -59,12 +59,12 @@ defmodule AshPPlan.Durable.NativeTLACourtTest do
 
   test "checker availability and pinned digest" do
     assert_available!()
-    assert NativeTLA.verify_binary!() == NativeTLA.binary_sha256()
+    assert NativeTLA.verify_binary!() == NativeTLA.binary_sha512()
 
     IO.puts("""
     [native-tla-court] checker: tla-rs v#{NativeTLA.version()}
-    [native-tla-court] binary sha256: #{NativeTLA.binary_sha256()}
-    [native-tla-court] model sha256: #{model_digest()}
+    [native-tla-court] binary sha512: #{NativeTLA.binary_sha512()}
+    [native-tla-court] model sha512: #{model_digest()}
     """)
   end
 
@@ -103,6 +103,6 @@ defmodule AshPPlan.Durable.NativeTLACourtTest do
   end
 
   defp model_digest do
-    :crypto.hash(:sha256, @module) |> Base.encode16(case: :lower)
+    "sha512:" <> (:crypto.hash(:sha512, @module) |> Base.encode16(case: :lower))
   end
 end

@@ -174,6 +174,11 @@ defmodule AshPPlan.MirrorSim.KillRegistryPowlTest do
       # echoes the action (not :missing_action). Only the third clause is mutated.
       assert AuthorityGate.authorize(%{action: "CONSTRUCT"}) ==
                {:error, {:refused, :authority, "CONSTRUCT"}}
+
+      for bad_policy <- [false, true, nil, "", "   ", %{}] do
+        assert AuthorityGate.authorize(%{action: "CONSTRUCT", policy: bad_policy}) ==
+                 {:error, {:refused, :authority, "CONSTRUCT"}}
+      end
     end
   end
 end

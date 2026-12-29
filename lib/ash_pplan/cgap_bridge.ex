@@ -241,7 +241,7 @@ defmodule AshPPlan.CgapBridge do
   Runs `cgap-p28` §5 full validation: intrinsic checks (steps 2-5, 8) plus
   step 6 (`origin_authority_digest` over canonical instrument header span)
   and step 7 (`upstream_receipt` binding for non-root lineages) using the
-  supplied 32-byte digest function (e.g. SHA-256 or 32-byte SHA-512 prefix).
+  supplied 32-byte digest function (e.g. 32-byte legacy prefix or truncated SHA-512 prefix).
 
   Every failure collapses to `{:error, :spoliation}`.
   """
@@ -805,15 +805,21 @@ defmodule AshPPlan.CgapBridge do
     with {:ok, body} <- read_capped(meta_path, @max_meta_bytes),
          {:ok, %{"sha512" => hex}} when is_binary(hex) and byte_size(hex) == 128 <-
            Jason.decode(body),
-         {:ok, raw} <- Base.decode16(hex, case: :mixed) do
+         {:hex, {:ok, raw}} when raw != <<0::512>> <- {:hex, Base.decode16(hex, case: :lower)} do
       {:ok, raw}
     else
       {:error, reason} -> {:error, reason}
       {:ok, _invalid_manifest} -> {:error, :invalid_manifest}
-      :error -> {:error, :invalid_manifest_hex}
+      {:hex, _} -> {:error, :invalid_manifest_hex}
     end
   end
 
-  defp verify_manifest_sha(got, expected) when got == expected, do: :ok
-  defp verify_manifest_sha(got, expected), do: {:error, {:manifest_mismatch, got, expected}}
+  defp verify_manifest_sha(got, expected) do
+    if is_binary(got) and is_binary(expected) and byte_size(got) == byte_size(expected) and
+         :crypto.hash_equals(got, expected) do
+      :ok
+    else
+      {:error, {:manifest_mismatch, got, expected}}
+    end
+  end
 end

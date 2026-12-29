@@ -304,6 +304,9 @@ defmodule AshPPlan.FOND.Synthesis do
 
       :no_total_policy ->
         {:error, {:unsolvable, :weak, witness_states(domain, winning, initial)}}
+
+      {:error, _} = err ->
+        err
     end
   end
 
@@ -332,6 +335,9 @@ defmodule AshPPlan.FOND.Synthesis do
 
           :error ->
             :no_total_policy
+
+          {:error, _} = err ->
+            err
         end
     end
   end
@@ -344,7 +350,8 @@ defmodule AshPPlan.FOND.Synthesis do
       :error ->
         case FOND.actions(domain, state) do
           [] -> :error
-          [smallest | _] -> {:ok, smallest}
+          [sole_action] -> {:ok, sole_action}
+          actions -> {:error, {:ambiguous_weak_totalization, state, actions}}
         end
     end
   end

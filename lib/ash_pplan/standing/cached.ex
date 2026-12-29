@@ -300,7 +300,11 @@ defmodule AshPPlan.Standing.Cached do
   end
 
   defp ensure_tables do
-    ensure_tables(3)
+    if :ets.whereis(@table) == :undefined do
+      ensure_tables(3)
+    else
+      :ok
+    end
   end
 
   defp ensure_tables(0), do: raise("standing receipt cache owner unavailable")
@@ -340,15 +344,17 @@ defmodule AshPPlan.Standing.Cached do
   defp ensure_owner do
     case Process.whereis(@owner_name) do
       nil ->
+        # Intentionally unlinked: this process owns the five named ETS tables
+        # and must survive abnormal exits of whichever caller spawned it.
         pid = spawn(fn -> owner_loop() end)
 
         try do
           Process.register(pid, @owner_name)
         rescue
           ArgumentError ->
-            # Lost the race; another owner is registered and has already
-            # created the tables (it creates before we could register... its
-            # creation happens on first :ensure_tables message).
+            # Lost the race; kill our unlinked candidate and defer to the
+            # registered owner. Table creation runs synchronously when
+            # ensure_tables/1 sends {:ensure_tables, self(), ref}.
             Process.exit(pid, :kill)
         end
 

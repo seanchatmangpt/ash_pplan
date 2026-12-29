@@ -1,4 +1,4 @@
-# ash_pplan documentation index (v26.12.18)
+# ash_pplan documentation index (v26.12.29)
 
 The primary entry point for documentation is the Diátaxis map:
 [docs/diataxis/README.md](diataxis/README.md) — tutorials (learn),
@@ -10,7 +10,7 @@ Start there; the quadrants link every documentation page. Pages are also wired i
 
 ---
 
-## Current Release: v26.12.18
+## Current Release: v26.12.29
 
 - **Planlaw Ring-0/1 Integration (Diátaxis 4-quadrant)**:
   - [Tutorial](diataxis/tutorials/planlaw_integration.md)

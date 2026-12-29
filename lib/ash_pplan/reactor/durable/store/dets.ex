@@ -61,7 +61,8 @@ defmodule AshPPlan.Reactor.Durable.Store.Dets do
   @impl AshPPlan.Reactor.Durable.Store
   def renew_claim(s, id, claimer, lease_ms), do: call(s, {:renew_claim, id, claimer, lease_ms})
   @impl AshPPlan.Reactor.Durable.Store
-  def checkpoints(s, id), do: call(s, {:checkpoints, id})
+  def checkpoints(s, id) when not is_nil(s) and not is_nil(id),
+    do: call(s, {:checkpoints, id})
   @impl AshPPlan.Reactor.Durable.Store
   def standing(s, id), do: call(s, {:standing, id})
   @impl AshPPlan.Reactor.Durable.Store

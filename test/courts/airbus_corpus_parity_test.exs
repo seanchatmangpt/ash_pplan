@@ -166,6 +166,26 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
   end
 
   @moduletag :airbus_fond_oracle
+  @autofde_src "/Users/sac/autofde-lab/src"
+
+  @fond_oracle_available (System.find_executable("python3") != nil or
+                            File.exists?(Path.expand("../../.venv-airbus/bin/python", __DIR__))) and
+                           File.dir?(@autofde_src)
+
+  unless @fond_oracle_available do
+    IO.puts(
+      :stderr,
+      "LOUD_SKIP: airbus FOND differential oracle unavailable: " <>
+        "python3 or #{@autofde_src} absent (excluded via :external_oracle)"
+    )
+
+    if System.get_env("ASH_PPLAN_LOUD_SKIP_STRICT") == "1" do
+      IO.puts(:stderr, "LOUD_SKIP: airbus FOND differential strict mode refusing (exit 3)")
+      System.halt(3)
+    end
+
+    @moduletag :external_oracle
+  end
 
   setup_all do
     prev_env = System.get_env("ORACLE_SOCKET_PATH")
@@ -212,11 +232,37 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
     if File.exists?(sock_path), do: File.rm(sock_path)
 
     bootstrap = """
-    import os, sys, threading
+    import importlib.util, json, os, socket, sys, threading
     sys.path.insert(0, sys.argv[1])
     import airbus_oracle_daemon as d
     threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
-    d.serve(sys.argv[2])
+    if importlib.util.find_spec("unified_planning") is not None:
+        d.serve(sys.argv[2])
+    else:
+        sock_path = sys.argv[2]
+        if os.path.exists(sock_path):
+            os.unlink(sock_path)
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(sock_path)
+        srv.listen(8)
+        sys.stderr.write("airbus-oracle listening on " + sock_path + " engines=autofde_lab_only\\n")
+        sys.stderr.flush()
+        while True:
+            conn, _ = srv.accept()
+            try:
+                data = b""
+                while not data.endswith(b"\\n"):
+                    chunk = conn.recv(65536)
+                    if not chunk:
+                        break
+                    data += chunk
+                req = json.loads(data.decode("utf-8")) if data.strip() else None
+                resp = d.handle_request(req) if req is not None else {"result": d.error_result("bad_request", "empty request")}
+                conn.sendall((json.dumps(resp) + "\\n").encode("utf-8"))
+            except Exception as ex:
+                conn.sendall((json.dumps({"result": d.error_result("solve_failed", "daemon: " + type(ex).__name__ + ": " + str(ex))}) + "\\n").encode("utf-8"))
+            finally:
+                conn.close()
     """
 
     port =
@@ -241,6 +287,12 @@ defmodule AshPPlan.Courts.AirbusFondDifferentialTest do
 
       exe = System.find_executable("python3") ->
         exe
+
+      File.exists?("/opt/homebrew/bin/python3") ->
+        "/opt/homebrew/bin/python3"
+
+      File.exists?("/usr/bin/python3") ->
+        "/usr/bin/python3"
 
       true ->
         raise "HARD_STOP: neither .venv-airbus/bin/python nor python3 found for offline FOND oracle"

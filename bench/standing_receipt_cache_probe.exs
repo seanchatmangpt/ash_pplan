@@ -30,11 +30,11 @@ defmodule StandingReceiptCacheProbe do
   defp chain_run(n) do
     tasks =
       for i <- 1..n do
-        %{id: :"t#{i}", depends_on: (i == 1 && []) || [:"t#{i - 1}"]}
+        %{id: "t#{i}", depends_on: (i == 1 && []) || ["t#{i - 1}"]}
       end
 
     model = %{tasks: tasks}
-    selection = Map.new(1..n, fn i -> {"t#{i}", :"p#{i}"} end)
+    selection = Map.new(1..n, fn i -> {"t#{i}", "p#{i}"} end)
 
     events =
       for i <- 1..n do
@@ -48,7 +48,7 @@ defmodule StandingReceiptCacheProbe do
         }
       end
 
-    attempts = Map.new(1..n, fn i -> {:"t#{i}", 1} end)
+    attempts = Map.new(1..n, fn i -> {"t#{i}", 1} end)
 
     %{
       run_id: "r1",
@@ -104,11 +104,15 @@ defmodule StandingReceiptCacheProbe do
           end
         end)
 
-      with {:ok, chain} <- built,
-           {:ok, chain} <- Chain.seal(chain, "seal", final, subject) do
-        {Chain.head(chain), Chain.verify(chain)}
-      else
-        _ -> {nil, false}
+      case built do
+        {:ok, chain} ->
+          case Chain.seal(chain, "seal", final, subject) do
+            {:ok, sealed} -> {Chain.head(sealed), Chain.verify(sealed)}
+            {:error, reason} -> raise "Chain.seal failed in probe: #{inspect(reason)}"
+          end
+
+        {:error, reason} ->
+          raise "Chain append failed in probe: #{inspect(reason)}"
       end
     end
   end
@@ -119,7 +123,7 @@ defmodule StandingReceiptCacheProbe do
       ocel =
         case safe_export(events) do
           {:ok, json} ->
-            %{ocel2_sha256: :crypto.hash(:sha256, json) |> Base.encode16(case: :lower)}
+            %{ocel2_sha512: "sha512:" <> (:crypto.hash(:sha512, json) |> Base.encode16(case: :lower))}
 
           _ ->
             %{}

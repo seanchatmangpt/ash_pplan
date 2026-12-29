@@ -22,7 +22,7 @@ defmodule AshPPlan.Reactor.Durable.Compensations.Dispatch do
   context is available.
   """
 
-  alias AshPPlan.Reactor.Durable.{Clock, Store.Ets}
+  alias AshPPlan.Reactor.Durable.Clock
 
   @step_module AshPPlan.Reactor.Durable.Steps.Dispatch
   @undo_prefix "ash_pplan.undo.dispatch"
@@ -36,8 +36,8 @@ defmodule AshPPlan.Reactor.Durable.Compensations.Dispatch do
   @spec compensate(term(), map(), map(), keyword()) ::
           :ok | {:error, {:saga_undo_refused, term()}}
   def compensate(reason, arguments, context, _options) when is_map(context) do
-    with %{durable: %{store: store, run_id: run_id} = durable} <- context,
-         mod = Map.get(durable, :store_module, Ets),
+    with %{durable: %{store: store, run_id: run_id, store_module: mod}}
+         when is_atom(mod) and not is_nil(mod) <- context,
          {:ok, _signal} <-
            mod.deliver_signal(store, run_id, @undo_prefix, %{
              type: @undo_event_type,
@@ -49,7 +49,17 @@ defmodule AshPPlan.Reactor.Durable.Compensations.Dispatch do
            }) do
       :ok
     else
-      _ -> {:error, {:saga_undo_refused, {:no_durable_ledger_context, @step_module}}}
+      {:error, _deliver_error} ->
+        {:error, {:saga_undo_refused, {:no_durable_ledger_context, @step_module}}}
+
+      %{} ->
+        {:error, {:saga_undo_refused, {:no_durable_ledger_context, @step_module}}}
+
+      :error ->
+        {:error, {:saga_undo_refused, {:no_durable_ledger_context, @step_module}}}
+
+      nil ->
+        {:error, {:saga_undo_refused, {:no_durable_ledger_context, @step_module}}}
     end
   end
 

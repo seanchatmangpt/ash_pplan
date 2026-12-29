@@ -1,7 +1,7 @@
 defmodule AshPPlan.MixProject do
   use Mix.Project
 
-  @version "26.12.18"
+  @version "26.12.29"
   @source_url "https://github.com/seanchatmangpt/ash_pplan"
 
   def project do
@@ -9,12 +9,14 @@ defmodule AshPPlan.MixProject do
       app: :ash_pplan,
       version: @version,
       elixir: "~> 1.17",
+      compilers: Mix.compilers() ++ [:darwin_fullfsync],
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
       test_ignore_filters: [
         # fixture .exs files that are not *_test.exs.
         ~r{^test/durable/lane_b_fixture\.exs$},
-        ~r{^test/standing/standing_fixtures\.exs$}
+        ~r{^test/standing/standing_fixtures\.exs$},
+        ~r{^test/plaw_cli_red_witness\.exs$}
       ],
       deps: deps(),
       docs: docs(),
@@ -49,7 +51,7 @@ defmodule AshPPlan.MixProject do
         lib_paths() ++ ["test/support"]
 
       env == :prod ->
-        ["lib/ash_pplan", "lib/ash_pplan.ex"]
+        ["lib/ash_pplan", "lib/ash_pplan.ex", "lib/mix/tasks/compile/darwin_fullfsync.ex"]
 
       true ->
         lib_paths()
@@ -82,7 +84,7 @@ defmodule AshPPlan.MixProject do
 
     if Code.ensure_loaded?(Igniter.Mix.Task) or File.dir?(Path.join(deps_dir, "igniter")),
       do: ["lib"],
-      else: ["lib/ash_pplan", "lib/ash_pplan.ex"]
+      else: ["lib/ash_pplan", "lib/ash_pplan.ex", "lib/mix/tasks/compile/darwin_fullfsync.ex"]
   end
 
   def docs do
@@ -232,7 +234,7 @@ defmodule AshPPlan.MixProject do
   # in-repo. Hex has no `exclude` for `files:`, so the subtraction is done here.
   defp package_files do
     base =
-      ~w(config lib priv bin ontology.ttl ontology planning docs ecosystem.lock.toml mix.exs README.md LICENSE CHANGELOG.md .formatter.exs)
+      ~w(config lib priv bin c_src ontology.ttl ontology planning docs ecosystem.lock.toml mix.exs README.md LICENSE CHANGELOG.md .formatter.exs)
 
     base
     |> Enum.flat_map(fn
@@ -254,8 +256,12 @@ defmodule AshPPlan.MixProject do
       "priv" ->
         Path.wildcard("priv/**")
         |> Enum.reject(fn path ->
-          File.dir?(path) or String.starts_with?(path, "priv/courts")
+          File.dir?(path) or String.starts_with?(path, "priv/courts") or
+            path == "priv/darwin_fullfsync"
         end)
+
+      "c_src" ->
+        Path.wildcard("c_src/*.c")
 
       "bin" ->
         Path.wildcard("bin/*")

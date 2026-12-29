@@ -55,4 +55,27 @@ defmodule AshPplan.StoreHardeningTest do
       assert_raise Mix.Error, ~r/invalid provider name/, fn -> Workflow.provider_atom!(bad) end
     end
   end
+
+  test "durability_mode/0 and fullfsync_path/1 enforce Darwin F_FULLFSYNC or fail closed", %{
+    dir: dir
+  } do
+    mode = Wal.durability_mode()
+    assert mode in [:darwin_fullfsync_available, :apfs_fsync_only_0xe308, :posix_fsync]
+
+    target = Path.join(dir, "sync.wal")
+    File.write!(target, "data")
+
+    case mode do
+      :darwin_fullfsync_available ->
+        assert :ok = Wal.fullfsync_path(target)
+        assert {:error, {:darwin_fullfsync_failed, _, _}} =
+                 Wal.fullfsync_path(Path.join(dir, "missing.wal"))
+
+      :apfs_fsync_only_0xe308 ->
+        assert {:error, :apfs_fsync_only_0xe308} = Wal.fullfsync_path(target)
+
+      :posix_fsync ->
+        assert {:error, :apfs_fsync_only_0xe308} = Wal.fullfsync_path(target)
+    end
+  end
 end

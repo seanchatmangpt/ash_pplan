@@ -6,7 +6,7 @@
 #
 # Everything is real: real engine, real ETS store, real signals, real effect
 # counters, real standing receipt, real hash chain, real OCEL export and real
-# sha256 digests. The machine-generated run receipt is written as JSON to
+# sha512 digests. The machine-generated run receipt is written as JSON to
 # docs/case-studies/receipts/o2c-run-<timestamp>.json; the markdown case study
 # (docs/case-studies/order-to-cash.md) is a projection of that receipt — every
 # number in the .md comes from this executed run.
@@ -17,7 +17,7 @@ alias AshPPlan.Standing
 alias AshPPlan.Standing.Chain
 alias AshPPlan.Test.{DurableFx, Effects}
 
-subject = "sha256:" <> String.duplicate("ab", 32)
+subject = "sha512:" <> String.duplicate("ab", 64)
 run_id = "o2c-case-study"
 
 # ---- 0. Real effect counter + real adapter registration (no ExUnit) ----------
@@ -97,21 +97,20 @@ standing_cps = Ets.standing(store, run_id)
 
 events =
   for {cp, i} <- Enum.with_index(standing_cps, 1) do
-    task =
+    task_name =
       cp.label
       |> String.split("#step-")
       |> List.last()
       |> String.trim("\"")
-      |> String.to_atom()
 
-    outcome = if task == :await_human_release, do: "approved"
+    outcome = if task_name == "await_human_release", do: "approved"
 
     %AshPPlan.ProcessEvidence.Event{
       id: "run:#{run_id}/#{i}",
       activity: "task_succeeded",
       timestamp: Clock.now(),
       objects: [{"WorkflowRun", "run:#{run_id}", "run"}],
-      attributes: %{task: Atom.to_string(task), seq: i, provider: "local", outcome: outcome},
+      attributes: %{task: task_name, seq: i, provider: "local", outcome: outcome},
       subject_id: subject
     }
   end
@@ -121,8 +120,8 @@ model_tasks = Enum.map(model.tasks, &%{id: &1.id, depends_on: &1.depends_on})
 run_map = %{
   run_id: run_id,
   repo: "ash_pplan",
-  head: "sha256:" <> String.duplicate("11", 32),
-  base: "sha256:" <> String.duplicate("22", 32),
+  head: "sha512:" <> String.duplicate("11", 64),
+  base: "sha512:" <> String.duplicate("22", 64),
   events: events,
   model: %{tasks: model_tasks},
   selection: Map.new(model_tasks, &{&1.id, :local}),
@@ -146,7 +145,7 @@ IO.puts("    consequence: #{inspect(receipt.consequence)}")
 IO.puts("    replay.ledger_digest: #{receipt.replay.ledger_digest}")
 IO.puts("    replay.ledger_algorithm: #{receipt.replay.ledger_algorithm}")
 IO.puts("    replay.commands: #{inspect(receipt.replay.commands)}")
-IO.puts("    replay.evidence.ocel2_sha256: #{receipt.replay.evidence.ocel2_sha256}")
+IO.puts("    replay.evidence.ocel2_sha512: #{receipt.replay.evidence.ocel2_sha512}")
 
 # ---- 4. Ledger digest via the hash chain directly ----------------------------
 pairs = Enum.map(events, fn e -> {e.id, e.attributes[:task]} end)
@@ -162,8 +161,8 @@ IO.puts("    Chain.verify: #{Chain.verify(chain)}")
 {:ok, ocel_json} = LedgerOCEL.export(store, run_id)
 {:ok, ledger_digest} = LedgerOCEL.digest(store, run_id)
 
-export_sha256 =
-  :crypto.hash(:sha256, ocel_json) |> Base.encode16(case: :lower)
+export_sha512 =
+  :crypto.hash(:sha512, ocel_json) |> Base.encode16(case: :lower)
 
 IO.puts("\n[5] OCEL evidence (LedgerOCEL)")
 IO.puts("    events: #{length(ocel_events)}")
@@ -174,14 +173,16 @@ end)
 
 IO.puts("    LedgerOCEL.digest: #{ledger_digest}")
 IO.puts("    export bytes: #{byte_size(ocel_json)}")
-IO.puts("    sha256(export): #{export_sha256}")
+IO.puts("    sha512(export): #{export_sha512}")
 
 # ---- 6. Machine-generated run receipt (JSON) ---------------------------------
+executed_at = Clock.now()
+
 receipt_json =
   Jason.encode!(%{
     generated_by: "mix run examples/case_study_o2c.exs",
     run_id: run_id,
-    executed_at: DateTime.to_iso8601(DateTime.utc_now()),
+    executed_at: DateTime.to_iso8601(executed_at),
     model: %{
       spine: model.name,
       goal: model.goal,
@@ -208,7 +209,7 @@ receipt_json =
       ledger_digest: receipt.replay.ledger_digest,
       ledger_algorithm: receipt.replay.ledger_algorithm,
       replay_commands: receipt.replay.commands,
-      ocel2_sha256: receipt.replay.evidence.ocel2_sha256
+      ocel2_sha512: receipt.replay.evidence.ocel2_sha512
     },
     chain: %{
       entries: length(chain),
@@ -220,7 +221,7 @@ receipt_json =
       event_ids: Enum.map(ocel_events, & &1.id),
       ledger_ocel_digest: ledger_digest,
       export_bytes: byte_size(ocel_json),
-      export_sha256: export_sha256
+      export_sha512: export_sha512
     }
   })
 
@@ -228,14 +229,14 @@ receipts_dir = Path.expand("docs/case-studies/receipts", File.cwd!())
 File.mkdir_p!(receipts_dir)
 
 timestamp =
-  DateTime.utc_now()
+  executed_at
   |> Calendar.strftime("%Y%m%dT%H%M%SZ")
 
 receipt_path = Path.join(receipts_dir, "o2c-run-#{timestamp}.json")
 File.write!(receipt_path, receipt_json <> "\n")
 
 IO.puts("\n[6] Run receipt written: #{receipt_path}")
-IO.puts("    receipt sha256: " <> (:crypto.hash(:sha256, receipt_json) |> Base.encode16(case: :lower)))
+IO.puts("    receipt sha512: " <> (:crypto.hash(:sha512, receipt_json) |> Base.encode16(case: :lower)))
 IO.puts("\n== evidence chain complete ==")
 
 Application.put_env(:ash_pplan, :extra_adapters, previous_adapters)

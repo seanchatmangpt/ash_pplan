@@ -964,8 +964,12 @@ defmodule AshPPlan.Planlaw.Adapter.Wasmex do
 
     @doc "Check out an idle `Worker` pid from `pool`."
     @spec checkout(GenServer.server(), timeout()) :: {:ok, pid()} | {:error, term()}
-    def checkout(pool \\ __MODULE__, timeout \\ 5_000) do
-      GenServer.call(pool, :checkout, timeout)
+    def checkout(pool \\ __MODULE__, timeout \\ 5_000)
+        when (is_integer(timeout) and timeout > 0) or timeout == :infinity do
+      case GenServer.call(pool, :checkout, timeout) do
+        {:ok, pid} = ok when is_pid(pid) -> ok
+        {:error, _} = err -> err
+      end
     catch
       :exit, reason -> Codec.refuse(0xE605, %{reason: :pool_checkout_exit, detail: reason})
     end

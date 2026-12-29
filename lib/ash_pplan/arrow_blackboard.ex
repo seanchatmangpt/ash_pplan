@@ -120,14 +120,24 @@ defmodule AshPPlan.ArrowBlackboard do
     {:ok, header}
   end
 
-  def validate(map) when is_map(map) and not is_struct(map) do
+  def validate(
+        %{
+          magic: magic,
+          flags: flags,
+          alignment_bytes: alignment_bytes,
+          offset_bytes: offset_bytes,
+          payload_len: payload_len,
+          reserved: reserved
+        } = map
+      )
+      when not is_struct(map) and map_size(map) == 6 do
     validate(%__MODULE__{
-      magic: Map.get(map, :magic, @magic),
-      flags: Map.get(map, :flags, @flag_arrow_slab),
-      offset_bytes: Map.get(map, :offset_bytes),
-      payload_len: Map.get(map, :payload_len),
-      alignment_bytes: Map.get(map, :alignment_bytes, @alignment_bytes),
-      reserved: Map.get(map, :reserved, @reserved_zero)
+      magic: magic,
+      flags: flags,
+      alignment_bytes: alignment_bytes,
+      offset_bytes: offset_bytes,
+      payload_len: payload_len,
+      reserved: reserved
     })
   end
 

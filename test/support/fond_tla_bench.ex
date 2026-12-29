@@ -402,13 +402,13 @@ defmodule AshPPlan.Test.NativeTLA do
   """
 
   @version "0.11.1"
-  @sha256 "11fbbca865e030fa0a6e0182ced339d911a9581ebe1f0e092834955b16f34d5a"
+  @sha512 "72f11b9c85d341641bf556e02eaa239172e401f883f34c63aaa17a0937c7e0928d361853c9568a2b0ce63c07b2227c600aa296b3d63b61858dec8516901f1fbf"
 
   @doc "Pinned tla-rs version."
   def version, do: @version
 
-  @doc "Pinned SHA-256 of the checker binary."
-  def binary_sha256, do: @sha256
+  @doc "Pinned SHA-512 of the checker binary."
+  def binary_sha512, do: @sha512
 
   @doc "Path of the pinned checker binary (overridable via ASH_PPLAN_TLA_RS)."
   def binary_path do
@@ -451,10 +451,10 @@ defmodule AshPPlan.Test.NativeTLA do
 
   @doc "Verifies the pinned digest; raises on mismatch."
   def verify_binary!(path \\ binary_path()) do
-    digest = :crypto.hash(:sha256, File.read!(path)) |> Base.encode16(case: :lower)
+    digest = :crypto.hash(:sha512, File.read!(path)) |> Base.encode16(case: :lower)
 
-    if digest != @sha256 do
-      raise "tla-rs digest mismatch at #{path}: #{digest} != #{@sha256}"
+    if digest != @sha512 do
+      raise "tla-rs digest mismatch at #{path}: #{digest} != #{@sha512}"
     end
 
     digest

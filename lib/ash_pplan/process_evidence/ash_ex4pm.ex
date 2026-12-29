@@ -41,7 +41,11 @@ defmodule AshPPlan.ProcessEvidence.AshEx4pm do
   def ex4pm_available?,
     do: Code.ensure_loaded?(Ex4pm.OCEL) and Code.ensure_loaded?(Ex4pm.Stream.Ingest)
 
-  def available?, do: ex4pm_available?() and Code.ensure_loaded?(AshEx4pm.Info)
+  def available? do
+    Code.ensure_loaded?(Ex4pm.OCEL) and
+      Code.ensure_loaded?(Ex4pm.Stream.Ingest) and
+      Code.ensure_loaded?(AshEx4pm.Info)
+  end
 
   @doc "Build the envelope map (pure; no ex4pm needed)."
   @spec envelope([Event.t()], keyword()) :: map()

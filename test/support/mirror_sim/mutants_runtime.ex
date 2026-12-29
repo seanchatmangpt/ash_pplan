@@ -726,7 +726,7 @@ defmodule AshPPlan.MirrorSim.MutantsWorkflow do
         "CF-02",
         @cf,
         "nil -> {:error, %{reason: :durable_store_unconfigured}}",
-        "nil -> {:ok, @default_durable_store_module}",
+        "nil -> {:ok, AshPPlan.Reactor.Durable.Store.Ets}",
         @cf_court
       ),
       m(

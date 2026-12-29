@@ -4,7 +4,7 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
 
   alias AshPPlan.VSM.{AlgedonicInterrupt, ViableSystem}
 
-  @hex String.duplicate("ab", 32)
+  @hex "sha512:" <> String.duplicate("ab", 64)
 
   defp system! do
     Ash.create!(
@@ -92,8 +92,8 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
     params = %{
       settlement_rail: "wawf_dfas_eft",
       settled_amount_usd: Decimal.new("5.0"),
-      acceptance_receipt_hex: String.duplicate("ab", 32),
-      crcb_receipt_hex: String.duplicate("cd", 32)
+      acceptance_receipt_hex: "sha512:" <> String.duplicate("ab", 64),
+      crcb_receipt_hex: "sha512:" <> String.duplicate("cd", 64)
     }
 
     assert {:error, %Ash.Error.Forbidden{}} =
@@ -104,8 +104,8 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
     params = %{
       settlement_rail: "wawf_dfas_eft",
       settled_amount_usd: Decimal.new("5.0"),
-      acceptance_receipt_hex: String.duplicate("ab", 32),
-      crcb_receipt_hex: String.duplicate("cd", 32)
+      acceptance_receipt_hex: "sha512:" <> String.duplicate("ab", 64),
+      crcb_receipt_hex: "sha512:" <> String.duplicate("cd", 64)
     }
 
     assert {:error, %Ash.Error.Forbidden{}} = create(params, :crypto.strong_rand_bytes(32))
@@ -116,8 +116,8 @@ defmodule AshPPlan.VSM.DarkCockpitTest do
     sealed = %{
       settlement_rail: "wawf_dfas_eft",
       settled_amount_usd: Decimal.new("5.0"),
-      acceptance_receipt_hex: String.duplicate("ab", 32),
-      crcb_receipt_hex: String.duplicate("cd", 32)
+      acceptance_receipt_hex: "sha512:" <> String.duplicate("ab", 64),
+      crcb_receipt_hex: "sha512:" <> String.duplicate("cd", 64)
     }
 
     assert {:ok, real_mac} =
@@ -306,7 +306,7 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
     assert count.(AshPPlan.VSM.ResourceBargain) == b0
   end
 
-  test "hex64 refuses a trailing newline" do
+  test "sha512 digest refuses trailing newline and legacy unprefixed 64-hex" do
     nl = %{
       settlement_rail: "wawf_dfas_eft",
       settled_amount_usd: Decimal.new("5.0"),
@@ -315,6 +315,15 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
     }
 
     assert {:error, _} = AlgedonicInterrupt.admit(nl, {:open, :test})
+
+    legacy64 = %{
+      settlement_rail: "wawf_dfas_eft",
+      settled_amount_usd: Decimal.new("5.0"),
+      acceptance_receipt_hex: String.duplicate("a", 64),
+      crcb_receipt_hex: hex()
+    }
+
+    assert {:error, :invalid_admit_attrs} = AlgedonicInterrupt.admit(legacy64, {:open, :test})
   end
 
   defp system! do
@@ -325,7 +334,7 @@ defmodule AshPPlan.VSM.HomeostaticCycleTest do
     )
   end
 
-  defp hex, do: String.duplicate("a", 64)
+  defp hex, do: "sha512:" <> String.duplicate("a", 128)
 
   test "ViableSystem ceiling is :do; SporadicAudit and AlgedonicInterrupt are :construct" do
     assert ViableSystem.authority_ceiling() == :do

@@ -172,7 +172,7 @@ defmodule AshPPlan.Chronon.RevopsChronon do
           (not is_integer(Map.get(c, :foreign_bps, 0)) or
              Map.get(c, :foreign_bps, 0) < 0 or
              Map.get(c, :foreign_bps, 0) > @foreign_revenue_max_bps) ->
-        {:error, :"0xE549"}
+        {:error, :"0xE597"}
 
       true ->
         {:ok, :admitted}
@@ -266,7 +266,7 @@ defmodule AshPPlan.Chronon.RevopsChronon do
     elapsed = Map.get(params, :elapsed_sec, 0)
 
     if not is_integer(elapsed) or elapsed < 0 or elapsed > @whatsapp_hard_expiry_sec do
-      {:error, :"0xE546"}
+      {:error, :"0xE201"}
     else
       action = if elapsed >= @whatsapp_guard_sec, do: :send_20h_voss_check, else: :hold_active
 
@@ -710,8 +710,9 @@ defmodule AshPPlan.Chronon.DflssDmedi do
 
   Determinism & numeric notes:
   - Phase 2 rejects IEEE 754 floats in ingested telemetry rows (`:"0xE593"`).
-  - Phase 4 `run_develop_phase/3` measures episode latency with an injectable
-    `:clock_fn` option (defaulting to `fn -> System.monotonic_time(:microsecond) end`),
+  - Phase 4 `run_develop_phase/3` measures episode latency with a required
+    `:clock_fn` 0-arity function option (raises `ArgumentError` if absent or not
+    0-arity; no ambient `System.monotonic_time/1` default),
     and computes `sn_sb_centi_db` using IEEE 754 floating-point math (`/`,
     `:math.log10/1`, `Float.round/1`) before truncating to integer centi-dB.
   """
@@ -722,7 +723,21 @@ defmodule AshPPlan.Chronon.DflssDmedi do
   @duckdb_timeout_ms 5_000
   @pccf_v2_bytes 768
   @valid_profiles ["urn:oid:1.3.6.1.4.1.0.20.1", "urn:oid:1.3.6.1.4.1.0.20.2"]
-  @banned_primitives ["BLAKE3", "SHA-256", "RSA", "ECDSA-P256", "ML-DSA-65"]
+  @banned_primitives [
+    "BLAKE3",
+    "SHA-256",
+    "SHA-1",
+    "MD5",
+    "RSA",
+    "ECDSA-P256",
+    "ED25519",
+    "AES-128-GCM",
+    "ML-DSA-65",
+    "ML-KEM-768",
+    "SLH-DSA",
+    "SLH-DSA-SHA2-256S",
+    "SLH-DSA-SHA2-256F"
+  ]
 
   # ----------------------------------------------------------------------------
   # Phase 1: DEFINE (DEFINE_LOCKED) — RW-01, RW-02, RW-03
@@ -915,9 +930,9 @@ defmodule AshPPlan.Chronon.DflssDmedi do
   analytics strictly behind a valid `P28-SIL v3.0` capability lease.
 
   ## Options
-  - `:clock_fn` — optional 0-arity function returning a monotonic timestamp in
-    microseconds (defaults to `fn -> System.monotonic_time(:microsecond) end`),
-    allowing deterministic tests and replays to avoid ambient wall-clock timing.
+  - `:clock_fn` — required 0-arity function returning a monotonic timestamp in
+    microseconds (raises `ArgumentError` if absent or not a 0-arity function),
+    ensuring deterministic tests and replays never read ambient wall-clock timing.
   - `:inject_corner_stress_failure` — boolean (default `false`).
   - `:duckdb_ring` — isolation ring atom (default `:ring3_isolated`).
   - `:p28_sil_v3_lease_valid` — boolean capability lease flag (default `false`).
@@ -939,7 +954,15 @@ defmodule AshPPlan.Chronon.DflssDmedi do
     corner_inject_fail? = Keyword.get(opts, :inject_corner_stress_failure, false)
     duckdb_ring = Keyword.get(opts, :duckdb_ring, :ring3_isolated)
     p28_lease? = Keyword.get(opts, :p28_sil_v3_lease_valid, false)
-    clock_fn = Keyword.get(opts, :clock_fn, fn -> System.monotonic_time(:microsecond) end)
+    clock_fn =
+      case Keyword.get(opts, :clock_fn) do
+        f when is_function(f, 0) ->
+          f
+
+        other ->
+          raise ArgumentError,
+                "run_develop_phase/3 requires :clock_fn option to be a 0-arity function, got: #{inspect(other)}"
+      end
 
     cond do
       joints_k > modules_n or json_bridges > 0 or ring0_duckdb? or duckdb_ring == :ring0 ->
@@ -1077,7 +1100,13 @@ defmodule AshPPlan.Chronon.DflssDmedi do
     control_bps = Map.get(req, :controlling_stake_bps, 5_100)
     golden_share? = Map.get(req, :golden_share_veto, false)
 
-    banned_hit? = Enum.any?(algs, &(&1 in @banned_primitives))
+    banned_hit? =
+      not is_list(algs) or
+        Enum.any?(algs, fn p ->
+          not is_binary(p) or
+            String.trim(p) != p or
+            String.upcase(p, :ascii) in @banned_primitives
+        end)
 
     profile_collision? =
       length(Enum.uniq(profiles)) != 1 or not Enum.all?(profiles, &(&1 in @valid_profiles))

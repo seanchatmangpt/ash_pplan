@@ -83,6 +83,15 @@ defmodule AshPPlan.Test.TLCCourt do
   end
 
   @doc "Verifies the pinned digest; raises on mismatch."
+  # BL-0692 / 0xE820 migration requirement: switching `:crypto.hash/2` below to
+  # `:sha512` is not self-contained in this file. External pins expect the
+  # 32-byte (64-hex) tla2tools 1.7.4 digest across `.github/workflows/ci.yml`,
+  # `bin/fetch-tlc`, `jar_sha256/0`, and `observe_availability/0`, and the
+  # tla2tools.jar artifact is absent locally. To complete 0xE820 migration
+  # without silently breaking pins: compute the 64-byte (128-hex lowercase)
+  # SHA-512 digest from the verified tla2tools 1.7.4 jar and update the CI pin,
+  # `bin/fetch-tlc`, module pin/messages, and `:crypto.hash(:sha512, ...)`
+  # together.
   def verify_jar!(path \\ jar_path()) do
     digest = :crypto.hash(:sha256, File.read!(path)) |> Base.encode16(case: :lower)
 

@@ -217,24 +217,23 @@ defmodule AshPPlan.Standing.Chain do
 
   defp non_empty_binary?(v), do: is_binary(v) and byte_size(String.trim(v)) > 0
 
-  defp schema_fields_ok?(e) do
-    subject_ok =
-      if "subject" in @fields, do: non_empty_binary?(Map.get(e, :subject)), else: true
-
-    unique_id_ok =
-      if "unique_id" in @fields, do: non_empty_binary?(Map.get(e, :unique_id)), else: true
-
-    subject_ok and unique_id_ok
-  end
-
   @doc "Recompute every hash and the pending/outcome/seal discipline."
   @spec verify(chain()) :: boolean()
   def verify(chain) do
-    {ok, _, _, _} =
-      Enum.reduce(chain, {true, @genesis, %{}, MapSet.new()}, fn e, {ok, prev, seen, used} ->
+    {ok, _, _, _, _, _} =
+      Enum.reduce(chain, {true, @genesis, %{}, MapSet.new(), MapSet.new(), nil}, fn e,
+                                                                                    {ok, prev,
+                                                                                     seen, used,
+                                                                                     seen_ids,
+                                                                                     chain_subj} ->
+        eid = if Map.has_key?(e, :entry_id), do: e.entry_id, else: e.id
+        id_ok = non_empty_binary?(eid) and not MapSet.member?(seen_ids, eid)
+        subj_ok = non_empty_binary?(e.subject) and (is_nil(chain_subj) or e.subject == chain_subj)
+        next_subj = chain_subj || e.subject
+
         base =
-          ok and e.phase in @phases and e.standing in @standings and is_boolean(e.seal) and
-            schema_fields_ok?(e) and e.parent_hash == prev and e.hash == digest(canonical(e))
+          ok and id_ok and subj_ok and e.phase in @phases and e.standing in @standings and
+            is_boolean(e.seal) and e.parent_hash == prev and e.hash == digest(canonical(e))
 
         {good, seen, used} =
           cond do
@@ -250,10 +249,11 @@ defmodule AshPPlan.Standing.Chain do
               p = Map.get(seen, e.pending_ref)
 
               {e.phase == @outcome and p != nil and p.action == e.action and
-                 not MapSet.member?(used, e.pending_ref), seen, MapSet.put(used, e.pending_ref)}
+                 p.subject == e.subject and not MapSet.member?(used, e.pending_ref), seen,
+               MapSet.put(used, e.pending_ref)}
           end
 
-        {base and good, e.hash, seen, used}
+        {base and good, e.hash, seen, used, MapSet.put(seen_ids, eid), next_subj}
       end)
 
     seals = Enum.count(chain, & &1.seal)

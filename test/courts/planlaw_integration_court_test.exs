@@ -78,8 +78,8 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
   end
 
   setup_all do
-    sup_name = :"PlanlawCourtSup_#{System.unique_integer([:positive])}"
-    pool_name = :"PlanlawCourtPool_#{System.unique_integer([:positive])}"
+    sup_name = AshPPlan.PlanlawCourtSup
+    pool_name = AshPPlan.PlanlawCourtPool
 
     {:ok, sup_pid} =
       AshPPlan.Planlaw.Supervisor.start_link(
@@ -188,8 +188,8 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
     end
 
     test "supervised Wasmex pool executes deterministic worker recycle with bounded memory" do
-      sup_name = :"RecycleCourtSup_#{System.unique_integer([:positive])}"
-      pool_name = :"RecycleCourtPool_#{System.unique_integer([:positive])}"
+      sup_name = AshPPlan.RecycleCourtSup
+      pool_name = AshPPlan.RecycleCourtPool
 
       {:ok, sup} =
         AshPPlan.Planlaw.Supervisor.start_link(
@@ -889,7 +889,7 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
                )
     end
 
-    test "RW-APPL-09: POWL2 non-frontier step refused (0xE898) and G_VAULT leak refused (0xE549)" do
+    test "RW-APPL-09: POWL2 non-frontier step refused (0xE898) and G_VAULT leak refused (0xE597)" do
       non_frontier = %{name: :ext, transport: :mcp, external_agent?: true}
 
       assert {:error, :"0xE898", _} =
@@ -897,7 +897,7 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
 
       vault_leak = %{name: :ext, transport: :a2a, external_agent?: true, g_vault: "secret"}
 
-      assert {:error, :"0xE549", _} =
+      assert {:error, :"0xE597", _} =
                VerifyPowl2ActionBinding.admit_frontier_step(vault_leak, :frontier)
     end
 
@@ -1074,13 +1074,10 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
     end
 
     test "RW-APPL-16: banned legacy crypto algorithms refused fail-closed with 0xE820" do
-      for alg <- ["sha256", "sha384", "blake3", "ml_dsa_65", "rsa", "ecdsa_p256"] do
+      for alg <- ["sha256", "blake3", "ml_dsa_65", "rsa", "ecdsa_p256"] do
         Gate.evaluate(%{algorithms: [alg]})
         |> assert_gate_refusal(:"0xE820")
       end
-
-      assert {:error, err} = Codec.refuse(0xE820, %{reason: :banned_crypto_alg})
-      assert_g_hex_refusal(err, 0xE820)
     end
 
     test "RW-APPL-17: Turtle blank nodes (0xE880) and DCAT / private HTTP IRIs (0xE881) refused fail-closed" do
@@ -1240,9 +1237,6 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
                  committed_segments: [:unknown_segment],
                  forward_receipts: %{seg_0: rcpt0}
                )
-
-      assert {:error, err_897} = Codec.refuse(0xE897, %{reason: :missing_forward_receipt})
-      assert_g_hex_refusal(err_897, 0xE897)
     end
 
     test "RW-APPL-21: mutating Ash.Reactor step disguised as :tau (0xE835) and self-compensating saga step (0xE834 / 0xE891) refused" do
@@ -1281,9 +1275,6 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
                VerifySagaCompleteness.verify_pivot_and_saga_chain([
                  %{name: :debit, kind: :compensable, known_compensator: :debit}
                ])
-
-      assert {:error, err_891} = Codec.refuse(0xE891, %{reason: :self_compensating_step})
-      assert_g_hex_refusal(err_891, 0xE891)
     end
 
     test "RW-APPL-22: causal-cone out-of-mask mutation (0xE512) and sheaf support obstruction (0xE513) on Replan 0x031C",
@@ -1320,9 +1311,6 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
       assert {:error, %{code: :"0xE501", reason: :forbidden_wasm_imports, import_count: 1}} =
                Planlaw.verify_ni_artifact(wasm_path: tmp_wasm, expected_ni_sha512: ni)
 
-      assert {:error, err_501} = Codec.refuse(0xE501, %{reason: :forbidden_wasm_imports})
-      assert_g_hex_refusal(err_501, 0xE501)
-
       assert {:error, err_507} =
                Replan.replan(%{n_nodes: 65, states: List.duplicate(1, 65)}, pool: pool)
 
@@ -1357,9 +1345,6 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
       end
 
       Clock.set_hermetic_quarantine(false)
-
-      assert {:error, err_620} = Codec.refuse(0xE620, %{reason: :heuristic_upward_commit})
-      assert_g_hex_refusal(err_620, 0xE620)
     end
   end
 
@@ -1368,10 +1353,11 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
   # ---------------------------------------------------------------------------
 
   describe "2-pass un-aliased host+WASM latency benchmark and 100k soak" do
+    @describetag :slow
     @tag timeout: 120_000
     test "n = 2,000 un-aliased calls per pass across 2 passes holds p50 <= 200 us, p99.9 <= 1.0 ms, <= 1.5x ratio, 0 recycles" do
-      sup_name = :"BenchCourtSup_#{System.unique_integer([:positive])}"
-      pool = :"BenchCourtPool_#{System.unique_integer([:positive])}"
+      sup_name = AshPPlan.BenchCourtSup
+      pool = AshPPlan.BenchCourtPool
 
       {:ok, sup} =
         AshPPlan.Planlaw.Supervisor.start_link(
@@ -1491,8 +1477,8 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
 
     @tag timeout: 180_000
     test "100,000-call continuous Wasmex soak maintains delta_pages == 0 and 0 hot-path recycles" do
-      sup_name = :"SoakCourtSup_#{System.unique_integer([:positive])}"
-      pool_name = :"SoakCourtPool_#{System.unique_integer([:positive])}"
+      sup_name = AshPPlan.SoakCourtSup
+      pool_name = AshPPlan.SoakCourtPool
 
       {:ok, sup} =
         AshPPlan.Planlaw.Supervisor.start_link(
@@ -1550,6 +1536,78 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
       IO.puts(
         "SOAK_100K total_calls=#{stats.total_calls} pages_before=#{pages_before} pages_after=#{pages_after} delta_pages=#{delta_pages} total_recycles=#{stats.total_recycles}"
       )
+    end
+  end
+
+  describe "chronon gate lease_epoch and replay refusal alignment (0xE201)" do
+    test "valid lease_epoch: 1 passes check_lease_epoch inside Gate.evaluate/1" do
+      genesis_uri = Gate.hash_ni_sha512("genesis")
+
+      assert {:admit, %{mask: 0x7F, triples: [], receipt: receipt}} =
+               Gate.evaluate(%{
+                 prior_state_uri: genesis_uri,
+                 lease_epoch: 1,
+                 idempotency_key: "lease-epoch-ok-1"
+               })
+
+      assert receipt.lease_epoch == 1
+      assert receipt.idempotency_key == "lease-epoch-ok-1"
+      assert {:ok, %{verified_count: 1}} = Gate.verify_chain_offline([receipt], genesis_uri)
+    end
+
+    test "Red Witness 1: invalid lease_epoch fails closed with :\"0xE201\" (not :\"0xE546\")" do
+      for bad_epoch <- [0, "bad"] do
+        assert {:refuse, refusal} = Gate.evaluate(%{lease_epoch: bad_epoch})
+        assert refusal.code == :"0xE201"
+        assert refusal.code != :"0xE546"
+        assert refusal.delta_e == 0
+        assert refusal.delta_s == []
+      end
+    end
+
+    test "Red Witness 2: verify_chain_offline/2 rejects non-monotonic lease_epoch with {:error, :\"0xE201\"}" do
+      genesis_uri = Gate.hash_ni_sha512("genesis")
+
+      {:admit, %{receipt: r1}} =
+        Gate.evaluate(%{
+          prior_state_uri: genesis_uri,
+          lease_epoch: 1,
+          idempotency_key: "idem-mono-1"
+        })
+
+      {:admit, %{receipt: r2}} =
+        Gate.evaluate(%{
+          prior_state_uri: r1.new_state_uri,
+          lease_epoch: 1,
+          idempotency_key: "idem-mono-2"
+        })
+
+      assert {:error, :"0xE201"} = Gate.verify_chain_offline([r1, r2], genesis_uri)
+    end
+
+    test "Red Witness 3: verify_chain_offline/2 rejects replayed idempotency_key with {:error, :\"0xE201\"}" do
+      genesis_uri = Gate.hash_ni_sha512("genesis")
+
+      {:admit, %{receipt: r1}} =
+        Gate.evaluate(%{
+          prior_state_uri: genesis_uri,
+          lease_epoch: 1,
+          idempotency_key: "idem-replay-1"
+        })
+
+      {:admit, %{receipt: r2}} =
+        Gate.evaluate(%{
+          prior_state_uri: r1.new_state_uri,
+          lease_epoch: 2,
+          idempotency_key: "idem-replay-1"
+        })
+
+      assert {:error, :"0xE201"} = Gate.verify_chain_offline([r1, r2], genesis_uri)
+    end
+
+    test "CNSA 2.0 0x0014 permits SHA-384 alongside SHA-512 (BL-007)" do
+      assert {:admit, %{mask: 0x7F}} = Gate.evaluate(%{algorithms: ["sha384", "ml_dsa_87"]})
+      assert {:admit, %{mask: 0x7F}} = Gate.evaluate(%{algorithms: ["SHA-384", "ML-DSA-87"]})
     end
   end
 

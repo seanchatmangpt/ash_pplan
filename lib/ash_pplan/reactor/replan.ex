@@ -12,7 +12,7 @@ defmodule AshPPlan.Reactor.Replan do
     - `0x031C` (`planlaw_hdrtp::replan_ortact`)
     - `0x031D` (`planlaw_escrow::net_syndicate`)
 
-  Enforces `G_VAULT` non-disclosure (`0xE549`), sealed FIPS 180-4 `ni:///sha-512;`
+  Enforces `G_VAULT` non-disclosure (`0xE597` `ANONYMITY_ZERO_EGRESS_BREACH`, alias of reserved `0xE549`), sealed FIPS 180-4 `ni:///sha-512;`
   receipt chaining (`SHA-512-CHAIN-PHASE0`, `ga_eligible: false`), and `Clock`
   hermeticity (zero ambient wall-clock calls).
 
@@ -52,7 +52,7 @@ defmodule AshPPlan.Reactor.Replan do
   Execute and seal any opcode in the `0x0319..=0x031D` exploit-seal family.
 
   Refuses opcodes outside `0x0319..=0x031D` with `0xE503`, `G_VAULT` contamination
-  with `0xE549`, and kernel refusals (`0xE513`, `0xE514`, `0xE50D`, `0xE511`, ...)
+  with `0xE597` (`ANONYMITY_ZERO_EGRESS_BREACH`, alias of reserved `0xE549`), and kernel refusals (`0xE513`, `0xE514`, `0xE50D`, `0xE511`, ...)
   fail-closed with `delta_e = 0`.
   """
   @spec exploit_seal(non_neg_integer(), map(), keyword()) :: {:ok, map()} | {:error, map()}

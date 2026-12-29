@@ -12,7 +12,7 @@ defmodule AshPPlan.Chronon.Gate do
   @admit_mask 0x7F
   @profile_cnsa2_nss "urn:oid:1.3.6.1.4.1.0.20.1"
   @profile_eu_nato_hybrid "urn:oid:1.3.6.1.4.1.0.20.2"
-  @banned_algs MapSet.new(~w(sha256 sha384 blake3 rsa ecdsa_p256 ml_dsa_65 ml_kem_768))
+  @banned_algs MapSet.new(~w(sha256 blake3 rsa ecdsa_p256 ml_dsa_65 ml_kem_768))
   @allowed_public_http [
     "http://www.w3.org/",
     "http://purl.org/net/p-plan#",
@@ -65,39 +65,45 @@ defmodule AshPPlan.Chronon.Gate do
         refuse(code)
 
       {:ok, passed_mask} ->
-        case check_art14_oversight(proposal) do
-          :ok ->
-            triples = Map.get(proposal, :triples, [])
-            computed_mask = passed_mask ||| 0x20
-
-            mask =
-              case Map.fetch(proposal, :admissibility_mask) do
-                :error -> computed_mask
-                {:ok, supplied} when supplied === @admit_mask -> computed_mask
-                {:ok, _invalid} -> 0
-              end
-
-            cond do
-              length(triples) > 8 ->
-                refuse(:"0xE892")
-
-              mask !== @admit_mask ->
-                refuse(:"0xE892")
-
-              true ->
-                receipt = seal_detached_receipt(proposal, triples)
-                {:admit, %{mask: @admit_mask, triples: triples, receipt: receipt}}
-            end
-
-          {:partial, route_info} ->
-            if Map.get(proposal, :force_coerce_partial, false) do
-              refuse(:"0xE892")
-            else
-              {:partial, Map.put(route_info, :mask, passed_mask)}
-            end
-
+        case check_lease_epoch(proposal) do
           {:error, code} ->
             refuse(code)
+
+          :ok ->
+            case check_art14_oversight(proposal) do
+              :ok ->
+                triples = Map.get(proposal, :triples, [])
+                computed_mask = passed_mask ||| 0x20
+
+                mask =
+                  case Map.fetch(proposal, :admissibility_mask) do
+                    :error -> computed_mask
+                    {:ok, supplied} when supplied === @admit_mask -> computed_mask
+                    {:ok, _invalid} -> 0
+                  end
+
+                cond do
+                  length(triples) > 8 ->
+                    refuse(:"0xE892")
+
+                  mask !== @admit_mask ->
+                    refuse(:"0xE892")
+
+                  true ->
+                    receipt = seal_detached_receipt(proposal, triples)
+                    {:admit, %{mask: @admit_mask, triples: triples, receipt: receipt}}
+                end
+
+              {:partial, route_info} ->
+                if Map.get(proposal, :force_coerce_partial, false) do
+                  refuse(:"0xE892")
+                else
+                  {:partial, Map.put(route_info, :mask, passed_mask)}
+                end
+
+              {:error, code} ->
+                refuse(code)
+            end
         end
     end
   end
@@ -137,13 +143,13 @@ defmodule AshPPlan.Chronon.Gate do
         Enum.uniq(profiles) != [profile] ->
           {:error, :"0xE824"}
 
-        profile == @profile_cnsa2_nss and Enum.any?(norm_algs, &(&1 in ["slh_dsa", "hss"])) ->
+        profile == @profile_cnsa2_nss and Enum.any?(norm_algs, &(slh_dsa_alg?(&1) or hss_alg?(&1))) ->
           {:error, :"0xE821"}
 
         profile == @profile_cnsa2_nss and Map.get(proposal, :lms_software_key, false) ->
           {:error, :"0xE822"}
 
-        profile == @profile_eu_nato_hybrid and "slh_dsa" not in norm_algs ->
+        profile == @profile_eu_nato_hybrid and not Enum.any?(norm_algs, &slh_dsa_alg?/1) ->
           {:error, :"0xE823"}
 
         Map.has_key?(proposal, :prior_state_uri) and
@@ -160,6 +166,16 @@ defmodule AshPPlan.Chronon.Gate do
     do: alg |> to_string() |> String.downcase() |> String.replace("-", "_")
 
   defp normalize_alg(other), do: inspect(other)
+
+  defp slh_dsa_alg?(alg), do: alg_matches_prefix?(alg, "slh_dsa")
+  defp hss_alg?(alg), do: alg_matches_prefix?(alg, "hss")
+
+  defp alg_matches_prefix?(alg, prefix) when is_binary(alg) do
+    trimmed = String.trim(alg)
+    trimmed == prefix or String.starts_with?(trimmed, prefix <> "_")
+  end
+
+  defp alg_matches_prefix?(_, _), do: false
 
   # ARD-INV-01 Ground N-Quads, zero blank nodes (0xE880), zero private HTTP IRIs (0xE881)
   defp check_ground_quads_and_iris(proposal) do
@@ -244,11 +260,11 @@ defmodule AshPPlan.Chronon.Gate do
     end
   end
 
-  # ARD-INV-12 Privacy vault stripping (0xE549) & 4-char ISO 20275 GLEIF ELF bulkhead (0xE885)
+  # ARD-INV-12 Privacy vault stripping (0xE597) & 4-char ISO 20275 GLEIF ELF bulkhead (0xE885)
   defp check_privacy_and_gleif(proposal) do
     cond do
       Map.get(proposal, :contains_g_vault_triples, false) == true ->
-        {:error, :"0xE549"}
+        {:error, :"0xE597"}
 
       Map.has_key?(proposal, :gleif_elf) and
           not (is_binary(proposal.gleif_elf) and
@@ -273,6 +289,14 @@ defmodule AshPPlan.Chronon.Gate do
       :error -> :ok
       {:ok, true} -> :ok
       {:ok, _other} -> {:error, :"0xE884"}
+    end
+  end
+
+  defp check_lease_epoch(proposal) do
+    case Map.fetch(proposal, :lease_epoch) do
+      :error -> :ok
+      {:ok, epoch} when is_integer(epoch) and epoch >= 1 -> :ok
+      {:ok, _invalid} -> {:error, :"0xE201"}
     end
   end
 
@@ -316,6 +340,19 @@ defmodule AshPPlan.Chronon.Gate do
   @doc "Seal a detached `768B PccfV2` / `saga-receipt-envelope` receipt (`SHA-512-CHAIN-PHASE0`)."
   @spec seal_detached_receipt(map(), list()) :: map()
   def seal_detached_receipt(proposal, triples) do
+    lease_epoch =
+      case Map.fetch(proposal, :lease_epoch) do
+        :error ->
+          1
+
+        {:ok, epoch} when is_integer(epoch) and epoch >= 1 ->
+          epoch
+
+        {:ok, invalid} ->
+          raise ArgumentError,
+                "invalid :lease_epoch #{inspect(invalid)}: expected integer >= 1"
+      end
+
     prior = Map.get(proposal, :prior_state_uri, hash_ni_sha512("genesis"))
     delta_uri = hash_ni_sha512(:erlang.term_to_binary(triples, [:deterministic]))
     new_uri = hash_ni_sha512(prior <> "|" <> delta_uri)
@@ -326,7 +363,7 @@ defmodule AshPPlan.Chronon.Gate do
       admitted_delta_uri: delta_uri,
       new_state_uri: new_uri,
       idempotency_key: idem,
-      lease_epoch: Map.get(proposal, :lease_epoch, 1),
+      lease_epoch: lease_epoch,
       lease_nonce: Map.get(proposal, :lease_nonce, :binary.copy(<<1>>, 32)),
       proper_time_ns: Map.get(proposal, :proper_time_ns, 0),
       tzdb_pin_uri:
@@ -372,9 +409,14 @@ defmodule AshPPlan.Chronon.Gate do
         recomputed = hash_ni_sha512(:erlang.term_to_binary(body, [:deterministic]))
         expected_new = hash_ni_sha512(r.prior_state_uri <> "|" <> r.admitted_delta_uri)
         idem = Map.get(r, :idempotency_key)
+        lease_epoch = Map.get(r, :lease_epoch)
 
         cond do
-          not valid_ni_sha512?(digest) or digest != recomputed ->
+          not is_binary(digest) or not valid_ni_sha512?(digest) ->
+            {:halt, {:error, :"0xE882"}}
+
+          byte_size(digest) != byte_size(recomputed) or
+              not :crypto.hash_equals(digest, recomputed) ->
             {:halt, {:error, :"0xE882"}}
 
           r.prior_state_uri != expected_prior ->
@@ -383,8 +425,8 @@ defmodule AshPPlan.Chronon.Gate do
           r.new_state_uri != expected_new ->
             {:halt, {:error, :"0xE882"}}
 
-          r.lease_epoch != prev_epoch + 1 ->
-            {:halt, {:error, :"0xE546"}}
+          not is_integer(lease_epoch) or lease_epoch < 1 or lease_epoch !== prev_epoch + 1 ->
+            {:halt, {:error, :"0xE201"}}
 
           r.verdict_mask != @admit_mask ->
             {:halt, {:error, :"0xE892"}}
@@ -393,11 +435,11 @@ defmodule AshPPlan.Chronon.Gate do
             {:halt, {:error, :"0xE892"}}
 
           MapSet.member?(seen_idem, idem) ->
-            {:halt, {:error, :"0xE546"}}
+            {:halt, {:error, :"0xE201"}}
 
           true ->
             {:cont,
-             {:ok, {r.new_state_uri, r.lease_epoch, count + 1, MapSet.put(seen_idem, idem)}}}
+             {:ok, {r.new_state_uri, lease_epoch, count + 1, MapSet.put(seen_idem, idem)}}}
         end
       end)
 
@@ -689,6 +731,28 @@ defmodule AshPPlan.Chronon.Compiler do
   """
   @spec validate_ixdtf(String.t(), map()) :: {:ok, map()} | {:error, atom()}
   def validate_ixdtf(ixdtf, known_zones \\ %{}) when is_binary(ixdtf) and is_map(known_zones) do
+    if leap_second_on_or_after_continuous_utc?(ixdtf) do
+      {:error, :"0xE88B"}
+    else
+      validate_ixdtf_annotations(ixdtf, known_zones)
+    end
+  end
+
+  defp leap_second_on_or_after_continuous_utc?(ixdtf) do
+    case Regex.run(~r/\A(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:60(?:[.,]\d+)?(?:Z|[+-]\d{2}:\d{2})/, ixdtf) do
+      [_, y, m, d] ->
+        with {:ok, date} <- Date.from_iso8601("#{y}-#{m}-#{d}") do
+          Date.compare(date, ~D[2027-05-20]) in [:eq, :gt]
+        else
+          {:error, _reason} -> false
+        end
+
+      nil ->
+        false
+    end
+  end
+
+  defp validate_ixdtf_annotations(ixdtf, known_zones) do
     # Match RFC 9557 bracketed suffixes: [America/New_York], [!America/New_York], [!u-ca=iso8601]
     brackets = Regex.scan(~r/\[([^\]]+)\]/, ixdtf)
 

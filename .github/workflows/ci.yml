@@ -83,8 +83,8 @@ jobs:
         include:
           # The release toolchain: runs every release-gate step.
           - name: current
-            otp: '27.3'
-            elixir: '1.18.4'
+            otp: '29.2.1'
+            elixir: '1.20.5-otp-29'
             primary: true
           # mix.exs declares `elixir: "~> 1.17"`; the floor is tested, not assumed.
           - name: floor

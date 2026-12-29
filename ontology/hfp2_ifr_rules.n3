@@ -7,7 +7,7 @@
 #   - exact log: namespace http://www.w3.org/2000/10/swap/log#
 #   - denial fuses use `=> false`
 #
-# Hard block: never bind colliding codes 0xE201, 0xE501, 0xE502, 0xE503, 0xE893.
+# Hard block: never bind colliding codes 0xE201 (active: ERR_DFLSS_LEASE_EXPIRED_OR_REPLAYED, S086, refusal_registry.toml:1799-1804), 0xE501, 0xE502, 0xE503, 0xE893.
 
 @prefix hfp2:  <https://w3id.org/ash-pplan/hfp2#> .
 @prefix pplan: <http://purl.org/net/p-plan#> .
@@ -31,7 +31,7 @@
 { ?s a hfp2:FONDStep ; hfp2:requestsResource ?req ; hfp2:holdsResource ?held .
   ?req hfp2:hasRank ?r1 . ?held hfp2:hasRank ?r2 . ?r1 math:notGreaterThan ?r2 } => false .
 
-# [Hard block] Reject colliding refusal codes on any hfp2:PlanningGuard.
+# [Hard block] Reject colliding refusal codes on any hfp2:PlanningGuard (0xE201 is active: ERR_DFLSS_LEASE_EXPIRED_OR_REPLAYED, S086, refusal_registry.toml:1799-1804).
 { ?g a hfp2:PlanningGuard ; hfp2:refusalCode "0xE201" } => false .
 { ?g a hfp2:PlanningGuard ; hfp2:refusalCode "0xE501" } => false .
 { ?g a hfp2:PlanningGuard ; hfp2:refusalCode "0xE502" } => false .

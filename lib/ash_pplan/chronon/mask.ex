@@ -27,7 +27,7 @@ defmodule AshPPlan.Chronon.Tzif do
     actual_pin = hash_ni_sha512(data)
 
     cond do
-      expected_pin != nil and (not is_binary(expected_pin) or expected_pin != actual_pin) ->
+      expected_pin != nil and (not is_binary(expected_pin) or not (byte_size(expected_pin) == byte_size(actual_pin) and :crypto.hash_equals(expected_pin, actual_pin))) ->
         {:error, :"0xE88A"}
 
       byte_size(data) < 44 ->
@@ -467,17 +467,27 @@ defmodule AshPPlan.Chronon.Mask do
           {start_year, _, _, _} = unix_days_to_civil(Integer.floor_div(local_cursor, 86_400))
           max_year = start_year + @horizon_years_max
 
-          resolve_loop(
-            mask,
-            sec_mask,
-            tz,
-            after_utc,
-            local_cursor,
-            max_year,
-            gap_pol,
-            fold_pol,
-            0
-          )
+          case resolve_loop(
+                 mask,
+                 sec_mask,
+                 tz,
+                 after_utc,
+                 local_cursor,
+                 max_year,
+                 gap_pol,
+                 fold_pol,
+                 0
+               ) do
+            {:ok, utc_t} ->
+              if (mask.seconds &&& 1 <<< 60) != 0 and utc_t >= @continuous_utc_cutover_unix_sec do
+                {:error, :"0xE88B"}
+              else
+                {:ok, utc_t}
+              end
+
+            {:error, _} = err ->
+              err
+          end
         end
       end
     end

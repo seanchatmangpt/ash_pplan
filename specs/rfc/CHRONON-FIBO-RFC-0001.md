@@ -80,12 +80,14 @@ Statutory evaluators SHALL use exact integer arithmetic and pinned business-cent
 4. Separate FIBO and ACTUS `Shift/Calculate` (`SC`) from `Calculate/Shift` (`CS`) conventions (`0xE893`).
 5. Enforce Pacific weekend quiet windows on System-5 exploration (`0xE550`).
 
-## 6. Disjoint Refusal Code Table (`0xE546`–`0xE898`)
+## 6. Disjoint Refusal Code Table (`0xE201`–`0xE898`)
+
+The authoritative refusal registry is `/Users/sac/sjira/rules/graphlaw/refusal_registry.toml`. Codes `0xE546` (lines 554–558) and `0xE547` (lines 560–564) are `reserved_no_emit` (`UNREGISTERED`). Do not emit `0xE546` or `0xE547`. Use active code `0xE201` (`ERR_DFLSS_LEASE_EXPIRED_OR_REPLAYED`, `S086`, lines 1799–1804) for stale or replayed fencing leases.
 
 | Code | Condition |
 | --- | --- |
-| `0xE546` | Stale or replayed fencing lease epoch or nonce |
-| `0xE547` | Vector-clock or HLC causality order break |
+| `0xE201` | Expired, stale, or replayed fencing lease epoch or nonce (`ERR_DFLSS_LEASE_EXPIRED_OR_REPLAYED`, `S086`) |
+| `0xE547` | `reserved_no_emit` (`UNREGISTERED`, lines 560–564). Do not emit for a vector-clock or HLC causality order break. |
 | `0xE550` | Pacific weekend blackout hold |
 | `0xE592` | Forbidden software-agent fund custody |
 | `0xE593` | Floating-point drift or unbalanced minor-unit ledger |

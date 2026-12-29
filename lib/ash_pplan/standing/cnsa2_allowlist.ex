@@ -63,7 +63,7 @@ defmodule AshPPlan.Standing.Cnsa2Allowlist do
   def admit_algorithm(profile, algorithm) do
     case allowed_algorithms(profile) do
       {:ok, allowlist} ->
-        if is_binary(algorithm) and MapSet.member?(allowlist, String.downcase(algorithm)) do
+        if is_binary(algorithm) and MapSet.member?(allowlist, String.downcase(algorithm, :ascii)) do
           :ok
         else
           {:error, {:refusal, @refusal_code, :algorithm_not_in_cnsa2_allowlist}}

@@ -179,20 +179,44 @@ defmodule AshPPlan.ArrowBlackboardTest do
       end
     end
 
-    test "accepts plain maps and round-trips through encode/decode" do
-      map = %{offset_bytes: 4096, payload_len: 4096}
+    test "accepts full 6-key canonical plain maps and round-trips through encode/decode" do
+      map = %{
+        magic: "AOSL",
+        flags: 1,
+        offset_bytes: 4096,
+        payload_len: 4096,
+        alignment_bytes: 64,
+        reserved: <<0::256>>
+      }
+
+      assert {:ok, valid_4k_struct()} == ArrowBlackboard.validate(map)
       assert {:ok, wire} = ArrowBlackboard.encode(map)
       assert {:ok, decoded} = ArrowBlackboard.decode(wire)
       assert decoded == valid_4k_struct()
     end
 
-    test "refuses plain maps missing required offset_bytes or payload_len with 0xEB10" do
-      for bad_map <- [
-            %{},
-            %{payload_len: 1},
-            %{offset_bytes: 0},
-            %{"offset_bytes" => 4096, "payload_len" => 4096}
-          ] do
+    test "refuses plain maps missing any canonical key or containing unknown/string keys with 0xEB10" do
+      canonical_map = Map.from_struct(valid_4k_struct())
+
+      missing_key_maps =
+        for key <- [:magic, :flags, :alignment_bytes, :offset_bytes, :payload_len, :reserved] do
+          Map.delete(canonical_map, key)
+        end
+
+      unknown_key_maps = [
+        Map.put(canonical_map, :extra, 1),
+        Map.put(canonical_map, "extra", 1),
+        canonical_map |> Map.delete(:reserved) |> Map.put(:extra, <<0::256>>)
+      ]
+
+      for bad_map <-
+            [
+              %{},
+              %{payload_len: 1},
+              %{offset_bytes: 0},
+              %{offset_bytes: 4096, payload_len: 4096},
+              %{"offset_bytes" => 4096, "payload_len" => 4096}
+            ] ++ missing_key_maps ++ unknown_key_maps do
         assert {:error, @refusal} = ArrowBlackboard.validate(bad_map)
         assert {:error, @refusal} = ArrowBlackboard.encode(bad_map)
       end
@@ -324,6 +348,41 @@ defmodule AshPPlan.ArrowBlackboardTest do
         assert {:error, @refusal} = ArrowBlackboard.validate(non_bin)
         assert {:error, @refusal} = ArrowBlackboard.encode(non_bin)
       end
+    end
+
+    test "9. negative/out-of-range u64 bounds refuse with 0xEB10" do
+      assert {:error, @refusal} = ArrowBlackboard.new(-64, 64)
+      assert {:error, @refusal} = ArrowBlackboard.new(0, -1)
+      assert {:error, @refusal} = ArrowBlackboard.new(0, @u64_max + 1)
+
+      for bad_struct <- [
+            %{valid_min_struct() | offset_bytes: -64},
+            %{valid_min_struct() | payload_len: -1},
+            %{valid_min_struct() | payload_len: @u64_max + 1}
+          ] do
+        assert {:error, @refusal} = ArrowBlackboard.validate(bad_struct)
+        assert {:error, @refusal} = ArrowBlackboard.encode(bad_struct)
+      end
+    end
+
+    test "10. non-integer fields (0.0, \"0\", nil) refuse with 0xEB10" do
+      for bad_val <- [0.0, "0", nil] do
+        assert {:error, @refusal} = ArrowBlackboard.new(bad_val, 64)
+        assert {:error, @refusal} = ArrowBlackboard.new(0, bad_val)
+
+        for field <- [:flags, :alignment_bytes, :offset_bytes, :payload_len] do
+          bad_struct = Map.put(valid_min_struct(), field, bad_val)
+          assert {:error, @refusal} = ArrowBlackboard.validate(bad_struct)
+          assert {:error, @refusal} = ArrowBlackboard.encode(bad_struct)
+        end
+      end
+    end
+
+    test "11. foreign struct %URI{} refuses with 0xEB10" do
+      uri = %URI{}
+      assert {:error, @refusal} = ArrowBlackboard.validate(uri)
+      assert {:error, @refusal} = ArrowBlackboard.encode(uri)
+      assert {:error, @refusal} = ArrowBlackboard.decode(uri)
     end
   end
 end

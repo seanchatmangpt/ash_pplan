@@ -31,7 +31,7 @@ defmodule AshPPlan.Hardening.ConfigFailClosedTest do
       end
     end
 
-    test "explicit nil durable_store_module refuses tagged, unset keeps ETS default" do
+    test "explicit nil or unset durable_store_module refuses fail-closed" do
       previous = Application.get_env(:ash_pplan, :durable_store_module)
       on_exit(fn -> restore(:durable_store_module, previous) end)
 
@@ -45,8 +45,13 @@ defmodule AshPPlan.Hardening.ConfigFailClosedTest do
       end
 
       Application.delete_env(:ash_pplan, :durable_store_module)
-      assert {:ok, AshPPlan.Reactor.Durable.Store.Ets} = AshPPlan.Config.durable_store_module()
-      assert AshPPlan.Reactor.Durable.Store.Ets = AshPPlan.Reactor.Durable.Run.store_module([])
+
+      assert {:error, %{reason: :durable_store_unconfigured}} =
+               AshPPlan.Config.durable_store_module()
+
+      assert_raise ArgumentError, ~r/durable store unconfigured/, fn ->
+        AshPPlan.Reactor.Durable.Run.store_module([])
+      end
     end
   end
 

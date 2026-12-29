@@ -107,9 +107,10 @@ In `v26.12.18`, hygiene enforcement moved from per-file discipline to repo-wide
 executable guillotines:
 
 - [`scripts/audit_crypto_hygiene.sh`](../../../scripts/audit_crypto_hygiene.sh) (`0xE820`):
-  forbids active banned crypto (`SHA-256`, `SHA-384`, `BLAKE3`, `MD5`, `ML-DSA-65`,
+  forbids active banned crypto (`SHA-256`, `BLAKE3`, `MD5`, `ML-DSA-65`,
   `ML-KEM-768`, `RSA`, `ECDSA-P256`) across `lib/`, `priv/`, `ontology.ttl`, and
-  `IMPLEMENTATION_EXECUTION_ORDER.toml` (`RW-APPL-16`, `RW-APPL-18`).
+  `IMPLEMENTATION_EXECUTION_ORDER.toml` (`RW-APPL-16`, `RW-APPL-18`). CNSA 2.0 FAQ
+  v2.2 profile `0x0014` permits `SHA-384` alongside `SHA-512` (house default `SHA-512`).
 - [`scripts/audit_ambient_clock.sh`](../../../scripts/audit_ambient_clock.sh) (`0xE895`):
   routes every `DateTime.utc_now`, `NaiveDateTime.utc_now`, `System.system_time`,
   `System.os_time`, and `:os.timestamp` call in `lib/` through

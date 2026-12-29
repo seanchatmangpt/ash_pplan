@@ -14,7 +14,12 @@ defmodule AshPPlan.Loop0xAuto do
   @version "v26.12.19"
   @wip_ceiling 1
   @default_k_max 8
-  @genesis_digest String.duplicate("0", 128)
+  @sha512_prefix "sha512:"
+  @zero_sha512_digest @sha512_prefix <> String.duplicate("0", 128)
+  @genesis_digest @sha512_prefix <>
+                    (:crypto.hash(:sha512, "ash_pplan:loop_0xauto:v26.12.19:genesis")
+                     |> Base.encode16(case: :lower))
+  @valid_opt_keys [:genesis_digest, :max_replan_depth]
 
   @legal_transitions %{
     sense: [:ingest, :refused],
@@ -86,20 +91,36 @@ defmodule AshPPlan.Loop0xAuto do
   def legal_transition?(_from, _to), do: false
 
   @doc """
+  Returns `true` if `s` is an ABI v2 `sha512:<128 lowercase hex>` digest (non-zero),
+  otherwise `false`.
+  """
+  @spec valid_sha512_hex?(term()) :: boolean()
+  def valid_sha512_hex?(<<@sha512_prefix, hex::binary-size(128)>> = s) do
+    Regex.match?(~r/\A[0-9a-f]{128}\z/, hex) and s != @zero_sha512_digest
+  end
+
+  def valid_sha512_hex?(_), do: false
+
+  @doc """
   Computes the deterministic lowercase hex SHA-512 digest for a transition entry
   chained onto `prev_digest`. Any existing `:digest` / `"digest"` key in `entry`
   is excluded so sealed entries round-trip cleanly.
   """
   @spec compute_digest(term(), term()) :: {:ok, String.t()} | {:error, :invalid_input}
-  def compute_digest(entry, prev_digest) when is_map(entry) and is_binary(prev_digest) do
-    canonical_fields =
-      entry
-      |> Map.drop([:digest, "digest"])
-      |> Enum.sort()
+  def compute_digest(entry, prev_digest) when is_map(entry) and not is_struct(entry) do
+    if valid_sha512_hex?(prev_digest) and
+         not (Map.has_key?(entry, :digest) and Map.has_key?(entry, "digest")) do
+      canonical_fields =
+        entry
+        |> Map.drop([:digest, "digest"])
+        |> Enum.sort()
 
-    bytes = :erlang.term_to_binary([@version, prev_digest | canonical_fields], [:deterministic])
-    digest = :crypto.hash(:sha512, bytes) |> Base.encode16(case: :lower)
-    {:ok, digest}
+      bytes = :erlang.term_to_binary([@version, prev_digest | canonical_fields], [:deterministic])
+      digest = @sha512_prefix <> (:crypto.hash(:sha512, bytes) |> Base.encode16(case: :lower))
+      {:ok, digest}
+    else
+      {:error, :invalid_input}
+    end
   end
 
   def compute_digest(_entry, _prev_digest), do: {:error, :invalid_input}
@@ -121,13 +142,14 @@ defmodule AshPPlan.Loop0xAuto do
   @spec verify_chain(term(), term()) :: {:ok, verify_summary()} | {:error, refusal()}
   def verify_chain(entries, opts \\ [])
 
-  def verify_chain([], _opts), do: {:error, :empty_chain}
-
   def verify_chain(entries, opts) when is_list(entries) and (is_list(opts) or is_map(opts)) do
     with {:ok, opts_map} <- normalize_opts(opts),
          {:ok, genesis} <- fetch_genesis(opts_map),
          {:ok, max_replan_depth} <- fetch_max_replan_depth(opts_map) do
-      do_verify_chain(entries, genesis, nil, 0, max_replan_depth)
+      case entries do
+        [] -> {:error, :empty_chain}
+        _ -> do_verify_chain(entries, genesis, nil, 0, max_replan_depth)
+      end
     end
   end
 
@@ -156,7 +178,26 @@ defmodule AshPPlan.Loop0xAuto do
     end
   end
 
-  defp validate_entry(%{
+  defp validate_entry(
+         %{
+           from: from,
+           to: to,
+           wip: wip,
+           replan_depth: replan_depth,
+           epoch: epoch,
+           prev_digest: prev_digest,
+           digest: digest
+         } = entry
+       )
+       when not is_struct(entry) and
+              is_atom(from) and is_atom(to) and
+              is_integer(wip) and wip >= 0 and
+              is_integer(replan_depth) and replan_depth >= 0 and
+              is_integer(epoch) and epoch >= 0 do
+    if valid_sha512_hex?(prev_digest) and valid_sha512_hex?(digest) and
+         not Map.has_key?(entry, "digest") do
+      {:ok,
+       %{
          from: from,
          to: to,
          wip: wip,
@@ -164,22 +205,10 @@ defmodule AshPPlan.Loop0xAuto do
          epoch: epoch,
          prev_digest: prev_digest,
          digest: digest
-       })
-       when is_atom(from) and is_atom(to) and
-              is_integer(wip) and wip >= 0 and
-              is_integer(replan_depth) and replan_depth >= 0 and
-              is_integer(epoch) and epoch >= 0 and
-              is_binary(prev_digest) and is_binary(digest) do
-    {:ok,
-     %{
-       from: from,
-       to: to,
-       wip: wip,
-       replan_depth: replan_depth,
-       epoch: epoch,
-       prev_digest: prev_digest,
-       digest: digest
-     }}
+       }}
+    else
+      {:error, :invalid_input}
+    end
   end
 
   defp validate_entry(_entry), do: {:error, :invalid_input}
@@ -216,20 +245,38 @@ defmodule AshPPlan.Loop0xAuto do
     byte_size(a) == byte_size(b) and :crypto.hash_equals(a, b)
   end
 
-  defp normalize_opts(opts) when is_map(opts), do: {:ok, opts}
-
-  defp normalize_opts(opts) when is_list(opts) do
-    if Keyword.keyword?(opts) do
-      {:ok, Map.new(opts)}
+  defp normalize_opts(opts) when is_map(opts) and not is_struct(opts) do
+    if Enum.all?(Map.keys(opts), &(&1 in @valid_opt_keys)) do
+      {:ok, opts}
     else
       {:error, :invalid_input}
     end
   end
 
+  defp normalize_opts(opts) when is_list(opts) do
+    if Keyword.keyword?(opts) do
+      keys = Keyword.keys(opts)
+
+      if length(Enum.uniq(keys)) == length(keys) and
+           Enum.all?(keys, &(&1 in @valid_opt_keys)) do
+        {:ok, Map.new(opts)}
+      else
+        {:error, :invalid_input}
+      end
+    else
+      {:error, :invalid_input}
+    end
+  end
+
+  defp normalize_opts(_opts), do: {:error, :invalid_input}
+
   defp fetch_genesis(opts_map) do
-    case Map.get(opts_map, :genesis_digest, @genesis_digest) do
-      digest when is_binary(digest) -> {:ok, digest}
-      _ -> {:error, :invalid_input}
+    digest = Map.get(opts_map, :genesis_digest, @genesis_digest)
+
+    if valid_sha512_hex?(digest) do
+      {:ok, digest}
+    else
+      {:error, :invalid_input}
     end
   end
 

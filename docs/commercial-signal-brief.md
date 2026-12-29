@@ -1,6 +1,6 @@
 # Commercial Enforcement-Signal Brief — `ash_pplan`
 
-> **Package:** `:ash_pplan` v`26.12.18` (MIT, Elixir `~> 1.17`)  
+> **Package:** `:ash_pplan` v`26.12.29` (MIT, Elixir `~> 1.17`)  
 > **Role:** P-PLAN/PROV-O control plane over Ash (`~> 3.0`), AshStateMachine (`~> 0.2.13`), and Reactor (`~> 1.0`).  
 > **Standing:** `PARTIAL_ALIVE` (pending exact-head CI; `ga_eligible = false`).
 
