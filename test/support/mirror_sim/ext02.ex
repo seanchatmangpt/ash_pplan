@@ -939,7 +939,7 @@ defmodule AshPPlan.MirrorSim.Ext03 do
         else: "ext03-comp-#{System.unique_integer([:positive])}"
 
     {:ok, _} = start_run(id)
-    {:ok, %{durable: %{store: Host.store(), run_id: id}}, id}
+    {:ok, %{durable: %{store: Host.store(), run_id: id, store_module: Ets}}, id}
   end
 
   defp comp_context("none", _), do: {:ok, %{}, nil}
@@ -1471,7 +1471,7 @@ defmodule AshPPlan.MirrorSim.Ext04 do
 
     blob =
       case p["probe"] do
-        "pid" -> :erlang.term_to_binary(%{"runtime" => self()})
+        "pid" -> :erlang.term_to_binary(%{"runtime" => self()}, [:deterministic])
         _ -> decode_b64(p["blob"])
       end
 

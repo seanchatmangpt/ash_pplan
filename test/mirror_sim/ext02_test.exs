@@ -32,9 +32,8 @@ defmodule AshPPlan.MirrorSim.Ext02Test do
       if Process.whereis(Host), do: GenServer.stop(Host)
     end)
 
-    n = System.unique_integer([:positive])
-    {:ok, store} = Ets.start_link(name: :"ext02_direct_store_#{n}")
-    {:ok, fx} = Effects.start_link(name: :"ext02_direct_fx_#{n}")
+    {:ok, store} = Ets.start_link(name: nil)
+    {:ok, fx} = Effects.start_link(name: nil)
     %{store: store, fx: fx}
   end
 
@@ -459,7 +458,7 @@ defmodule AshPPlan.MirrorSim.Ext03Test do
   end
 
   defp private_store do
-    {:ok, store} = Ets.start_link(name: :"ext03_priv_#{System.unique_integer([:positive])}")
+    {:ok, store} = Ets.start_link(name: nil)
     store
   end
 
@@ -734,7 +733,7 @@ defmodule AshPPlan.MirrorSim.Ext03Test do
     test "#{step} compensate parity: undo signal lands in the ledger", %{base: base} do
       store = private_store()
       {:ok, _} = start_direct(store, "ext03-comp-direct")
-      ctx = %{durable: %{store: store, run_id: "ext03-comp-direct"}}
+      ctx = %{durable: %{store: store, run_id: "ext03-comp-direct", store_module: Ets}}
       assert :ok == unquote(mod).compensate("boom", %{"a" => 1}, ctx, [])
       direct_names = Enum.map(Ets.signals(store, "ext03-comp-direct"), & &1.name)
       assert direct_names == [unquote(undo)]
