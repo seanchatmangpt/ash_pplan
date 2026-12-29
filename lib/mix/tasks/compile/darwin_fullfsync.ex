@@ -13,28 +13,48 @@ defmodule Mix.Tasks.Compile.DarwinFullfsync do
 
   @impl Mix.Task.Compiler
   def run(_args) do
-    with {:unix, :darwin} <- :os.type(),
-         true <- File.regular?(@source),
-         cc when is_binary(cc) <- System.find_executable("cc") do
-      target = Path.join(Mix.Project.app_path(), "darwin_fullfsync")
+    case :os.type() do
+      {:unix, :darwin} ->
+        compile_on_darwin()
 
-      if stale?(@source, target) do
-        File.mkdir_p!(Path.dirname(target))
-
-        case System.cmd(cc, ["-O2", "-Wall", "-Wextra", "-o", target, @source],
-               stderr_to_stdout: true
-             ) do
-          {_, 0} ->
-            {:ok, []}
-
-          {output, code} ->
-            Mix.raise("darwin_fullfsync compile failed (#{code}): #{String.trim(output)}")
-        end
-      else
+      _other_os ->
         {:noop, []}
-      end
-    else
-      _ -> {:noop, []}
+    end
+  end
+
+  defp compile_on_darwin do
+    case File.regular?(@source) do
+      true ->
+        compile_with_cc()
+
+      false ->
+        {:noop, []}
+    end
+  end
+
+  defp compile_with_cc do
+    case System.find_executable("cc") do
+      cc when is_binary(cc) ->
+        target = Path.join(Mix.Project.app_path(), "darwin_fullfsync")
+
+        if stale?(@source, target) do
+          File.mkdir_p!(Path.dirname(target))
+
+          case System.cmd(cc, ["-O2", "-Wall", "-Wextra", "-o", target, @source],
+                 stderr_to_stdout: true
+               ) do
+            {_, 0} ->
+              {:ok, []}
+
+            {output, code} ->
+              Mix.raise("darwin_fullfsync compile failed (#{code}): #{String.trim(output)}")
+          end
+        else
+          {:noop, []}
+        end
+
+      nil ->
+        {:noop, []}
     end
   end
 
