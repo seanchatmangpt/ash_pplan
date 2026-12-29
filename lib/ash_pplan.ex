@@ -78,8 +78,16 @@ defmodule AshPPlan do
   @doc "Validates a strong or strong-cyclic FOND policy from an initial state."
   @spec validate_policy(FOND.t(), FOND.policy(), FOND.state(), FOND.mode()) ::
           {:ok, map()} | {:error, map()}
-  def validate_policy(domain, policy, initial, mode \\ :strong_cyclic),
-    do: FOND.validate_policy(domain, policy, initial, mode)
+  def validate_policy(domain, policy, initial, mode \\ :strong_cyclic)
+
+  def validate_policy(%FOND{} = domain, policy, initial, mode)
+      when is_map(policy) and mode in [:strong, :strong_cyclic, :weak] do
+    FOND.validate_policy(domain, policy, initial, mode)
+  end
+
+  def validate_policy(_domain, policy, initial, mode) do
+    {:error, %{reason: :invalid_policy_request, policy: policy, initial: initial, mode: mode}}
+  end
 
   @doc """
   Synthesizes a strong or strong-cyclic FOND policy from an initial state.
