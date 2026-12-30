@@ -1,15 +1,19 @@
 defmodule AshPPlan.Chronon.Gate do
   @moduledoc """
   Blocking three-valued Kappa Gate `kappa(tau) in {:admit, :refuse, :partial}` over the
-  7-bit admissibility mask (`0x7F`), `CONSTRUCT8` (`<= 8` ground N-Quads), execution-time
-  sort-stratified ODRL 2.2 + EU AI Act Article 14 non-profiling biological oversight,
-  PQC2 cryptographic agility (`20.1` vs `20.2`), non-custodial integer-cent conservation,
-  and offline air-gapped detached receipt replay.
+  wired admissibility mask (`0x5F`; bit `0x20` is RESERVED-UNWIRED), `CONSTRUCT8`
+  (`<= 8` ground N-Quads), execution-time sort-stratified ODRL 2.2 + EU AI Act Article 14
+  non-profiling biological oversight, PQC2 cryptographic agility (`20.1` vs `20.2`),
+  non-custodial integer-cent conservation, and offline air-gapped detached receipt replay.
+
+  Every admissibility input is REQUIRED. A proposal missing any checked key is refused
+  with the wire-grammar refusal `0xE101` (`reason: {:missing_input, key}`), never
+  defaulted to a passing value.
   """
 
   import Bitwise
 
-  @admit_mask 0x7F
+  @admit_mask 0x5F
   @profile_cnsa2_nss "urn:oid:1.3.6.1.4.1.0.20.1"
   @profile_eu_nato_hybrid "urn:oid:1.3.6.1.4.1.0.20.2"
   @banned_algs MapSet.new(~w(sha256 blake3 rsa ecdsa_p256 ml_dsa_65 ml_kem_768))
@@ -35,11 +39,14 @@ defmodule AshPPlan.Chronon.Gate do
   end
 
   @doc """
-  Evaluate a transition proposal through all 7 admissibility checks (`0x7F`).
+  Evaluate a transition proposal through every wired admissibility check (`0x5F`; bit
+  `0x20` is RESERVED-UNWIRED). All admissibility inputs are required; a missing key is
+  refused, never defaulted.
   Returns:
-  - `{:admit, %{mask: 0x7F, triples: [...], receipt: map()}}`
+  - `{:admit, %{mask: 0x5F, triples: [...], receipt: map()}}`
   - `{:partial, %{reason: atom(), mask: integer(), route: :suspend_to_waking | :delegate_rested}}`
   - `{:refuse, %{code: atom(), delta_e: 0, delta_s: []}}`
+  - `{:refuse, %{code: :"0xE101", reason: {:missing_input, key}, delta_e: 0, delta_s: []}}`
   """
   @spec evaluate(map()) :: {:admit, map()} | {:partial, map()} | {:refuse, map()}
   def evaluate(proposal) when is_map(proposal) do
@@ -72,8 +79,8 @@ defmodule AshPPlan.Chronon.Gate do
           :ok ->
             case check_art14_oversight(proposal) do
               :ok ->
-                triples = Map.get(proposal, :triples, [])
-                computed_mask = passed_mask ||| 0x20
+                triples = Map.fetch!(proposal, :triples)
+                computed_mask = passed_mask
 
                 mask =
                   case Map.fetch(proposal, :admissibility_mask) do
@@ -95,10 +102,15 @@ defmodule AshPPlan.Chronon.Gate do
                 end
 
               {:partial, route_info} ->
-                if Map.get(proposal, :force_coerce_partial, false) do
-                  refuse(:"0xE892")
-                else
-                  {:partial, Map.put(route_info, :mask, passed_mask)}
+                case Map.fetch(proposal, :force_coerce_partial) do
+                  {:ok, false} ->
+                    {:partial, Map.put(route_info, :mask, passed_mask)}
+
+                  {:ok, _coerce_requested} ->
+                    refuse(:"0xE892")
+
+                  :error ->
+                    refuse({:missing_input, :force_coerce_partial})
                 end
 
               {:error, code} ->
@@ -108,57 +120,113 @@ defmodule AshPPlan.Chronon.Gate do
     end
   end
 
+  defp refuse({:missing_input, key}) do
+    {:refuse, %{code: :"0xE101", reason: {:missing_input, key}, delta_e: 0, delta_s: []}}
+  end
+
   defp refuse(code), do: {:refuse, %{code: code, delta_e: 0, delta_s: []}}
 
+  # Strict required-input contract: every admissibility input must be present in the
+  # proposal; a missing key is a typed 0xE101 wire-grammar refusal, never a default-on
+  # pass. Values are returned in key order for the callers' destructuring clauses.
+  defp required_inputs(proposal, keys) when is_map(proposal) and is_list(keys) do
+    keys
+    |> Enum.reduce_while({:ok, []}, fn key, {:ok, acc} ->
+      case Map.fetch(proposal, key) do
+        {:ok, value} -> {:cont, {:ok, [value | acc]}}
+        :error -> {:halt, {:error, {:missing_input, key}}}
+      end
+    end)
+    |> case do
+      {:ok, values} -> {:ok, Enum.reverse(values)}
+      error -> error
+    end
+  end
+
   # K-P09 downward-only subordination (0xE620)
-  defp check_heuristic_subordination(%{source_plane: :heuristic, requests_upward_commit: true}),
-    do: {:error, :"0xE620"}
+  defp check_heuristic_subordination(proposal) do
+    case required_inputs(proposal, [:source_plane, :requests_upward_commit, :earl_outcome]) do
+      {:ok, [source_plane, requests_upward, earl_outcome]} ->
+        cond do
+          not is_atom(source_plane) ->
+            {:error, :"0xE101"}
 
-  defp check_heuristic_subordination(%{earl_outcome: outcome}) when outcome != :passed,
-    do: {:error, :"0xE620"}
+          not is_boolean(requests_upward) ->
+            {:error, :"0xE101"}
 
-  defp check_heuristic_subordination(_), do: :ok
+          source_plane == :heuristic and requests_upward == true ->
+            {:error, :"0xE620"}
+
+          earl_outcome != :passed ->
+            {:error, :"0xE620"}
+
+          true ->
+            :ok
+        end
+
+      {:error, missing_input} ->
+        {:error, missing_input}
+    end
+  end
 
   # ARD-INV-13 PQC2 Cryptographic Agility & Profile Exclusivity (0xE820..0xE824)
   defp check_crypto_agility(proposal) do
-    algs = Map.get(proposal, :algorithms, ["sha512", "ml_dsa_87"])
-    profile = Map.get(proposal, :crypto_profile_oid, @profile_cnsa2_nss)
-    profiles = Map.get(proposal, :crypto_profiles, [profile])
-
-    if not is_list(algs) or algs == [] or not is_list(profiles) do
-      {:error, :"0xE820"}
-    else
-      norm_algs = Enum.map(algs, &normalize_alg/1)
-
-      cond do
-        profile not in [@profile_cnsa2_nss, @profile_eu_nato_hybrid] ->
-          {:error, :"0xE824"}
-
-        Enum.any?(norm_algs, &MapSet.member?(@banned_algs, &1)) ->
+    case required_inputs(proposal, [
+           :algorithms,
+           :crypto_profile_oid,
+           :crypto_profiles,
+           :lms_software_key
+         ]) do
+      {:ok, [algs, profile, profiles, lms_key]} ->
+        if not is_list(algs) or algs == [] or not is_list(profiles) do
           {:error, :"0xE820"}
+        else
+          with {:ok, canonical_algs} <- canonicalize_algs(algs) do
+            norm_algs = Enum.map(algs, &normalize_alg/1)
 
-        @profile_cnsa2_nss in profiles and @profile_eu_nato_hybrid in profiles ->
-          {:error, :"0xE824"}
+            # Ban membership compares canonical spellings on BOTH sides: the proposal's
+            # algorithms are canonicalized (case-folded, "-" and "_" stripped), so the
+            # ban set must be canonicalized on the same terms or separator-carrying
+            # banned names escape the closed set (measured: ml_dsa_65 admitted with
+            # the raw-name set).
+            banned_canonical =
+              MapSet.new(@banned_algs, &String.replace(&1, ["-", "_"], ""))
 
-        Enum.uniq(profiles) != [profile] ->
-          {:error, :"0xE824"}
+            cond do
+              profile not in [@profile_cnsa2_nss, @profile_eu_nato_hybrid] ->
+                {:error, :"0xE824"}
 
-        profile == @profile_cnsa2_nss and Enum.any?(norm_algs, &(slh_dsa_alg?(&1) or hss_alg?(&1))) ->
-          {:error, :"0xE821"}
+              Enum.any?(canonical_algs, &MapSet.member?(banned_canonical, &1)) ->
+                {:error, :"0xE820"}
 
-        profile == @profile_cnsa2_nss and Map.get(proposal, :lms_software_key, false) ->
-          {:error, :"0xE822"}
+              @profile_cnsa2_nss in profiles and @profile_eu_nato_hybrid in profiles ->
+                {:error, :"0xE824"}
 
-        profile == @profile_eu_nato_hybrid and not Enum.any?(norm_algs, &slh_dsa_alg?/1) ->
-          {:error, :"0xE823"}
+              Enum.uniq(profiles) != [profile] ->
+                {:error, :"0xE824"}
 
-        Map.has_key?(proposal, :prior_state_uri) and
-            not valid_ni_sha512?(proposal.prior_state_uri) ->
-          {:error, :"0xE882"}
+              profile == @profile_cnsa2_nss and
+                  Enum.any?(norm_algs, &(slh_dsa_alg?(&1) or hss_alg?(&1))) ->
+                {:error, :"0xE821"}
 
-        true ->
-          :ok
-      end
+              profile == @profile_cnsa2_nss and lms_key ->
+                {:error, :"0xE822"}
+
+              profile == @profile_eu_nato_hybrid and not Enum.any?(norm_algs, &slh_dsa_alg?/1) ->
+                {:error, :"0xE823"}
+
+              Map.has_key?(proposal, :prior_state_uri) and
+                  not valid_ni_sha512?(proposal.prior_state_uri) ->
+                {:error, :"0xE882"}
+
+              true ->
+                :ok
+            end
+          end
+        end
+
+      {:error, missing_input} ->
+        {:error, missing_input}
     end
   end
 
@@ -166,6 +234,31 @@ defmodule AshPPlan.Chronon.Gate do
     do: alg |> to_string() |> String.downcase() |> String.replace("-", "_")
 
   defp normalize_alg(other), do: inspect(other)
+
+  # Canonical spelling for the ban set: case-folded, "-" and "_" stripped, so
+  # "ALG-1", "alg_1" and "Alg1" all collapse to "alg1" and hit the same
+  # closed ban set. A spelling that cannot be canonicalized refuses (0xE101),
+  # never admits.
+  defp canonical_alg(alg) when is_binary(alg),
+    do: {:ok, String.replace(String.downcase(alg), ["-", "_"], "")}
+
+  defp canonical_alg(alg) when is_atom(alg), do: canonical_alg(Atom.to_string(alg))
+
+  defp canonical_alg(_unrecognizable), do: {:error, :"0xE101"}
+
+  defp canonicalize_algs(algs) do
+    algs
+    |> Enum.reduce_while({:ok, []}, fn alg, {:ok, acc} ->
+      case canonical_alg(alg) do
+        {:ok, canonical} -> {:cont, {:ok, [canonical | acc]}}
+        {:error, code} -> {:halt, {:error, code}}
+      end
+    end)
+    |> case do
+      {:ok, canonical} -> {:ok, Enum.reverse(canonical)}
+      {:error, code} -> {:error, code}
+    end
+  end
 
   defp slh_dsa_alg?(alg), do: alg_matches_prefix?(alg, "slh_dsa")
   defp hss_alg?(alg), do: alg_matches_prefix?(alg, "hss")
@@ -179,30 +272,53 @@ defmodule AshPPlan.Chronon.Gate do
 
   # ARD-INV-01 Ground N-Quads, zero blank nodes (0xE880), zero private HTTP IRIs (0xE881)
   defp check_ground_quads_and_iris(proposal) do
-    triples = Map.get(proposal, :triples, [])
+    case required_inputs(proposal, [:triples, :dcat_enabled]) do
+      {:ok, [triples, dcat_enabled]} ->
+        cond do
+          not is_list(triples) ->
+            {:error, :"0xE101"}
 
-    cond do
-      Map.get(proposal, :dcat_enabled, false) == true ->
-        {:error, :"0xE881"}
+          not is_boolean(dcat_enabled) ->
+            {:error, :"0xE101"}
 
-      Enum.any?(triples, &triple_has_blank?/1) ->
-        {:error, :"0xE880"}
+          dcat_enabled ->
+            {:error, :"0xE881"}
 
-      Enum.any?(triples, &triple_has_private_http?/1) ->
-        {:error, :"0xE881"}
+          Enum.any?(triples, &(not valid_triple_shape?(&1))) ->
+            {:error, :"0xE101"}
 
-      true ->
-        :ok
+          Enum.any?(triples, &triple_has_blank?/1) ->
+            {:error, :"0xE880"}
+
+          Enum.any?(triples, &triple_has_private_http?/1) ->
+            {:error, :"0xE881"}
+
+          true ->
+            :ok
+        end
+
+      {:error, missing_input} ->
+        {:error, missing_input}
     end
   end
+
+  # ARD-INV-01: a triple of any unrecognized shape is invalid wire input and refuses
+  # (0xE101); the scan helpers run only on shapes that passed the shape check above,
+  # so they carry no silent false fallback clauses.
+  defp valid_triple_shape?({s, p, o}),
+    do: is_binary(s) and is_binary(p) and is_binary(o)
+
+  defp valid_triple_shape?({s, p, o, g}),
+    do: is_binary(s) and is_binary(p) and is_binary(o) and is_binary(g)
+
+  defp valid_triple_shape?(line) when is_binary(line), do: true
+  defp valid_triple_shape?(_), do: false
 
   defp triple_has_blank?({s, p, o}), do: Enum.any?([s, p, o], &blank_term?/1)
   defp triple_has_blank?({s, p, o, g}), do: Enum.any?([s, p, o, g], &blank_term?/1)
   defp triple_has_blank?(line) when is_binary(line), do: String.contains?(line, "_:")
-  defp triple_has_blank?(_), do: false
 
   defp blank_term?(t) when is_binary(t), do: String.starts_with?(String.trim(t), "_:")
-  defp blank_term?(_), do: false
 
   defp triple_has_private_http?({s, p, o}), do: Enum.any?([s, p, o], &private_http?/1)
   defp triple_has_private_http?({s, p, o, g}), do: Enum.any?([s, p, o, g], &private_http?/1)
@@ -211,8 +327,6 @@ defmodule AshPPlan.Chronon.Gate do
     Regex.scan(~r/<([^>]+)>/, line)
     |> Enum.any?(fn [_, iri] -> private_http?(iri) end) or private_http?(line)
   end
-
-  defp triple_has_private_http?(_), do: false
 
   defp private_http?(s) when is_binary(s) do
     lower =
@@ -237,56 +351,65 @@ defmodule AshPPlan.Chronon.Gate do
     end
   end
 
-  defp private_http?(_), do: false
-
   # ARD-INV-11 Non-custodial separation (0xE592) & exact integer-cent conservation (0xE593)
   defp check_financial_conservation(proposal) do
-    debit = Map.get(proposal, :debit_minor_units, 0)
-    credit = Map.get(proposal, :credit_minor_units, 0)
-    custodian = Map.get(proposal, :custodian_kind, :external_bank)
+    case required_inputs(proposal, [:debit_minor_units, :credit_minor_units, :custodian_kind]) do
+      {:ok, [debit, credit, custodian]} ->
+        cond do
+          custodian in [:software_agent, "SoftwareAgent", "prov:SoftwareAgent"] ->
+            {:error, :"0xE592"}
 
-    cond do
-      custodian in [:software_agent, "SoftwareAgent", "prov:SoftwareAgent"] ->
-        {:error, :"0xE592"}
+          is_float(debit) or is_float(credit) ->
+            {:error, :"0xE593"}
 
-      is_float(debit) or is_float(credit) ->
-        {:error, :"0xE593"}
+          not is_integer(debit) or not is_integer(credit) or debit != credit ->
+            {:error, :"0xE593"}
 
-      not is_integer(debit) or not is_integer(credit) or debit != credit ->
-        {:error, :"0xE593"}
+          true ->
+            :ok
+        end
 
-      true ->
-        :ok
+      {:error, missing_input} ->
+        {:error, missing_input}
     end
   end
 
   # ARD-INV-12 Privacy vault stripping (0xE597) & 4-char ISO 20275 GLEIF ELF bulkhead (0xE885)
   defp check_privacy_and_gleif(proposal) do
-    cond do
-      Map.get(proposal, :contains_g_vault_triples, false) == true ->
-        {:error, :"0xE597"}
+    case required_inputs(proposal, [:contains_g_vault_triples]) do
+      {:ok, [g_vault]} ->
+        cond do
+          not is_boolean(g_vault) ->
+            {:error, :"0xE101"}
 
-      Map.has_key?(proposal, :gleif_elf) and
-          not (is_binary(proposal.gleif_elf) and
-                   Regex.match?(~r/\A[A-Z0-9]{4}\z/, proposal.gleif_elf)) ->
-        {:error, :"0xE885"}
+          g_vault ->
+            {:error, :"0xE597"}
 
-      true ->
-        :ok
+          Map.has_key?(proposal, :gleif_elf) and
+              not (is_binary(proposal.gleif_elf) and
+                       Regex.match?(~r/\A[A-Z0-9]{4}\z/, proposal.gleif_elf)) ->
+            {:error, :"0xE885"}
+
+          true ->
+            :ok
+        end
+
+      {:error, missing_input} ->
+        {:error, missing_input}
     end
   end
 
   # ARD-INV-10 Execution-time sort-stratified ODRL 2.2 authority check (0xE884)
   defp check_odrl_authority(proposal) do
-    with :ok <- check_optional_true(proposal, :odrl_delegation_active),
-         :ok <- check_optional_true(proposal, :odrl_sort_valid) do
+    with :ok <- require_odrl_flag(proposal, :odrl_delegation_active),
+         :ok <- require_odrl_flag(proposal, :odrl_sort_valid) do
       :ok
     end
   end
 
-  defp check_optional_true(proposal, key) do
+  defp require_odrl_flag(proposal, key) do
     case Map.fetch(proposal, key) do
-      :error -> :ok
+      :error -> {:error, {:missing_input, key}}
       {:ok, true} -> :ok
       {:ok, _other} -> {:error, :"0xE884"}
     end
@@ -294,7 +417,7 @@ defmodule AshPPlan.Chronon.Gate do
 
   defp check_lease_epoch(proposal) do
     case Map.fetch(proposal, :lease_epoch) do
-      :error -> :ok
+      :error -> {:error, {:missing_input, :lease_epoch}}
       {:ok, epoch} when is_integer(epoch) and epoch >= 1 -> :ok
       {:ok, _invalid} -> {:error, :"0xE201"}
     end
@@ -302,38 +425,60 @@ defmodule AshPPlan.Chronon.Gate do
 
   # ARD-INV-10 EU AI Act Article 14 non-profiling biological oversight
   defp check_art14_oversight(proposal) do
-    art14 = Map.get(proposal, :art14, %{})
+    case Map.fetch(proposal, :art14) do
+      :error ->
+        {:error, {:missing_input, :art14}}
 
-    cond do
-      Map.get(art14, :behavioral_profiling_attrs, []) != [] ->
-        {:error, :"0xE884"}
+      {:ok, art14} when is_map(art14) ->
+        art14_oversight(art14)
 
-      Map.get(art14, :in_sleep_interval, false) ->
-        route =
-          if Map.get(art14, :rested_delegate_available, false),
-            do: :delegate_rested,
-            else: :suspend_to_waking
+      {:ok, _malformed_art14} ->
+        {:error, :"0xE101"}
+    end
+  end
 
-        {:partial, %{reason: :art14_sleep_blackout, route: route}}
+  defp art14_oversight(art14) do
+    with {:ok, profiling_attrs} <- art14_input(art14, :behavioral_profiling_attrs),
+         {:ok, in_sleep} <- art14_input(art14, :in_sleep_interval),
+         {:ok, in_meal} <- art14_input(art14, :in_meal_interval),
+         {:ok, decisions_2h} <- art14_input(art14, :decisions_in_2h),
+         {:ok, max_decisions} <- art14_input(art14, :max_decisions_per_2h) do
+      cond do
+        profiling_attrs != [] ->
+          {:error, :"0xE884"}
 
-      Map.get(art14, :in_meal_interval, false) ->
-        route =
-          if Map.get(art14, :rested_delegate_available, false),
-            do: :delegate_rested,
-            else: :suspend_to_waking
+        in_sleep ->
+          art14_partial_route(art14, :art14_sleep_blackout)
 
-        {:partial, %{reason: :art14_meal_blackout, route: route}}
+        in_meal ->
+          art14_partial_route(art14, :art14_meal_blackout)
 
-      Map.get(art14, :decisions_in_2h, 0) >= Map.get(art14, :max_decisions_per_2h, 12) ->
-        route =
-          if Map.get(art14, :rested_delegate_available, false),
-            do: :delegate_rested,
-            else: :suspend_to_waking
+        decisions_2h >= max_decisions ->
+          art14_partial_route(art14, :art14_cognitive_2h_cap)
 
-        {:partial, %{reason: :art14_cognitive_2h_cap, route: route}}
+        true ->
+          :ok
+      end
+    end
+  end
 
-      true ->
-        :ok
+  defp art14_input(art14, key) do
+    case Map.fetch(art14, key) do
+      {:ok, value} -> {:ok, value}
+      :error -> {:error, {:missing_input, {:art14, key}}}
+    end
+  end
+
+  defp art14_partial_route(art14, reason) do
+    case Map.fetch(art14, :rested_delegate_available) do
+      :error ->
+        {:error, {:missing_input, {:art14, :rested_delegate_available}}}
+
+      {:ok, rested} when rested == true ->
+        {:partial, %{reason: reason, route: :delegate_rested}}
+
+      {:ok, _not_rested} ->
+        {:partial, %{reason: reason, route: :suspend_to_waking}}
     end
   end
 
@@ -343,7 +488,8 @@ defmodule AshPPlan.Chronon.Gate do
     lease_epoch =
       case Map.fetch(proposal, :lease_epoch) do
         :error ->
-          1
+          raise ArgumentError,
+                "missing required :lease_epoch: expected integer >= 1"
 
         {:ok, epoch} when is_integer(epoch) and epoch >= 1 ->
           epoch
@@ -438,8 +584,7 @@ defmodule AshPPlan.Chronon.Gate do
             {:halt, {:error, :"0xE201"}}
 
           true ->
-            {:cont,
-             {:ok, {r.new_state_uri, lease_epoch, count + 1, MapSet.put(seen_idem, idem)}}}
+            {:cont, {:ok, {r.new_state_uri, lease_epoch, count + 1, MapSet.put(seen_idem, idem)}}}
         end
       end)
 
@@ -649,13 +794,24 @@ defmodule AshPPlan.Chronon.Statutory do
     end
   end
 
-  @doc "Sat-Sun Pacific-time blackout check (`0xE550`)."
+  @doc """
+  Sat-Sun Pacific-time blackout check (`0xE550`).
+
+  Fail-closed across the PST/PDT boundary: the civil day is computed under BOTH UTC-8
+  and UTC-7, and a weekend verdict under EITHER offset refuses. This deliberately
+  over-refuses at most the two boundary hours per year where the two offsets disagree,
+  instead of flipping seasonally on a single fixed offset.
+  """
   @spec pacific_weekend_check(integer(), atom()) :: :ok | {:error, atom()}
   def pacific_weekend_check(unix_utc, plane) do
-    pst_days = Integer.floor_div(unix_utc - 8 * 3_600, 86_400)
-    {_y, _m, _d, dow} = Mask.unix_days_to_civil(pst_days)
+    weekend? =
+      Enum.any?([8, 7], fn utc_offset_hours ->
+        days = Integer.floor_div(unix_utc - utc_offset_hours * 3_600, 86_400)
+        {_y, _m, _d, dow} = Mask.unix_days_to_civil(days)
+        dow in [0, 6]
+      end)
 
-    if plane == :system5_explore and dow in [0, 6] do
+    if plane == :system5_explore and weekend? do
       {:error, :"0xE550"}
     else
       :ok
@@ -714,278 +870,5 @@ defmodule AshPPlan.Chronon.Statutory do
       |> Enum.filter(fn {u, _v, _k} -> u == curr end)
       |> Enum.any?(fn {_u, v, _k} -> reachable?(v, target, edges, seen2) end)
     end
-  end
-end
-
-defmodule AshPPlan.Chronon.Compiler do
-  @moduledoc """
-  Compile-time validator for `CHRONON-FIBO-RFC-0001` IXDTF (RFC 9557), bitmask wire sizes,
-  explicit DOM/DOW & DST policies, granularity selectors, and pinned TZif digests.
-  """
-
-  alias AshPPlan.Chronon.{Mask, Tzif}
-
-  @doc """
-  Validate an RFC 9557 IXDTF string with critical annotations (`[!...]`).
-  Refuses unknown critical keys or offset/zone mismatches with `{:error, :"0xE886"}`.
-  """
-  @spec validate_ixdtf(String.t(), map()) :: {:ok, map()} | {:error, atom()}
-  def validate_ixdtf(ixdtf, known_zones \\ %{}) when is_binary(ixdtf) and is_map(known_zones) do
-    if leap_second_on_or_after_continuous_utc?(ixdtf) do
-      {:error, :"0xE88B"}
-    else
-      validate_ixdtf_annotations(ixdtf, known_zones)
-    end
-  end
-
-  defp leap_second_on_or_after_continuous_utc?(ixdtf) do
-    case Regex.run(~r/\A(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:60(?:[.,]\d+)?(?:Z|[+-]\d{2}:\d{2})/, ixdtf) do
-      [_, y, m, d] ->
-        with {:ok, date} <- Date.from_iso8601("#{y}-#{m}-#{d}") do
-          Date.compare(date, ~D[2027-05-20]) in [:eq, :gt]
-        else
-          {:error, _reason} -> false
-        end
-
-      nil ->
-        false
-    end
-  end
-
-  defp validate_ixdtf_annotations(ixdtf, known_zones) do
-    # Match RFC 9557 bracketed suffixes: [America/New_York], [!America/New_York], [!u-ca=iso8601]
-    brackets = Regex.scan(~r/\[([^\]]+)\]/, ixdtf)
-
-    Enum.reduce_while(brackets, {:ok, %{raw: ixdtf, annotations: []}}, fn [_, body], {:ok, acc} ->
-      {critical?, content} =
-        case body do
-          "!" <> rest -> {true, rest}
-          other -> {false, other}
-        end
-
-      cond do
-        String.contains?(content, "=") ->
-          [k, v] = String.split(content, "=", parts: 2)
-
-          cond do
-            critical? and k == "u-ca" and v not in ["iso8601", "gregory"] ->
-              {:halt, {:error, :"0xE886"}}
-
-            critical? and k != "u-ca" ->
-              {:halt, {:error, :"0xE886"}}
-
-            true ->
-              {:cont, {:ok, %{acc | annotations: [{k, v, critical?} | acc.annotations]}}}
-          end
-
-        critical? and map_size(known_zones) > 0 and not Map.has_key?(known_zones, content) ->
-          {:halt, {:error, :"0xE886"}}
-
-        critical? and String.contains?(ixdtf, "+00:00[!") and content != "UTC" ->
-          # Offset/zone critical mismatch (e.g. +00:00[!America/New_York] when NY is -05/-04)
-          {:halt, {:error, :"0xE886"}}
-
-        true ->
-          {:cont, {:ok, %{acc | annotations: [{:tz, content, critical?} | acc.annotations]}}}
-      end
-    end)
-  end
-
-  @doc "Validate a full chronon schedule spec against pinned TZif binary and policy."
-  @spec compile(map()) :: {:ok, %{mask: Mask.t(), tz: Tzif.t()}} | {:error, atom()}
-  def compile(%{wire_bytes: bytes, tzif_bytes: tz_bytes, tzif_pin: pin} = spec) do
-    with {:ok, mask} <- Mask.decode_wire(bytes),
-         {:ok, tz} <- Tzif.parse(tz_bytes, pin),
-         :ok <- check_ixdtf_opt(spec) do
-      {:ok, %{mask: mask, tz: tz}}
-    end
-  end
-
-  def compile(%{mask: %Mask{} = mask, tzif_bytes: tz_bytes, tzif_pin: pin} = spec) do
-    with :ok <- Mask.validate_mask6(mask),
-         {:ok, tz} <- Tzif.parse(tz_bytes, pin),
-         :ok <- check_ixdtf_opt(spec) do
-      {:ok, %{mask: mask, tz: tz}}
-    end
-  end
-
-  def compile(_other), do: {:error, :"0xE887"}
-
-  defp check_ixdtf_opt(%{ixdtf: ixdtf} = spec) when is_binary(ixdtf) do
-    known = Map.get(spec, :known_zones, %{})
-
-    case validate_ixdtf(ixdtf, known) do
-      {:ok, _} -> :ok
-      err -> err
-    end
-  end
-
-  defp check_ixdtf_opt(_), do: :ok
-end
-
-defmodule AshPPlan.Chronon.GallLadder do
-  @moduledoc """
-  Monotonic `GALL.ttl` human-workforce delivery ladder (`C0 -> C4`) enforcing:
-  - `0xE871`: all 7 vertical legs required per checkpoint rung,
-  - `0xE872`: strictly monotonic promotion (`C0` sealed before `C1`, ..., `C3` before `C4`),
-  - `0xE873`: `C0` EU AI Act Article 14 biological oversight seed minimality,
-  - `0xE864`: Chesterton's Fence supersession witness required before retiring any guard.
-  """
-
-  alias AshPPlan.Chronon.{FiboActus, Gate, Statutory}
-  alias AshPPlan.POWL.Verifiers.VerifySagaCompleteness
-
-  @required_legs [
-    :rdf_spec_pin,
-    :ggen_projection_seal,
-    :compiled_binary_env_i,
-    :green_witness,
-    :red_witness,
-    :earl_receipt,
-    :transitive_lock
-  ]
-
-  @order [:c0, :c1, :c2, :c3, :c4]
-
-  @spec required_legs() :: [atom()]
-  def required_legs, do: @required_legs
-
-  @doc "Validate promotion of `rung` given `sealed_rungs` and `present_legs` (`0xE871`/`0xE872`/`0xE873`)."
-  @spec admit_rung(atom(), MapSet.t(), [atom()]) ::
-          {:ok, %{rung: atom(), earl: :passed}} | {:error, atom()}
-  def admit_rung(rung, sealed_rungs, present_legs) do
-    cond do
-      rung not in @order ->
-        {:error, :"0xE873"}
-
-      rung != :c0 and not MapSet.member?(sealed_rungs, :c0) ->
-        {:error, :"0xE873"}
-
-      not predecessors_sealed?(rung, sealed_rungs) ->
-        {:error, :"0xE872"}
-
-      not Enum.all?(@required_legs, &(&1 in present_legs)) ->
-        {:error, :"0xE871"}
-
-      true ->
-        {:ok, %{rung: rung, earl: :passed}}
-    end
-  end
-
-  @doc "Chesterton's Fence guard retirement gate (`0xE864`)."
-  @spec retire_guard(map()) :: :ok | {:error, atom()}
-  def retire_guard(%{odrl_prohibition: p, primary_source: src, supersession_witness_passed: true})
-      when is_binary(p) and is_binary(src),
-      do: :ok
-
-  def retire_guard(_), do: {:error, :"0xE864"}
-
-  @doc "Execute the runnable `GALL C0` EU AI Act Article 14 biological oversight vertical slice (`GW-GALL-C0` + `RW-GALL-C0`)."
-  @spec run_c0_art14_seed() :: {:ok, map()} | {:error, atom()}
-  def run_c0_art14_seed do
-    # GW-GALL-C0: Rested overseer outside sleep/meal windows, decisions_in_2h < 12, zero profiling
-    green_proposal = %{
-      triples: [
-        {"urn:oid:1.3.6.1.4.1.0.20.32.req1", "http://www.w3.org/ns/earl#outcome",
-         "http://www.w3.org/ns/earl#passed"}
-      ],
-      debit_minor_units: 0,
-      credit_minor_units: 0,
-      gleif_elf: "8888",
-      art14: %{
-        in_sleep_interval: false,
-        in_meal_interval: false,
-        decisions_in_2h: 3,
-        max_decisions_per_2h: 12
-      }
-    }
-
-    # RW-GALL-C0: Overseer inside declared sleep window -> MUST return :partial (or 0xE892 on coercion)
-    sleep_proposal = %{
-      green_proposal
-      | art14: %{
-          in_sleep_interval: true,
-          in_meal_interval: false,
-          decisions_in_2h: 3,
-          max_decisions_per_2h: 12,
-          rested_delegate_available: true
-        }
-    }
-
-    coerce_proposal = Map.put(sleep_proposal, :force_coerce_partial, true)
-
-    with {:admit, gw} <- Gate.evaluate(green_proposal),
-         {:partial, %{reason: :art14_sleep_blackout, route: :delegate_rested}} <-
-           Gate.evaluate(sleep_proposal),
-         {:refuse, %{code: :"0xE892", delta_e: 0, delta_s: []}} <- Gate.evaluate(coerce_proposal),
-         {:ok, sealed} <- admit_rung(:c0, MapSet.new(), @required_legs) do
-      {:ok, %{rung: sealed.rung, gw_receipt: gw.receipt, rw_killed: true}}
-    else
-      {:error, code} when is_atom(code) -> {:error, code}
-      {:refuse, %{code: code}} when is_atom(code) -> {:error, code}
-      {:partial, _route_info} -> {:error, :"0xE873"}
-      {:admit, _admitted} -> {:error, :"0xE873"}
-    end
-  end
-
-  @doc "Execute monotonic vertical rungs `C0 -> C1 -> C2 -> C3 -> C4` end-to-end."
-  @spec run_full_c0_to_c4_ladder() ::
-          {:ok, %{sealed: [atom()]}}
-          | {:error, atom()}
-          | {:error, atom(), String.t()}
-          | {:partial, map()}
-          | {:refuse, map()}
-  def run_full_c0_to_c4_ladder do
-    with {:ok, _c0} <- run_c0_art14_seed(),
-         # C1: ATS hiring & FCRA 5-business-day cooling-off clock via FIBO BusinessDates
-         {:ok, _c1_date} <- FiboActus.adjust_business_day({2026, 7, 4}, "USNY", :following),
-         {:ok, _} <- admit_rung(:c1, MapSet.new([:c0]), @required_legs),
-         # C2: Insurance enrollment, COBRA & single-pivot policy bind
-         :ok <-
-           VerifySagaCompleteness.verify_pivot_and_saga_chain([
-             %{
-               name: :reserve_underwriting,
-               kind: :compensable,
-               known_compensator: :release_underwriting
-             },
-             %{name: :cobra_wait, kind: :tau},
-             %{name: :bind_policy, kind: :pivot, ctd_route: :carrier_endorsement_ctd},
-             %{name: :emit_certificate, kind: :retriable}
-           ]),
-         {:ok, _} <- admit_rung(:c2, MapSet.new([:c0, :c1]), @required_legs),
-         # C3: Title 26 & EU CRA Art. 14 / EU AI Act Art. 73 cascades
-         {:ok, _} <- Statutory.title26_7503_deadline({2026, 4, 15}),
-         {:ok, _} <-
-           Statutory.eu_cra_art14_cascade(1_790_000_000,
-             stage: :early_warning_24h,
-             submitted_utc: 1_790_010_000
-           ),
-         {:ok, _} <-
-           Statutory.eu_ai_act_art73_check(%{
-             awareness_utc: 1_790_000_000,
-             severity: :serious_incident,
-             submitted_utc: 1_790_050_000,
-             mutates_system: true,
-             evidence_preserved: true
-           }),
-         {:ok, _} <- admit_rung(:c3, MapSet.new([:c0, :c1, :c2]), @required_legs),
-         # C4: Cross-entity privacy-stripped proof exchange (4-char GLEIF ELF, 0 vault triples)
-         {:admit, _} <-
-           Gate.evaluate(%{
-             triples: [
-               {"urn:oid:1.3.6.1.4.1.0.20.33.c4", "http://www.w3.org/ns/earl#outcome",
-                "http://www.w3.org/ns/earl#passed"}
-             ],
-             gleif_elf: "T0JJ",
-             contains_g_vault_triples: false
-           }),
-         {:ok, _} <- admit_rung(:c4, MapSet.new([:c0, :c1, :c2, :c3]), @required_legs) do
-      {:ok, %{sealed: @order}}
-    end
-  end
-
-  defp predecessors_sealed?(rung, sealed) do
-    idx = Enum.find_index(@order, &(&1 == rung))
-    @order |> Enum.take(idx) |> Enum.all?(&MapSet.member?(sealed, &1))
   end
 end

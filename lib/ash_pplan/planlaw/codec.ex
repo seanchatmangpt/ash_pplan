@@ -7,7 +7,7 @@ defmodule AshPPlan.Planlaw.Codec do
   - `PLAWAOD1` columnar framing with 352-byte `CTRT0001` Merkle + `sha512_32` trailer
   - `planlaw_seal` receipt request/response binary codec
   - Complete 32-opcode registry (`0x0301..=0x0320`) matching `planlaw-abi`
-  - Canonical `G_HEX` refusal code mapping (`0xE501..=0xE514`, `0xE605`, `0xE8xx`, `0xE9xx`)
+  - Canonical `G_HEX` refusal code mapping (`0xE301`, `0xE501..=0xE514`, `0xE605`, `0xE8xx`, `0xE9xx`)
 
   100% pure Elixir (`FMAM_POPCORN=1` safe), zero JSON, zero ambient wall clock.
   """
@@ -99,6 +99,7 @@ defmodule AshPPlan.Planlaw.Codec do
   @opcode_by_name Map.new(@opcode_entries, fn {code, name, _variant, _auth} -> {name, code} end)
 
   @refusal_entries [
+    {0xE301, :ontology_hygiene},
     {0xE501, :ungrounded_fact},
     {0xE502, :bad_slice},
     {0xE503, :bad_opcode},
@@ -119,11 +120,12 @@ defmodule AshPPlan.Planlaw.Codec do
     {0xE512, :trace_deviation},
     {0xE513, :cohomological_support_obstruction},
     {0xE514, :safety_barrier_collapse},
-    {0xE597, :anonymity_zero_egress_breach}, # alias of reserved_no_emit 0xE549 (G_VAULT_LEAK)
+    # alias of reserved_no_emit 0xE549 (G_VAULT_LEAK)
+    {0xE597, :anonymity_zero_egress_breach},
     {0xE550, :weekend_blackout},
     {0xE605, :proof_absent},
     {0xE620, :heuristic_upward_commit_forbidden},
-    {0xE801, :ontology_hygiene},
+    {0xE801, :unanchored_internal_syntax},
     {0xE811, :seal_tamper},
     {0xE812, :vacuous_or_unconverged_ifr},
     {0xE817, :build_budget},
@@ -1589,8 +1591,7 @@ defmodule AshPPlan.Planlaw.Codec do
     do: :ok
 
   defp check_fuel_bounds(%{fuel_burned: burned, fuel_budget: budget}),
-    do:
-      refuse(0xE502, %{detail: :fuel_budget_exceeded, fuel_burned: burned, fuel_budget: budget})
+    do: refuse(0xE502, %{detail: :fuel_budget_exceeded, fuel_burned: burned, fuel_budget: budget})
 
   defp check_nonzero32(<<0::256>>), do: refuse(0xE502, %{detail: :zero_digest})
   defp check_nonzero32(<<_::binary-size(32)>>), do: :ok

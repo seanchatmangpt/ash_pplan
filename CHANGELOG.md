@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+- Knowledge Hook orchestration surface in progress (`lib/ash_pplan/hooks/`, court runner,
+  phase0 receipt). Uncommitted WIP, not yet part of a release.
+
+## 26.12.29 (2026-12-29)
+
+### Highlights & Release Qualifications
+
+- **Release (M5)**: version upgraded to `26.12.29`. BL-007, BL-017 and BL-147 resolved
+  (release commit `3ccafe1`).
+- **v26.12.22-window work (no separate changelog entry exists for it)**:
+  - Airbus Turtle input capped at 1 MiB. `Obbba2026` module and tests added (`81e1166`).
+  - `Process.sleep` and `:timer.sleep` removed from the tree. The APFS `fsync` durability
+    limit is disclosed in the README Operational Limits (`c582b69`).
+  - Eight operational circuit breakers policy added (auto-heal versus the `0xE84A` fiduciary
+    boundary) (`95efe49`).
+- **FOND and loop hardening**: `AshPPlan.validate_policy/4` clauses guarded against
+  AC-CPLX-003 (`7219a51`). The autonomic loop gained a fail-closed stage integer guard
+  (`6ef66d8`). The darwin fullfsync path replaced a wildcard `with`/`else` with an explicit
+  `case` (`296fe3e`).
+- **MirrorSim**: the ext02 compensation context passes `store_module: Ets` (`edbf397`).
+- **Durability**: WAL group-commit gained `linger`/`min_batch` options, and the shapes now
+  forbid `usesDcat` and private HTTP IRIs (`3d17725`). WAL writer drain-mailbox coalescing
+  is bounded to `@batch_frames` (`7e0fa84`). A kill -9 WAL idempotent-replay dedup court
+  landed (`c81035b`). Bench `:erlang.term_to_binary/2` now passes `[:deterministic]`
+  (`85c6adc`).
+- **glaw query migration**: the marketplace sim, statutory gate and pack durable-chaos
+  courts moved to `glaw rdf query` (`2145fa8`, `af38b02`, `3e84f6a`).
+- **hfp2**: `hfp2_guards.ttl` remapped to a public OID, with shapes falsifiers, RFC and
+  IFR rules (`24efee6`).
+- **VSM and gates**: `ExecuteS1.run/3` fails closed on a missing `:system_id` (`c2af641`).
+  The statutory gate guards the `System.cmd` tuple so `{:error, reason}` stays reachable and
+  clears an Elixir 1.20 warning (`285580f`, `ee6c082`). The `0xE550` weekend blackout now
+  scopes to the human actor only (`be4e80a`).
+- **Hygiene**: 80/20 ERRC file compression and Joe Armstrong hardening (`cda480e`).
+  `.gitignore` tightened for local caches, venvs and store artifacts (`930e645`). Atom
+  interpolation removed from `burn_cycle_bench` (`6a554d8`). External CDN tags removed from
+  test support and bench, with bench standing stamped (`c30b7c3`).
+- **Checkpoint**: 12 dirty files saved prior to DfCM consolidation (`42c3ae9`).
+
 ## 26.12.18 (2026-12-18)
 
 ### Highlights & Release Qualifications

@@ -59,11 +59,14 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   - **Crash window**: a kill between accumulate and flush loses only unflushed CAST frames.
     No acked write is ever lost: an acked frame was in a completed flush. (F1's 338/338
     kill-mid-burst pattern asserts this.)
-  - **Platform durability limit (APFS / Darwin)**: `:file.sync/1` and `:file.datasync/1`
-    do NOT issue Darwin `fcntl(fd, F_FULLFSYNC)`. Because no native `F_FULLFSYNC` NIF or
-    port is wired here, macOS/APFS runs in `:apfs_fsync_only_0xe308` mode (OS flush only,
-    not a power-loss disk-cache barrier). Call `durability_mode/0` instead of assuming
-    `F_FULLFSYNC`.
+  - **Platform durability limit (APFS / Darwin & Linux)**: `:file.sync/1` and
+    `:file.datasync/1` do NOT issue Darwin `fcntl(fd, F_FULLFSYNC)`.
+    `Mix.Tasks.Compile.DarwinFullfsync` compiles `c_src/darwin_fullfsync.c` into
+    `_build/<env>/lib/ash_pplan/darwin_fullfsync` (never `priv/`), and `fullfsync_path/1`
+    invokes that helper explicitly. The hot `Writer` group-commit path still uses
+    `:file.datasync/1`, so Darwin `Writer` remains in `:apfs_fsync_only_0xe308` mode and
+    Linux `O_DIRECT` + FUA remains unverified (`ga_eligible = false`). Call
+    `durability_mode/0` instead of assuming `F_FULLFSYNC`.
 
   ## Divergences (loud)
 
@@ -107,17 +110,21 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   Reports the effective fsync durability mode for the current OS.
 
   Erlang's `:file.sync/1` and `:file.datasync/1` do not issue Darwin `F_FULLFSYNC`.
-  On `:darwin`, this returns `:darwin_fullfsync_available` only when the local
-  `priv/darwin_fullfsync` helper (`O_NOFOLLOW` + `fcntl(fd, F_FULLFSYNC)`) exists
-  and is executable; otherwise it fails closed to `:apfs_fsync_only_0xe308`.
-  Note: the hot batch writer continues to use `:file.datasync/1` unless callers
-  explicitly invoke `fullfsync_path/1`.
+  On `:darwin`, this returns `:darwin_fullfsync_available` only when the compiled
+  `_build/<env>/lib/ash_pplan/darwin_fullfsync` helper (`O_NOFOLLOW` +
+  `fcntl(fd, F_FULLFSYNC)`, never placed in `priv/`) exists and is executable;
+  otherwise it fails closed to `:apfs_fsync_only_0xe308`.
+  Note: the hot batch `Writer` group-commit path continues to use `:file.datasync/1`
+  unless callers explicitly invoke `fullfsync_path/1` (and Linux `O_DIRECT` + FUA remains
+  unverified, `ga_eligible = false`).
   """
   @spec durability_mode() :: :apfs_fsync_only_0xe308 | :darwin_fullfsync_available | :posix_fsync
   def durability_mode do
     case :os.type() do
       {:unix, :darwin} ->
-        if darwin_fullfsync_available?(), do: :darwin_fullfsync_available, else: :apfs_fsync_only_0xe308
+        if darwin_fullfsync_available?(),
+          do: :darwin_fullfsync_available,
+          else: :apfs_fsync_only_0xe308
 
       _ ->
         :posix_fsync
@@ -153,8 +160,10 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
   end
 
   @doc """
-  Issues Darwin `F_FULLFSYNC` via `priv/darwin_fullfsync` on an absolute regular file path.
-  Fails closed with `{:error, :apfs_fsync_only_0xe308}` if the helper is unavailable.
+  Issues Darwin `F_FULLFSYNC` via `darwin_fullfsync_path/0`
+  (`_build/<env>/lib/ash_pplan/darwin_fullfsync`, never `priv/`) on an absolute regular
+  file path. Fails closed with `{:error, :apfs_fsync_only_0xe308}` if the helper is
+  unavailable.
   """
   @spec fullfsync_path(String.t()) :: :ok | {:error, term()}
   def fullfsync_path(path) when is_binary(path) do
@@ -1337,6 +1346,7 @@ defmodule AshPPlan.Reactor.Durable.Store.Wal do
         {:ok, fd} ->
           # Test-only opt-out: `config :ash_pplan, :wal_datasync, false` skips fsync (default true).
           sync = Application.get_env(:ash_pplan, :wal_datasync, true) != false
+
           linger_ms =
             case Application.get_env(:ash_pplan, :wal_group_commit_linger_ms, 0) do
               ms when is_integer(ms) and ms > 0 -> ms

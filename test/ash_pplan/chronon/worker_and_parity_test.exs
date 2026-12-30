@@ -42,12 +42,48 @@ defmodule AshPPlan.Chronon.WorkerAndParityTest do
     )
   end
 
+  # The gate's strict required-inputs contract refuses missing keys with 0xE101; commit
+  # proposals must carry the full admissible input set (mirrors the planlaw court's
+  # full_admissible_proposal/1 fixture).
+  defp full_proposal(overrides) do
+    Map.merge(
+      %{
+        source_plane: :heuristic,
+        requests_upward_commit: false,
+        earl_outcome: :passed,
+        algorithms: ["sha512", "ml_dsa_87"],
+        crypto_profile_oid: "urn:oid:1.3.6.1.4.1.0.20.1",
+        crypto_profiles: ["urn:oid:1.3.6.1.4.1.0.20.1"],
+        lms_software_key: false,
+        triples: [],
+        dcat_enabled: false,
+        debit_minor_units: 0,
+        credit_minor_units: 0,
+        custodian_kind: :external_bank,
+        contains_g_vault_triples: false,
+        odrl_delegation_active: true,
+        odrl_sort_valid: true,
+        lease_epoch: 1,
+        art14: %{
+          behavioral_profiling_attrs: [],
+          in_sleep_interval: false,
+          in_meal_interval: false,
+          decisions_in_2h: 3,
+          max_decisions_per_2h: 12
+        },
+        force_coerce_partial: false
+      },
+      overrides
+    )
+  end
+
   describe "AshPPlan.Chronon.Worker" do
     test ":ready_next_segment round-trip accepts a subsequent segment after timeout" do
       pid = start_worker!(unique_lease("chronon-ready"))
       noop_comp = fn _args -> :ok end
 
-      seg1 = %{segment_name: :seg_1, compensator: noop_comp, compensator_args: %{n: 1}}
+      seg1 =
+        full_proposal(%{segment_name: :seg_1, compensator: noop_comp, compensator_args: %{n: 1}})
       wake_soon = System.monotonic_time(:millisecond) + 10
 
       assert {:ok, %{receipt: %{receipt_kind: "FORWARD"}}} =
@@ -56,7 +92,8 @@ defmodule AshPPlan.Chronon.WorkerAndParityTest do
       assert %{state: :ready_next_segment, committed_count: 1} =
                wait_for_state(pid, :ready_next_segment)
 
-      seg2 = %{segment_name: :seg_2, compensator: noop_comp, compensator_args: %{n: 2}}
+      seg2 =
+        full_proposal(%{segment_name: :seg_2, compensator: noop_comp, compensator_args: %{n: 2}})
       wake_later = System.monotonic_time(:millisecond) + 60_000
 
       assert {:ok, %{receipt: %{receipt_kind: "FORWARD"}}} =
@@ -70,14 +107,15 @@ defmodule AshPPlan.Chronon.WorkerAndParityTest do
       pid = start_worker!(unique_lease("chronon-idem"))
       wake_abs_ms = System.monotonic_time(:millisecond) + 60_000
 
-      proposal = %{
-        segment_name: :seg_ok,
-        compensator: fn args ->
-          send(parent, {:compensated, args})
-          :ok
-        end,
-        compensator_args: %{id: 1}
-      }
+      proposal =
+        full_proposal(%{
+          segment_name: :seg_ok,
+          compensator: fn args ->
+            send(parent, {:compensated, args})
+            :ok
+          end,
+          compensator_args: %{id: 1}
+        })
 
       assert {:ok, %{receipt: %{receipt_kind: "FORWARD", envelope_digest_ni: forward_uri}}} =
                Worker.commit_segment_and_wait(pid, proposal, wake_abs_ms)
@@ -118,11 +156,12 @@ defmodule AshPPlan.Chronon.WorkerAndParityTest do
       pid = start_worker!(lease_id)
       wake_abs_ms = System.monotonic_time(:millisecond) + 60_000
 
-      proposal = %{
-        segment_name: :seg_fail,
-        compensator: fn _args -> {:error, :boom} end,
-        compensator_args: %{}
-      }
+      proposal =
+        full_proposal(%{
+          segment_name: :seg_fail,
+          compensator: fn _args -> {:error, :boom} end,
+          compensator_args: %{}
+        })
 
       assert {:ok, %{receipt: %{receipt_kind: "FORWARD", envelope_digest_ni: forward_uri}}} =
                Worker.commit_segment_and_wait(pid, proposal, wake_abs_ms)
@@ -156,11 +195,12 @@ defmodule AshPPlan.Chronon.WorkerAndParityTest do
       pid = start_worker!(unique_lease("chronon-mfa"))
       wake_abs_ms = System.monotonic_time(:millisecond) + 60_000
 
-      proposal = %{
-        segment_name: :seg_mfa,
-        compensator: {__MODULE__, :mfa_compensate, [self(), :seg_mfa_tag]},
-        compensator_args: %{step: 42}
-      }
+      proposal =
+        full_proposal(%{
+          segment_name: :seg_mfa,
+          compensator: {__MODULE__, :mfa_compensate, [self(), :seg_mfa_tag]},
+          compensator_args: %{step: 42}
+        })
 
       assert {:ok, %{receipt: %{receipt_kind: "FORWARD", envelope_digest_ni: forward_uri}}} =
                Worker.commit_segment_and_wait(pid, proposal, wake_abs_ms)
@@ -186,11 +226,12 @@ defmodule AshPPlan.Chronon.WorkerAndParityTest do
       pid = start_worker!(lease_id)
       wake_abs_ms = System.monotonic_time(:millisecond) + 60_000
 
-      proposal = %{
-        segment_name: :seg_raise,
-        compensator: fn _args -> raise "compensator-boom" end,
-        compensator_args: %{}
-      }
+      proposal =
+        full_proposal(%{
+          segment_name: :seg_raise,
+          compensator: fn _args -> raise "compensator-boom" end,
+          compensator_args: %{}
+        })
 
       assert {:ok, %{receipt: %{receipt_kind: "FORWARD", envelope_digest_ni: forward_uri}}} =
                Worker.commit_segment_and_wait(pid, proposal, wake_abs_ms)

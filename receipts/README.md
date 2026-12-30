@@ -2,14 +2,33 @@
 
 Release and wave receipts.
 
-## Live `v26.12.18` Seal Receipts (`.toml`)
+## Live `v26.12.29+` Receipts (`[receipt_meta]` Schema vs `0xE811` Allowlist)
 
-- `release_v26_12_18_phase0.toml`
-- `wave_v26_12_18_A_seal.toml`
+Compared against the 3-file frozen `v26.12.18` `[projection_seal]` allowlist below,
+live `v26.12.29+` verification receipts emitted by `bin/hook-court` (such as
+`receipts/knowledge_hook_court_phase0.toml`) carry `[receipt_meta]`,
+`[execution_discipline]`, `[aporia_court_summary]`, and `[[receipt_meta.gates]]`
+tables instead of `[projection_seal]`. As verified by the falsifiers
+`scripts/hook_court_static.exs receipts`, `receipt_flip` (Red Witness), and
+`verify_receipt`, any `[projection_seal]` table outside the 3-file allowlist
+is refused fail-closed with `0xE811`.
+
+## Frozen `v26.12.18` Historical Seal Receipts (`.toml`)
+
+Only the exact three frozen `v26.12.18` historical receipts below are allowlisted
+to retain `[projection_seal]` tables (pinned byte-for-byte by
+`IMPLEMENTATION_EXECUTION_ORDER.toml` (`0444`) and Stage 2 historical pins):
+
+- `release_v26_12_18_phase0.toml` (`[projection_seal]` allowlisted, frozen `v26.12.18`)
+- `wave_v26_12_18_A_seal.toml` (`[projection_seal]` allowlisted, frozen `v26.12.18`)
+- `wave_W0_seal.toml` (`[projection_seal]` allowlisted, frozen `v26.12.18`)
+
+Other `v26.12.18` `.toml` seal receipts (without `[projection_seal]`):
+
 - `wave_v26_12_18_B_seal.toml`
 - `wave_v26_12_18_C_seal.toml`
 - `wave_v26_12_18_D_seal.toml`
-- Earlier wave seals: `wave_W0_seal.toml`, `wave_W1_seal.toml`, `wave_W2_seal.toml`, `wave_W3_seal.toml`, `wave_W4_seal.toml`
+- Earlier wave seals: `wave_W1_seal.toml`, `wave_W2_seal.toml`, `wave_W3_seal.toml`, `wave_W4_seal.toml`
 
 ## Archived Historical Receipts (`archive/`)
 

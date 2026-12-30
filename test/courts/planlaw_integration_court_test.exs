@@ -1075,19 +1075,30 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
 
     test "RW-APPL-16: banned legacy crypto algorithms refused fail-closed with 0xE820" do
       for alg <- ["sha256", "blake3", "ml_dsa_65", "rsa", "ecdsa_p256"] do
-        Gate.evaluate(%{algorithms: [alg]})
+        Gate.evaluate(full_admissible_proposal(%{algorithms: [alg]}))
+        |> assert_gate_refusal(:"0xE820")
+      end
+    end
+
+    test "banned algorithm spellings canonicalize onto the same closed ban set (0xE820)" do
+      for spelling <- ["SHA-256", "sha_256", "Sha256"] do
+        Gate.evaluate(full_admissible_proposal(%{algorithms: [spelling]}))
         |> assert_gate_refusal(:"0xE820")
       end
     end
 
     test "RW-APPL-17: Turtle blank nodes (0xE880) and DCAT / private HTTP IRIs (0xE881) refused fail-closed" do
-      Gate.evaluate(%{triples: [{"_:b0", "urn:p", "urn:o"}]})
+      Gate.evaluate(full_admissible_proposal(%{triples: [{"_:b0", "urn:p", "urn:o"}]}))
       |> assert_gate_refusal(:"0xE880")
 
-      Gate.evaluate(%{dcat_enabled: true})
+      Gate.evaluate(full_admissible_proposal(%{dcat_enabled: true}))
       |> assert_gate_refusal(:"0xE881")
 
-      Gate.evaluate(%{triples: [{"http://private.example.invalid/s", "urn:p", "urn:o"}]})
+      Gate.evaluate(
+        full_admissible_proposal(%{
+          triples: [{"http://private.example.invalid/s", "urn:p", "urn:o"}]
+        })
+      )
       |> assert_gate_refusal(:"0xE881")
 
       tmp_toml = Path.join(System.tmp_dir!(), "rw17_#{System.unique_integer([:positive])}.toml")
@@ -1114,7 +1125,7 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
       assert {:error, %{code: :"0xE882", reason: :digest_mismatch}} =
                Planlaw.verify_ni_artifact(expected_ni_sha512: bad_ni)
 
-      Gate.evaluate(%{prior_state_uri: "ni:///sha-512;bad"})
+      Gate.evaluate(full_admissible_proposal(%{prior_state_uri: "ni:///sha-512;bad"}))
       |> assert_gate_refusal(:"0xE882")
 
       tmp_toml = Path.join(System.tmp_dir!(), "rw18_#{System.unique_integer([:positive])}.toml")
@@ -1318,7 +1329,9 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
     end
 
     test "RW-APPL-24: heuristic upward commit (0xE620), crypto profile mismatch (0xE824), and Clock.system_time quarantine (0xE895)" do
-      Gate.evaluate(%{source_plane: :heuristic, requests_upward_commit: true})
+      Gate.evaluate(
+        full_admissible_proposal(%{source_plane: :heuristic, requests_upward_commit: true})
+      )
       |> assert_gate_refusal(:"0xE620")
 
       tmp_toml = Path.join(System.tmp_dir!(), "rw24_#{System.unique_integer([:positive])}.toml")
@@ -1543,12 +1556,14 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
     test "valid lease_epoch: 1 passes check_lease_epoch inside Gate.evaluate/1" do
       genesis_uri = Gate.hash_ni_sha512("genesis")
 
-      assert {:admit, %{mask: 0x7F, triples: [], receipt: receipt}} =
-               Gate.evaluate(%{
-                 prior_state_uri: genesis_uri,
-                 lease_epoch: 1,
-                 idempotency_key: "lease-epoch-ok-1"
-               })
+      assert {:admit, %{mask: 0x5F, triples: [], receipt: receipt}} =
+               Gate.evaluate(
+                 full_admissible_proposal(%{
+                   prior_state_uri: genesis_uri,
+                   lease_epoch: 1,
+                   idempotency_key: "lease-epoch-ok-1"
+                 })
+               )
 
       assert receipt.lease_epoch == 1
       assert receipt.idempotency_key == "lease-epoch-ok-1"
@@ -1557,7 +1572,9 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
 
     test "Red Witness 1: invalid lease_epoch fails closed with :\"0xE201\" (not :\"0xE546\")" do
       for bad_epoch <- [0, "bad"] do
-        assert {:refuse, refusal} = Gate.evaluate(%{lease_epoch: bad_epoch})
+        assert {:refuse, refusal} =
+                 Gate.evaluate(full_admissible_proposal(%{lease_epoch: bad_epoch}))
+
         assert refusal.code == :"0xE201"
         assert refusal.code != :"0xE546"
         assert refusal.delta_e == 0
@@ -1569,18 +1586,22 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
       genesis_uri = Gate.hash_ni_sha512("genesis")
 
       {:admit, %{receipt: r1}} =
-        Gate.evaluate(%{
-          prior_state_uri: genesis_uri,
-          lease_epoch: 1,
-          idempotency_key: "idem-mono-1"
-        })
+        Gate.evaluate(
+          full_admissible_proposal(%{
+            prior_state_uri: genesis_uri,
+            lease_epoch: 1,
+            idempotency_key: "idem-mono-1"
+          })
+        )
 
       {:admit, %{receipt: r2}} =
-        Gate.evaluate(%{
-          prior_state_uri: r1.new_state_uri,
-          lease_epoch: 1,
-          idempotency_key: "idem-mono-2"
-        })
+        Gate.evaluate(
+          full_admissible_proposal(%{
+            prior_state_uri: r1.new_state_uri,
+            lease_epoch: 1,
+            idempotency_key: "idem-mono-2"
+          })
+        )
 
       assert {:error, :"0xE201"} = Gate.verify_chain_offline([r1, r2], genesis_uri)
     end
@@ -1589,25 +1610,62 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
       genesis_uri = Gate.hash_ni_sha512("genesis")
 
       {:admit, %{receipt: r1}} =
-        Gate.evaluate(%{
-          prior_state_uri: genesis_uri,
-          lease_epoch: 1,
-          idempotency_key: "idem-replay-1"
-        })
+        Gate.evaluate(
+          full_admissible_proposal(%{
+            prior_state_uri: genesis_uri,
+            lease_epoch: 1,
+            idempotency_key: "idem-replay-1"
+          })
+        )
 
       {:admit, %{receipt: r2}} =
-        Gate.evaluate(%{
-          prior_state_uri: r1.new_state_uri,
-          lease_epoch: 2,
-          idempotency_key: "idem-replay-1"
-        })
+        Gate.evaluate(
+          full_admissible_proposal(%{
+            prior_state_uri: r1.new_state_uri,
+            lease_epoch: 2,
+            idempotency_key: "idem-replay-1"
+          })
+        )
 
       assert {:error, :"0xE201"} = Gate.verify_chain_offline([r1, r2], genesis_uri)
     end
 
-    test "CNSA 2.0 0x0014 permits SHA-384 alongside SHA-512 (BL-007)" do
-      assert {:admit, %{mask: 0x7F}} = Gate.evaluate(%{algorithms: ["sha384", "ml_dsa_87"]})
-      assert {:admit, %{mask: 0x7F}} = Gate.evaluate(%{algorithms: ["SHA-384", "ML-DSA-87"]})
+    test "CNSA 2.0 0x0014 permits SHA-384 alongside SHA-512 with the honest 6-predicate mask (BL-007)" do
+      assert {:admit, %{mask: 0x5F}} =
+               Gate.evaluate(full_admissible_proposal(%{algorithms: ["sha384", "ml_dsa_87"]}))
+
+      assert {:admit, %{mask: 0x5F}} =
+               Gate.evaluate(full_admissible_proposal(%{algorithms: ["SHA-384", "ML-DSA-87"]}))
+
+      # Paired negative control: a still-forbidden algorithm refuses with the exact
+      # typed g-hex code, zero delta_e and an empty admitted delta. Canonicalization
+      # strips case, "-" and "_", so every spelling of sha256 lands on the same ban.
+      Gate.evaluate(full_admissible_proposal(%{algorithms: ["sha256", "ml_dsa_87"]}))
+      |> assert_gate_refusal(:"0xE820")
+    end
+
+    test "every admissibility input is required: empty proposal refuses 0xE101 naming the missing key" do
+      assert {:refuse, refusal} = Gate.evaluate(%{})
+      assert refusal.code == :"0xE101"
+      assert refusal.reason == {:missing_input, :source_plane}
+      assert refusal.delta_e == 0
+      assert refusal.delta_s == []
+    end
+
+    test "unrecognized triple shapes refuse 0xE101 before any content scan" do
+      Gate.evaluate(full_admissible_proposal(%{triples: [{"s", "p", 42}]}))
+      |> assert_gate_refusal(:"0xE101")
+
+      Gate.evaluate(full_admissible_proposal(%{triples: [:not_a_triple]}))
+      |> assert_gate_refusal(:"0xE101")
+    end
+
+    test "supplied admissibility_mask must equal 0x5F; any other supplied value refuses 0xE892" do
+      assert {:admit, %{mask: 0x5F}} =
+               Gate.evaluate(full_admissible_proposal(%{admissibility_mask: 0x5F}))
+
+      Gate.evaluate(full_admissible_proposal(%{admissibility_mask: 0x7F}))
+      |> assert_gate_refusal(:"0xE892")
     end
   end
 
@@ -1615,5 +1673,40 @@ defmodule AshPPlan.Courts.PlanlawIntegrationCourtTest do
     count = length(sorted)
     idx = min(count - 1, max(0, ceil(q * count) - 1))
     Enum.at(sorted, idx)
+  end
+
+  # One shared full-admissibility fixture for the landed chronon gate: every checked
+  # key is present with its minimal admitting value, so a refusal override surfaces
+  # the intended predicate's code instead of a missing-input refusal (0xE101).
+  defp full_admissible_proposal(overrides) do
+    Map.merge(
+      %{
+        source_plane: :heuristic,
+        requests_upward_commit: false,
+        earl_outcome: :passed,
+        algorithms: ["sha512", "ml_dsa_87"],
+        crypto_profile_oid: "urn:oid:1.3.6.1.4.1.0.20.1",
+        crypto_profiles: ["urn:oid:1.3.6.1.4.1.0.20.1"],
+        lms_software_key: false,
+        triples: [],
+        dcat_enabled: false,
+        debit_minor_units: 0,
+        credit_minor_units: 0,
+        custodian_kind: :external_bank,
+        contains_g_vault_triples: false,
+        odrl_delegation_active: true,
+        odrl_sort_valid: true,
+        lease_epoch: 1,
+        art14: %{
+          behavioral_profiling_attrs: [],
+          in_sleep_interval: false,
+          in_meal_interval: false,
+          decisions_in_2h: 3,
+          max_decisions_per_2h: 12
+        },
+        force_coerce_partial: false
+      },
+      overrides
+    )
   end
 end

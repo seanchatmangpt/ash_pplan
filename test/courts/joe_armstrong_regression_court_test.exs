@@ -23,6 +23,41 @@ defmodule AshPPlan.Courts.JoeArmstrongRegressionCourtTest do
   alias AshPPlan.Reactor.Durable.Unwind
   alias AshPPlan.Reactor.Steps.DomainAction
 
+  # The chronon gate's strict required-inputs contract refuses missing keys with 0xE101;
+  # commit proposals must carry the full admissible input set (mirrors the planlaw court's
+  # full_admissible_proposal/1 fixture).
+  defp full_proposal(overrides) do
+    Map.merge(
+      %{
+        source_plane: :heuristic,
+        requests_upward_commit: false,
+        earl_outcome: :passed,
+        algorithms: ["sha512", "ml_dsa_87"],
+        crypto_profile_oid: "urn:oid:1.3.6.1.4.1.0.20.1",
+        crypto_profiles: ["urn:oid:1.3.6.1.4.1.0.20.1"],
+        lms_software_key: false,
+        triples: [],
+        dcat_enabled: false,
+        debit_minor_units: 0,
+        credit_minor_units: 0,
+        custodian_kind: :external_bank,
+        contains_g_vault_triples: false,
+        odrl_delegation_active: true,
+        odrl_sort_valid: true,
+        lease_epoch: 1,
+        art14: %{
+          behavioral_profiling_attrs: [],
+          in_sleep_interval: false,
+          in_meal_interval: false,
+          decisions_in_2h: 3,
+          max_decisions_per_2h: 12
+        },
+        force_coerce_partial: false
+      },
+      overrides
+    )
+  end
+
   test "1. Cron.Projector refuses trailing newlines instead of raising ArgumentError" do
     for rrule <- ["FREQ=DAILY;COUNT=2\n", "FREQ=DAILY;COUNT=1;INTERVAL=1\n", "INTERVAL=1\n"] do
       assert {:error, %{code: "CRON-E006", reason: :refuse_invalid_or_unbounded_rrule}} =
@@ -138,14 +173,16 @@ defmodule AshPPlan.Courts.JoeArmstrongRegressionCourtTest do
         start: {Worker, :start_link, [[lease_id: lease_id]]}
       })
 
-    proposal = %{
-      segment_name: :seg_fail,
-      compensator: fn _ -> {:error, :boom} end,
-      compensator_args: %{}
-    }
+    proposal =
+      full_proposal(%{
+        segment_name: :seg_fail,
+        compensator: fn _ -> {:error, :boom} end,
+        compensator_args: %{}
+      })
 
     wake_abs_ms = System.monotonic_time(:millisecond) + 60_000
-    assert {:ok, %{receipt: _}} = Worker.commit_segment_and_wait(pid, proposal, wake_abs_ms)
+    assert {:ok, %{receipt: %{receipt_kind: "FORWARD"}}} =
+             Worker.commit_segment_and_wait(pid, proposal, wake_abs_ms)
 
     prio = Worker.priority_alias(pid)
     assert :ok = Worker.abort_high_priority(prio, :test_abort)
@@ -156,7 +193,9 @@ defmodule AshPPlan.Courts.JoeArmstrongRegressionCourtTest do
   end
 
   test "11. Durable.LeaseMonitor.claim/3 refuses nil run_id without leaking ETS or monitors" do
-    name = :"joe_lease_monitor_#{System.unique_integer([:positive])}"
+    # {:global, term} names accept any term — uniqueness without minting a runtime atom
+    # (AC-AST-004 fix: the previous :"...#{unique_integer}" interpolation minted atoms).
+    name = {:global, {:joe_lease_monitor, System.unique_integer([:positive])}}
     {:ok, lm} = start_supervised({LeaseMonitor, name: name})
 
     assert {:error, _} = LeaseMonitor.claim(lm, nil, self())

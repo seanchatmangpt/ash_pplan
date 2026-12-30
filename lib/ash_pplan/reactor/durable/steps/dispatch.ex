@@ -218,7 +218,7 @@ defmodule AshPPlan.Reactor.Durable.Steps.Dispatch do
   """
   use Reactor.Step
 
-  alias AshPPlan.Reactor.Durable.{ChildError, Clock, Engine, Key, Status}
+  alias AshPPlan.Reactor.Durable.{ChildError, Clock, Compensations, Engine, Key, Status}
   alias AshPPlan.Reactor.Durable.Steps.Await
 
   @signal_prefix "ash_pplan.child."
@@ -263,37 +263,73 @@ defmodule AshPPlan.Reactor.Durable.Steps.Dispatch do
         _arguments,
         %{durable: %{store: store, run_id: parent_id}} = context,
         _options
-      ) do
-    mod = Await.store_module(context)
+      )
+      when not is_nil(store) and not is_nil(parent_id) do
+    case Map.get(context, :current_step) do
+      %{name: _} ->
+        mod = Await.store_module(context)
 
-    with %{} = child <- find_child(mod, store, parent_id, context),
-         false <- Status.terminal?(child.status) do
-      case Engine.cancel(store, child.id, store_module: mod) do
-        {:ok, _} -> :ok
-        # The child ended (or is rolling back) between the read and the cancel: goal already held.
-        {:error, :not_cancellable} -> :ok
-        {:error, :no_such_run} -> :ok
-        {:error, _} = error -> error
-      end
-    else
-      nil -> :ok
-      true -> :ok
+        with %{} = child <- find_child(mod, store, parent_id, context),
+             false <- Status.terminal?(child.status) do
+          case Engine.cancel(store, child.id, store_module: mod) do
+            {:ok, _} -> :ok
+            # The child ended (or is rolling back) between the read and the cancel: goal already held.
+            {:error, :not_cancellable} -> :ok
+            {:error, :no_such_run} -> :ok
+            {:error, _} = error -> error
+          end
+        else
+          nil -> :ok
+          true -> :ok
+        end
+
+      _ ->
+        :ok
     end
   end
 
   # No durable context means no durable child run to cancel.
   def undo(_result, _arguments, _context, _options), do: :ok
 
+  @impl true
+  def compensate(
+        reason,
+        arguments,
+        %{durable: %{store: store, run_id: run_id} = durable} = context,
+        options
+      )
+      when not is_nil(store) and not is_nil(run_id) do
+    enriched_durable =
+      case Map.get(durable, :store_module) do
+        nil -> Map.put(durable, :store_module, Await.store_module(context))
+        _mod -> durable
+      end
+
+    enriched_ctx = %{context | durable: enriched_durable}
+    _ = undo(nil, arguments, enriched_ctx, options)
+
+    Compensations.Dispatch.compensate(reason, arguments, enriched_ctx, options)
+  end
+
+  def compensate(reason, arguments, context, options) do
+    Compensations.Dispatch.compensate(reason, arguments, context, options)
+  end
+
   # The unwinder rebuilds the step with the checkpoint label as its name, so the child is found by
   # the signal it reports to rather than by recomputing the id.
   defp find_child(mod, store, parent_id, context) do
-    name = context.current_step.name
-    quoted = signal_name(name)
-    raw = if is_binary(name), do: @signal_prefix <> name, else: quoted
+    case Map.get(context, :current_step) do
+      %{name: name} ->
+        quoted = signal_name(name)
+        raw = if is_binary(name), do: @signal_prefix <> name, else: quoted
 
-    Enum.find(mod.list_runs(store), fn r ->
-      r.parent_id == parent_id and r.parent_signal in [quoted, raw]
-    end)
+        Enum.find(mod.list_runs(store), fn r ->
+          r.parent_id == parent_id and r.parent_signal in [quoted, raw]
+        end)
+
+      _ ->
+        nil
+    end
   end
 
   defp adopt_or_start(mod, store, child_id, parent_id, signal, arguments, context, options) do

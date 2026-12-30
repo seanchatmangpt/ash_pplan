@@ -42,7 +42,22 @@ control plane", `README.md`) is prose, not the `mix.exs` description.
 | durable primitives (opt-in) | `HealthGate`, `LeaseMonitor`, `RingBuffer` (default capacity 65_536) |
 | telemetry emission seam | `AshPPlan.Telemetry.Emit` behaviour + `emit/2` |
 | Airbus UP transpilation (oracle) | `AshPPlan.Airbus.Transpiler` (`to_oracle_fond/3`, `to_pddl/3`, `to_stnu/1`, `verify_roundtrip!/3`) |
+| knowledge-hook orchestration (in progress) | `AshPPlan.Hooks` |
 | verification surface | `bin/ggen-doctor`, `bin/ggen-verify`, `bin/ggen-replay-court`, `bin/ggen-engine-report` |
+
+The final table row is the in-progress Knowledge Hook orchestration namespace
+(`lib/ash_pplan/hooks/`, uncommitted WIP):
+
+- `AshPPlan.Hooks.Pipeline`: unified register, evaluate and dispatch pipeline. The caller
+  passes the observed Ring 0 verdict, and Ring 1 can only add refusals, never upgrade it.
+- `AshPPlan.Hooks.Enforcement`: five deterministic modes (`:block`, `:annotate`, `:repair`,
+  `:saga_rollback`, `:quarantine`). It returns the delta a mode would apply and never actuates.
+- `AshPPlan.Hooks.Manifest`: fail-closed SHA-512 seal verification of
+  `priv/manifests/hook_dispatch.toml`. Any drift refuses `0xE811`.
+- `AshPPlan.Hooks.PccfV2Gate`: 768-byte `PccfV2` envelope gate. The `0x0014`/`0x0015`
+  profiles never mix, so SLH-DSA refuses `0xE824` in `0x0014`.
+- `AshPPlan.Hooks.Quarantine`: six pairwise-disjoint graphs. Quarantine reads refuse
+  `0xE409`, and P28-SIL v3.0 leases sink to `:g_quarantine`.
 
 ## Quickstart
 
@@ -126,7 +141,7 @@ AshPPlan.Reactor.Durable.Store.Dets.get_run(restarted, "rel-1")  #=> the run is 
   stage calls the real landed modules with no mocks.
 - **CSCB benchmark** (cross-repo, `ggen-marketplace`): `docs/how-to/run-a-cscb-benchmark.md` there.
 
-## Contract (v26.12.18)
+## Contract (v26.12.29)
 
 1. `ontology.ttl` remains the semantic source of truth.
 2. `priv/ggen/ash-pplan-pack/ontology.ttl` is a regular file (real-file copy; the pack-digest court

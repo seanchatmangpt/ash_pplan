@@ -28,6 +28,15 @@ Start there; the quadrants link every documentation page. Pages are also wired i
 - [architecture.md](architecture.md) — Core architecture, descriptor law, SELECT/CONSTRUCT/DO fences, and runtime execution mapping.
 - [PACKAGE-BOUNDARY.md](PACKAGE-BOUNDARY.md) — Boundary law: `ash_pplan` owns deliberation core and flight recorder; `ash_a2a` owns sensory nervous system and authority.
 - [industrial-deliberation-and-durable-execution-subsystem-prd-ard.md](industrial-deliberation-and-durable-execution-subsystem-prd-ard.md) — Deliberation and durable execution PRD/ARD specification.
+- [knowledge_hook_orchestration_prd_ard.md](knowledge_hook_orchestration_prd_ard.md)
+  — Knowledge Hook orchestration PRD/ARD: Ring 1 hooks surface, CTQs, refusal-code
+  reconciliation, and red-witness traceability.
+- [knowledge-hook-defcon-indictment.md](knowledge-hook-defcon-indictment.md)
+  — DEFCON Stage 1 read-only indictment of the Knowledge Hook surface. Aporia register and
+  ranked findings with file:line evidence (2026-12-29).
+- [aporia_court_v27_1_1.md](aporia_court_v27_1_1.md)
+  — TRIZ / ARIZ-85AS (`APO-FA-XX` 7-step format) contradiction register and resolutions for
+  `AP-01`..`AP-05` (`priv/ontology/aporia_resolutions.trig`).
 - [semantic-execution.md](semantic-execution.md) — Semantic projection and execution lifecycle.
 - [ontology-only-authoring.md](ontology-only-authoring.md) — Graph-first authoring discipline.
 - [powl-extension.md](powl-extension.md) — POWL 2.0 Spark extension and `:tau` AST segmentation.
@@ -60,3 +69,4 @@ Start there; the quadrants link every documentation page. Pages are also wired i
 - [archive/COMBINE-HARDEN-MAP.md](archive/COMBINE-HARDEN-MAP.md) — Historical hardening and combine roadmap (archived).
 
 <!-- v26.12.18 audit: 2026-12-18 — updated index for archived docs/archive/{jira,sjira,COMBINE-HARDEN-MAP,POST-ARCHIVE-MAP}.md. -->
+<!-- v26.12.29 audit: 2026-12-29 — added knowledge-hook PRD/ARD and DEFCON indictment entries. -->

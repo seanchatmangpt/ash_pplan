@@ -303,9 +303,8 @@ defmodule AshPPlan.Compiler do
   # A step may declare an optional `:inverse` handler IRI. The inverse must be a
   # non-empty binary not matching any plan step IRI, be supplied in `handlers`,
   # not bypass authorization, and be a valid handler, else the plan is refused
-  # before any reactor is built.
-  defp validate_inverses([], _handlers), do: :ok
-
+  # before any reactor is built. The empty-list case falls through to the general
+  # clause (find_value over [] is :ok), so no shadowed [] clause is defined.
   defp validate_inverses(steps, handlers) when is_list(steps) and is_map(handlers) do
     step_iris = MapSet.new(steps, & &1.iri)
 

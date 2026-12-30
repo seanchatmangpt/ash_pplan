@@ -763,25 +763,38 @@ defmodule AshPPlan.Chronon.DflssDmedi do
       map_size(expected) > 0 and
         Enum.all?(expected, fn {k, v} -> Map.get(actual, k) == v end)
 
-    priv_http? =
-      Enum.any?(iris, fn iri ->
-        is_binary(iri) and
-          (String.starts_with?(iri, "http://") or String.starts_with?(iri, "https://")) and
-          not allowed_public_iri?(iri)
-      end)
-
     dcat_iri? =
-      dcat? or Enum.any?(iris, &(is_binary(&1) and String.contains?(&1, "www.w3.org/ns/dcat")))
+      dcat? or
+        Enum.any?(iris, fn
+          iri when is_binary(iri) ->
+            down = String.downcase(iri)
+            String.contains?(down, "www.w3.org/ns/dcat") or String.starts_with?(down, "dcat:")
+
+          _ ->
+            false
+        end)
+
+    priv_http? =
+      Enum.any?(iris, fn
+        iri when is_binary(iri) ->
+          down = String.downcase(iri)
+
+          (String.starts_with?(down, "http://") or String.starts_with?(down, "https://")) and
+            not allowed_public_iri?(down)
+
+        _ ->
+          false
+      end)
 
     cond do
       not tbox_ok? ->
         {:error, :"0xE104", :tbox_pin_drift}
 
       dcat_iri? ->
-        {:error, :"0xE103", :dcat_disallowed}
+        {:error, :"0xE301", :dcat_disallowed}
 
       priv_http? ->
-        {:error, :"0xE102", :private_http_namespace}
+        {:error, :"0xE301", :private_http_namespace}
 
       not is_integer(proposed_epoch) or proposed_epoch != prev_epoch + 1 ->
         {:error, :"0xE10C", :odrl_lease_epoch_replay}
@@ -954,6 +967,7 @@ defmodule AshPPlan.Chronon.DflssDmedi do
     corner_inject_fail? = Keyword.get(opts, :inject_corner_stress_failure, false)
     duckdb_ring = Keyword.get(opts, :duckdb_ring, :ring3_isolated)
     p28_lease? = Keyword.get(opts, :p28_sil_v3_lease_valid, false)
+
     clock_fn =
       case Keyword.get(opts, :clock_fn) do
         f when is_function(f, 0) ->
@@ -1189,6 +1203,8 @@ defmodule AshPPlan.Chronon.DflssDmedi do
   # ----------------------------------------------------------------------------
 
   defp allowed_public_iri?(iri) do
+    down = String.downcase(iri)
+
     Enum.any?(
       [
         "http://www.w3.org/",
@@ -1204,7 +1220,7 @@ defmodule AshPPlan.Chronon.DflssDmedi do
         "https://ocel-standard.org/2.0/",
         "https://spdx.org/rdf/"
       ],
-      &String.starts_with?(iri, &1)
+      &String.starts_with?(down, &1)
     )
   end
 

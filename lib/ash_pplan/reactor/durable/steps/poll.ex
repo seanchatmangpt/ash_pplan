@@ -12,7 +12,7 @@ defmodule AshPPlan.Reactor.Durable.Steps.Poll do
   """
   use Reactor.Step
 
-  alias AshPPlan.Reactor.Durable.{Clock, Key}
+  alias AshPPlan.Reactor.Durable.{Clock, Compensations, Key}
   alias AshPPlan.Reactor.Durable.Steps.Await
 
   @default_every 30_000
@@ -23,6 +23,51 @@ defmodule AshPPlan.Reactor.Durable.Steps.Poll do
       :ok -> run_gated(arguments, context, options)
       {:error, _} = refused -> refused
     end
+  end
+
+  @impl true
+  def undo(
+        _result,
+        _arguments,
+        %{durable: %{store: store, run_id: run_id}} = context,
+        _options
+      )
+      when not is_nil(store) and not is_nil(run_id) do
+    case Map.get(context, :current_step) do
+      %{name: step_name} ->
+        mod = Await.store_module(context)
+        :ok = mod.release(store, run_id, Key.label(step_name))
+        :ok
+
+      _ ->
+        :ok
+    end
+  end
+
+  def undo(_result, _arguments, _context, _options), do: :ok
+
+  @impl true
+  def compensate(
+        reason,
+        arguments,
+        %{durable: %{store: store, run_id: run_id} = durable} = context,
+        options
+      )
+      when not is_nil(store) and not is_nil(run_id) do
+    enriched_durable =
+      case Map.get(durable, :store_module) do
+        nil -> Map.put(durable, :store_module, Await.store_module(context))
+        _mod -> durable
+      end
+
+    enriched_ctx = %{context | durable: enriched_durable}
+    :ok = undo(nil, arguments, enriched_ctx, options)
+
+    Compensations.Poll.compensate(reason, arguments, enriched_ctx, options)
+  end
+
+  def compensate(reason, arguments, context, options) do
+    Compensations.Poll.compensate(reason, arguments, context, options)
   end
 
   defp run_gated(arguments, context, options) do

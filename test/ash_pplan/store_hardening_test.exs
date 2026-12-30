@@ -68,6 +68,7 @@ defmodule AshPplan.StoreHardeningTest do
     case mode do
       :darwin_fullfsync_available ->
         assert :ok = Wal.fullfsync_path(target)
+
         assert {:error, {:darwin_fullfsync_failed, _, _}} =
                  Wal.fullfsync_path(Path.join(dir, "missing.wal"))
 
@@ -76,6 +77,22 @@ defmodule AshPplan.StoreHardeningTest do
 
       :posix_fsync ->
         assert {:error, :apfs_fsync_only_0xe308} = Wal.fullfsync_path(target)
+    end
+  end
+
+  test "AP-05 package purity: priv/darwin_fullfsync is absent and Mix build places executable in _build/" do
+    root = Path.expand("../..", __DIR__)
+    refute File.exists?(Path.join(root, "priv/darwin_fullfsync"))
+    refute File.exists?("priv/darwin_fullfsync")
+
+    if :os.type() == {:unix, :darwin} and System.find_executable("cc") != nil do
+      bin_path = Wal.darwin_fullfsync_path()
+      assert String.contains?(bin_path, "/_build/")
+      assert String.ends_with?(bin_path, "/lib/ash_pplan/darwin_fullfsync")
+      assert File.regular?(bin_path)
+      assert Bitwise.band(File.stat!(bin_path).mode, 0o111) != 0
+      assert Wal.darwin_fullfsync_available?()
+      assert Wal.durability_mode() == :darwin_fullfsync_available
     end
   end
 end
