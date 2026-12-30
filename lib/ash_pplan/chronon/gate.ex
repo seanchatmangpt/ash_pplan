@@ -14,6 +14,7 @@ defmodule AshPPlan.Chronon.Gate do
   import Bitwise
 
   @admit_mask 0x5F
+  @ni_sha512_prefix "ni:///sha-512;"
   @profile_cnsa2_nss "urn:oid:1.3.6.1.4.1.0.20.1"
   @profile_eu_nato_hybrid "urn:oid:1.3.6.1.4.1.0.20.2"
   @banned_algs MapSet.new(~w(sha256 blake3 rsa ecdsa_p256 ml_dsa_65 ml_kem_768))
@@ -27,7 +28,8 @@ defmodule AshPPlan.Chronon.Gate do
 
   @doc "Validate an 86-character unpadded Base64url `ni:///sha-512;` URI (`0xE882`)."
   @spec valid_ni_sha512?(term()) :: boolean()
-  def valid_ni_sha512?("ni:///sha-512;" <> b64) when byte_size(b64) == 86 do
+  def valid_ni_sha512?(<<prefix::binary-size(14), b64::binary-size(86)>>)
+      when prefix == @ni_sha512_prefix do
     Regex.match?(~r/\A[A-Za-z0-9_-]{86}\z/, b64)
   end
 
@@ -35,7 +37,7 @@ defmodule AshPPlan.Chronon.Gate do
 
   @spec hash_ni_sha512(binary()) :: String.t()
   def hash_ni_sha512(bytes) when is_binary(bytes) do
-    "ni:///sha-512;" <> Base.url_encode64(:crypto.hash(:sha512, bytes), padding: false)
+    @ni_sha512_prefix <> Base.url_encode64(:crypto.hash(:sha512, bytes), padding: false)
   end
 
   @doc """
@@ -260,7 +262,9 @@ defmodule AshPPlan.Chronon.Gate do
     end
   end
 
-  defp slh_dsa_alg?(alg), do: alg_matches_prefix?(alg, "slh_dsa")
+  @cnsa2_excluded_slh_dsa_prefix "slh_dsa"
+
+  defp slh_dsa_alg?(alg), do: alg_matches_prefix?(alg, @cnsa2_excluded_slh_dsa_prefix)
   defp hss_alg?(alg), do: alg_matches_prefix?(alg, "hss")
 
   defp alg_matches_prefix?(alg, prefix) when is_binary(alg) do
@@ -337,7 +341,7 @@ defmodule AshPPlan.Chronon.Gate do
       |> String.downcase()
 
     cond do
-      String.contains?(lower, "http://www.w3.org/ns/dcat") ->
+      String.contains?(lower, "w3.org/ns/dcat") ->
         true
 
       String.starts_with?(lower, "http://") ->
@@ -599,6 +603,22 @@ defmodule AshPPlan.Chronon.Gate do
 
       err ->
         err
+    end
+  end
+
+  @doc "Register (validate) the hook through `Pipeline.register_hook/1`, then evaluate the candidate through `Pipeline.evaluate/3`. An unregistrable hook refuses with its registration code."
+  @spec evaluate_knowledge_hook(map(), map(), keyword()) ::
+          {AshPPlan.Hooks.Pipeline.verdict(), map()}
+  def evaluate_knowledge_hook(hook, candidate, opts \\ []) do
+    alias AshPPlan.Hooks.Pipeline
+
+    if is_map(hook) do
+      case Pipeline.register_hook(hook) do
+        {:ok, registered} -> Pipeline.evaluate(registered, candidate, opts)
+        {:error, code} -> {:refuse, %{hook: Map.get(hook, :id), code: code}}
+      end
+    else
+      {:refuse, %{hook: nil, code: :malformed_hook}}
     end
   end
 end

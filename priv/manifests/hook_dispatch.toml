@@ -1,0 +1,35 @@
+# Projected read-only manifest: hook_dispatch.toml (PHASE0, UNVERIFIED_TARGET)
+# Read-only sealed manifest (chmod 0444). Any 1-byte drift triggers 0xE811.
+
+[orchestrator]
+ring1_owner = "ash_pplan"
+ring0_verifiers = ["graphlaw", "planlaw"]
+zero_ash_signals = true
+build_ceiling = 1
+operator_wip_ceiling = 1
+construct8_max_triples = 8
+max_eval_ticks = 8
+
+[tier_routing]
+ring0_sensors = ["ASK", "SELECT-Threshold", "SHACL-AllConform", "DELTA", "THRESHOLD", "COUNT", "WINDOW"]
+ring1_actuators = ["ash_pplan", "ash_graphlaw", "ash_a2a", "ash_surface"]
+pro_offload_lease = "P28-SIL v3.0"
+pro_offload_sink = "G_QUARANTINE"
+[projection_seal]
+generator = "ggen"
+ifr_authority = "graphlaw"
+read_only = true
+source_graph_path = "priv/ontology/knowledge_hooks.ttl"
+source_graph = "../ontology/knowledge_hooks.ttl"
+source_graph_sha512 = "sha512:779419a93447b2c13c8257e53fc839c5d155d80d522a7a5102a1fff48eae8422229c2544d71be7d659a98a942c4c221848f44287d6d5efa4e78a9f8fd7649e56"
+root_ontology_path = "ontology.ttl"
+root_ontology_sha512 = "sha512:e8c6ef7b3fb0beb319107cfc0e73660af21f69d2fd1ca7f5bf339d6aca0b85909b9edbcdf1e79867426e7b9180e2235c8deb300f040986595041312b89044ae0"
+canonicalization = "SHA-512-FILE"
+receipt_phase = "SHA-512-CHAIN-PHASE0"
+verify_command = "ggen check seal --manifest priv/manifests/hook_dispatch.toml"
+drift_refusal = "0xE811"
+dcat_enabled = false
+blank_nodes = 0
+ga_eligible = false
+manifest_body_sha512 = "sha512:e3fb777ca9e806638b99fc4934234c65707de0f875006d5eb257e69f2e1af8b2e6e8f11593ef421d1041d34b4771d7785805a81b83f9ca8b7b0c2e4470952ce8"
+seal_block_sha512 = "sha512:aa92e380dc7e9796549ac76983b17a0913c82632ca56089f74b668f3e1237dec51858bb63c3032eb6dc162414725d35d258b4c1b9c08bd080441a6b87fb47a1b"

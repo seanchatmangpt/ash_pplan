@@ -461,6 +461,25 @@ defmodule AshPPlan do
   def hierarchical_plan(problem, limits \\ nil, opts \\ []),
     do: HTN.hierarchical_plan(problem, limits, opts)
 
+  @doc """
+  Evaluates a Knowledge Hook candidate through the Ring 1 pipeline
+  (`AshPPlan.Hooks.Pipeline.evaluate/3`). Returns a three-valued `{verdict, detail}`; an
+  `:admit` requires a `PccfV2` receipt bound to the hook id and epoch. Evaluation is not
+  actuation: it never mutates state.
+  """
+  @spec evaluate_hook(map(), map(), keyword()) :: {:admit | :partial | :refuse, map()}
+  def evaluate_hook(hook, candidate, opts \\ []),
+    do: AshPPlan.Hooks.Pipeline.evaluate(hook, candidate, opts)
+
+  @doc """
+  Evaluates then routes the verdict through the hook's registered enforcement mode
+  (`AshPPlan.Hooks.Pipeline.dispatch/3`). Returns the delta a mode would apply; the Ash
+  action boundary remains the sole actuator.
+  """
+  @spec dispatch_hook(map(), map(), keyword()) :: {:admit | :partial | :refuse, map()}
+  def dispatch_hook(hook, candidate, opts \\ []),
+    do: AshPPlan.Hooks.Pipeline.dispatch(hook, candidate, opts)
+
   defp new_run_id do
     suffix = 16 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower)
     "ash-pplan-" <> suffix

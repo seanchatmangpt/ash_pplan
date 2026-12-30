@@ -1,0 +1,302 @@
+#!/bin/bash
+# Knowledge Hook court runner: hermetic `env -i`, Elixir static court + mix test gate (no Python).
+# Each positive gate is paired with a Red Witness that must exit non-zero.
+# Emits receipts/knowledge_hook_court_phase0.toml with [receipt_meta], [execution_discipline],
+# [aporia_court_summary], and [[receipt_meta.gates]] (never [projection_seal]),
+# validating $tmp post-emit via verify_receipt before atomic rename.
+set -u
+cd "$(dirname "$0")/.." || exit 2
+ROOT="$(pwd)"
+
+# Pin-safe toolchain (bare `elixir` and `.asdf` shims are off PATH under env -i):
+#   ERLANG_BIN=/opt/homebrew/opt/erlang/bin (Homebrew OTP 29.2.1 [erts-17.1.4])
+#   ELIXIR_BIN=/opt/homebrew/opt/elixir/bin/elixir (Elixir 1.20.5 compiled with OTP 29)
+#   cargo is on PATH because the ggen_igniter rustler NIF dep recompiles whenever the
+#   shared _build/test is dirtied; /Users/sac/.cargo/bin/cargo resolves HOME/.rustup.
+ERLANG_BIN=/opt/homebrew/opt/erlang/bin
+ELIXIR_BIN=/opt/homebrew/opt/elixir/bin/elixir
+GLAW_BIN=/Users/sac/.local/bin/glaw
+ANTI_CHEAT_BIN=/Users/sac/.cargo/bin/anti-cheat
+
+for req_bin in "$ERLANG_BIN/erl" "$ELIXIR_BIN" "$GLAW_BIN" "$ANTI_CHEAT_BIN"; do
+  if [ ! -x "$req_bin" ]; then
+    echo "FAIL required pinned executable missing or not executable: $req_bin" >&2
+    exit 2
+  fi
+done
+
+ENVI=(env -i HOME="$HOME" LANG=en_US.UTF-8
+  PATH="$ERLANG_BIN:${ELIXIR_BIN%/*}:/Users/sac/.cargo/bin:/usr/bin:/bin"
+  MIX_ENV=test)
+
+ver_out=$("${ENVI[@]}" "$ELIXIR_BIN" --version 2>&1) || {
+  echo "FAIL unable to run $ELIXIR_BIN --version under env -i" >&2
+  exit 2
+}
+case "$ver_out" in
+  *"Erlang/OTP 29"*"Elixir 1.20.5"*) ;;
+  *)
+    echo "FAIL toolchain parity mismatch (expected Erlang/OTP 29 + Elixir 1.20.5):" >&2
+    echo "$ver_out" >&2
+    exit 2
+    ;;
+esac
+
+erl_info=$("${ENVI[@]}" "$ERLANG_BIN/erl" -noshell -eval 'io:format("~s|~s", [erlang:system_info(otp_release), erlang:system_info(version)]), halt().' 2>&1) || {
+  echo "FAIL unable to query Erlang/OTP release under env -i" >&2
+  exit 2
+}
+case "$erl_info" in
+  29\|17.*) ;;
+  *)
+    echo "FAIL OTP/ERTS parity mismatch (expected 29|17.*, got $erl_info)" >&2
+    exit 2
+    ;;
+esac
+
+STATIC=("${ENVI[@]}" "$ELIXIR_BIN" scripts/hook_court_static.exs)
+RW_CLI=("${ENVI[@]}" "$ELIXIR_BIN" scripts/hook_rw_cli.exs)
+
+pass=0
+pos_passed=0
+rw_passed=0
+fail=0
+rw_count=0
+gates=()
+
+# gate <label> <expect: zero|nonzero> <command...>
+# Records label/expect/exit/command as data; nonzero-expect gates are red witnesses and
+# receive ids RW-HP-NNN in execution order (derived, never a hardcoded range).
+gate() {
+  label="$1"; expect="$2"; shift 2
+  cmd="$*"
+  # "-" placeholder keeps the tab-separated row at five fields: bash `read` treats
+  # IFS-whitespace runs as one delimiter, so an empty field would collapse and shift
+  # every later field left (witnessed: cmd landed in red_witness on the first run).
+  rw_id="-"
+  if [ "$expect" = nonzero ]; then
+    rw_count=$((rw_count + 1))
+    rw_id=$(printf "RW-HP-%03d" "$rw_count")
+  fi
+  "$@"; code=$?
+  if [ "$expect" = zero ] && [ "$code" -eq 0 ]; then
+    echo "PASS $label (exit $code)"
+    pass=$((pass + 1))
+    pos_passed=$((pos_passed + 1))
+  elif [ "$expect" = nonzero ] && [ "$code" -ne 0 ]; then
+    echo "PASS $label (exit $code)"
+    pass=$((pass + 1))
+    rw_passed=$((rw_passed + 1))
+  else
+    echo "FAIL $label (exit $code, expected $expect)"
+    fail=$((fail + 1))
+  fi
+  gates+=("$label"$'\t'"$expect"$'\t'"$code"$'\t'"$rw_id"$'\t'"$cmd")
+}
+
+gate "seal positive"                                 zero    "${STATIC[@]}" seal
+gate "seal red witness (flip)"                       nonzero "${STATIC[@]}" flip
+gate "static positive"                               zero    "${STATIC[@]}" static
+gate "static red witness (plant)"                    nonzero "${STATIC[@]}" plant
+gate "receipts positive"                             zero    "${STATIC[@]}" receipts
+gate "receipts red witness (flip)"                   nonzero "${STATIC[@]}" receipt_flip
+gate "trig positive"                                 zero    "${STATIC[@]}" trig
+gate "trig red witness (flip)"                       nonzero "${STATIC[@]}" trig_flip
+gate "registry_parity positive"                      zero    "${STATIC[@]}" registry_parity
+gate "registry_parity red witness (plant)"           nonzero "${STATIC[@]}" registry_flip
+gate "glaw parse knowledge_hooks.ttl"                zero    "${ENVI[@]}" "$GLAW_BIN" rdf parse --input priv/ontology/knowledge_hooks.ttl --dialect turtle
+gate "glaw parse aporia_resolutions.trig"            zero    "${ENVI[@]}" "$GLAW_BIN" rdf parse --input priv/ontology/aporia_resolutions.trig --dialect trig
+gate "glaw parse red witness (malformed turtle)"     nonzero "${ENVI[@]}" "$GLAW_BIN" rdf parse --input test/courts/fixtures/malformed_turtle.ttl --dialect turtle
+gate "mix test knowledge_hook_court"                 zero    "${ENVI[@]}" mix test test/courts/knowledge_hook_court_test.exs --exclude live_receipt
+gate "mix test hook_action_boundary_court"           zero    "${ENVI[@]}" mix test test/courts/hook_action_boundary_court_test.exs
+gate "cli red witness RW-HP-01"                      nonzero "${RW_CLI[@]}" rw_hp_01
+gate "cli red witness RW-HP-02"                      nonzero "${RW_CLI[@]}" rw_hp_02
+gate "cli red witness RW-HP-03"                      nonzero "${RW_CLI[@]}" rw_hp_03
+gate "cli red witness RW-HP-04"                      nonzero "${RW_CLI[@]}" rw_hp_04
+gate "cli red witness RW-HP-05"                      nonzero "${RW_CLI[@]}" rw_hp_05
+gate "cli red witness RW-HP-06"                      nonzero "${RW_CLI[@]}" rw_hp_06
+gate "cli red witness RW-HP-07"                      nonzero "${RW_CLI[@]}" rw_hp_07
+gate "cli red witness RW-HP-08"                      nonzero "${RW_CLI[@]}" rw_hp_08
+gate "mutation non-vacuity"                          zero    "${RW_CLI[@]}" mutate_court
+
+total=$((pass + fail))
+echo "court: $pass/$total gates passed (pos=$pos_passed, rw=$rw_passed)"
+[ "$fail" -eq 0 ] || exit 1
+
+ac_paths=(
+  "lib/ash_pplan/hooks"
+  "lib/ash_pplan/action/evaluate_hook.ex"
+  "test/courts/knowledge_hook_court_test.exs"
+  "test/courts/hook_action_boundary_court_test.exs"
+  "scripts/hook_court_static.exs"
+  "scripts/hook_rw_cli.exs"
+  "bin/hook-court"
+)
+ac_count=${#ac_paths[@]}
+for ac_path in "${ac_paths[@]}"; do
+  ac_out=$("${ENVI[@]}" "$ANTI_CHEAT_BIN" scan "$ac_path" 2>&1)
+  ac_exit=$?
+  if [ "$ac_exit" -ne 0 ] || [ -z "$ac_out" ]; then
+    echo "FAIL anti-cheat scan $ac_path (exit $ac_exit)" >&2
+    echo "$ac_out" >&2
+    exit 1
+  fi
+  if printf '%s\n' "$ac_out" | grep -Eqi '([1-9][0-9]*[[:space:]]*(findings?|blocking)|(findings?|blocking)[[:space:]]*[:=][[:space:]]*[1-9][0-9]*)'; then
+    echo "FAIL anti-cheat scan $ac_path reported findings/blocking" >&2
+    echo "$ac_out" >&2
+    exit 1
+  fi
+  echo "PASS anti-cheat scan $ac_path"
+done
+anti_cheat_scan="PASS (${ac_count}/${ac_count} paths clean; 0 findings, 0 blocking via anti-cheat scan)"
+
+# Identity block runs under the same hermetic envelope as the gates: ambient
+# GIT_DIR/GIT_WORK_TREE or PATH shadowing must not be able to forge head_sha or the
+# artifact shas (cycle-3 lane-L5 finding P1).
+manifest_sha=$("${ENVI[@]}" shasum -a 512 priv/manifests/hook_dispatch.toml | cut -d' ' -f1)
+graph_sha=$("${ENVI[@]}" shasum -a 512 priv/ontology/knowledge_hooks.ttl | cut -d' ' -f1)
+trig_sha=$("${ENVI[@]}" shasum -a 512 priv/ontology/aporia_resolutions.trig | cut -d' ' -f1)
+head_sha=$("${ENVI[@]}" git rev-parse HEAD)
+
+glaw_path="/Users/sac/.local/bin/glaw"
+if [ -x "$glaw_path" ]; then
+  glaw_present=true
+  glaw_sha=$("${ENVI[@]}" shasum -a 512 "$glaw_path" | cut -d' ' -f1)
+  glaw_sha512="sha512:$glaw_sha"
+else
+  glaw_present=false
+  glaw_sha512="none"
+fi
+
+# Freshness law (WO-IFR-1): capture the emission time and the pinned artifact mtimes
+# next to the identity hashes, so verify_receipt can refuse a receipt whose pinned
+# files changed after emission (mtime_epoch > emitted_at).
+emitted_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+porcelain_count=$("${ENVI[@]}" git status --porcelain | wc -l | tr -d ' ')
+manifest_mtime=$(stat -f %m priv/manifests/hook_dispatch.toml)
+graph_mtime=$(stat -f %m priv/ontology/knowledge_hooks.ttl)
+trig_mtime=$(stat -f %m priv/ontology/aporia_resolutions.trig)
+glaw_mtime=$(stat -f %m "$glaw_path")
+
+# Standing: emitted only from the closed vocabulary; anything else refuses (fail-closed).
+standing="PARTIAL_ALIVE"  # local-court evidence; ALIVE requires CI on the exact head
+case "$standing" in
+  UNKNOWN|PARTIAL_ALIVE|ALIVE|BLOCKED|BUILD_BROKEN|UNSUPPORTED|REFUSED) ;;
+  *) echo "refusing non-vocabulary standing: $standing" >&2; exit 2 ;;
+esac
+
+# Red witnesses derived from the gates actually executed (nonzero-expect gates).
+if [ "$rw_count" -gt 0 ]; then
+  red_witnesses=$(printf "RW-HP-001..RW-HP-%03d" "$rw_count")
+else
+  red_witnesses="none"
+fi
+
+# Escape TOML string payloads (backslash first, then double quote).
+escape_toml() {
+  local s=$1
+  s=${s//\\/\\\\}
+  printf '%s' "${s//\"/\\\"}"
+}
+
+build_gates_toml() {
+  local out="" rec gname gexpect gexit gwid gcmd
+  for g in "${gates[@]}"; do
+    IFS=$'\t' read -r gname gexpect gexit gwid gcmd <<<"$g"
+    rec="[[receipt_meta.gates]]"$'\n'
+    rec+="name = \"$(escape_toml "$gname")\""$'\n'
+    rec+="cmd = \"$(escape_toml "$gcmd")\""$'\n'
+    rec+="expect = \"$gexpect\""$'\n'
+    rec+="exit = $gexit"
+    [ "$gwid" != "-" ] && rec+=$'\n'"red_witness = \"$gwid\""
+    out+="$rec"$'\n\n'
+  done
+  printf '%s' "$out"
+}
+gates_toml=$(build_gates_toml)
+
+receipt=receipts/knowledge_hook_court_phase0.toml
+mkdir -p receipts
+tmp="$receipt.tmp"
+
+cat > "$tmp" <<EOF
+[receipt_meta]
+court = "knowledge_hook_court"
+verifier_script = "bin/hook-court"
+git_head = "$head_sha"
+crypto_mode = "SHA-512-CHAIN-PHASE0"
+extraction_mode = "PHASE1_SPEC_ONLY_NO_AUTO_EXTRACT"
+ga_eligible = false
+pushed = false
+standing = "$standing"
+gates_passed = $pass
+gates_total = $total
+pos_passed = $pos_passed
+rw_passed = $rw_passed
+red_witness_count = $rw_count
+red_witnesses = "$red_witnesses"
+anti_cheat_scan = "$(escape_toml "$anti_cheat_scan")"
+manifest_sha512 = "sha512:$manifest_sha"
+source_graph_sha512 = "sha512:$graph_sha"
+trig_sha512 = "sha512:$trig_sha"
+glaw_present = $glaw_present
+glaw_path = "$(escape_toml "$glaw_path")"
+glaw_sha512 = "$glaw_sha512"
+emitted_at = "$emitted_at"
+porcelain_count = $porcelain_count
+
+[execution_discipline]
+verdict = "DRY_RUN_INTENT_ONLY"
+pre_push_guard = "AUTONOMOUS_PUSH_FORBIDDEN"
+build_ceiling = 1
+operator_wip_ceiling = 1
+
+[aporia_court_summary]
+protocol = "ARIZ-85AS"
+ap_count = 5
+resolved_codes = ["AP-01", "AP-02", "AP-03", "AP-04", "AP-05"]
+trig_path = "priv/ontology/aporia_resolutions.trig"
+trig_sha512 = "sha512:$trig_sha"
+dcat_enabled = false
+blank_nodes = 0
+frozen_projection_seal_allowlist = [
+  "wave_v26_12_18_A_seal.toml",
+  "release_v26_12_18_phase0.toml",
+  "wave_W0_seal.toml",
+]
+
+$gates_toml
+
+[[receipt_meta.pin_freshness]]
+name = "manifest"
+path = "priv/manifests/hook_dispatch.toml"
+sha512 = "sha512:$manifest_sha"
+mtime_epoch = $manifest_mtime
+
+[[receipt_meta.pin_freshness]]
+name = "source_graph"
+path = "priv/ontology/knowledge_hooks.ttl"
+sha512 = "sha512:$graph_sha"
+mtime_epoch = $graph_mtime
+
+[[receipt_meta.pin_freshness]]
+name = "trig"
+path = "priv/ontology/aporia_resolutions.trig"
+sha512 = "sha512:$trig_sha"
+mtime_epoch = $trig_mtime
+
+[[receipt_meta.pin_freshness]]
+name = "glaw"
+path = "$(escape_toml "$glaw_path")"
+sha512 = "$glaw_sha512"
+mtime_epoch = $glaw_mtime
+EOF
+
+if ! "${STATIC[@]}" verify_receipt "$tmp"; then
+  echo "FAIL post-emit verify_receipt refused $tmp" >&2
+  rm -f -- "$tmp"
+  exit 1
+fi
+
+mv -f "$tmp" "$receipt"
+echo "receipt: $receipt"

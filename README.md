@@ -42,16 +42,19 @@ control plane", `README.md`) is prose, not the `mix.exs` description.
 | durable primitives (opt-in) | `HealthGate`, `LeaseMonitor`, `RingBuffer` (default capacity 65_536) |
 | telemetry emission seam | `AshPPlan.Telemetry.Emit` behaviour + `emit/2` |
 | Airbus UP transpilation (oracle) | `AshPPlan.Airbus.Transpiler` (`to_oracle_fond/3`, `to_pddl/3`, `to_stnu/1`, `verify_roundtrip!/3`) |
-| knowledge-hook orchestration (in progress) | `AshPPlan.Hooks` |
+| knowledge-hook orchestration (in progress, `ga_eligible = false`) | `AshPPlan.Hooks`, `AshPPlan.Action.EvaluateHook` |
 | verification surface | `bin/ggen-doctor`, `bin/ggen-verify`, `bin/ggen-replay-court`, `bin/ggen-engine-report` |
 
-The final table row is the in-progress Knowledge Hook orchestration namespace
-(`lib/ash_pplan/hooks/`, uncommitted WIP):
+The Knowledge Hook orchestration namespace (`lib/ash_pplan/hooks/`) and its authorized Ash
+action boundary (`lib/ash_pplan/action/evaluate_hook.ex`) are uncommitted WIP (`ga_eligible = false`):
 
-- `AshPPlan.Hooks.Pipeline`: unified register, evaluate and dispatch pipeline. The caller
+- `AshPPlan.Action.EvaluateHook`: authorized Ash generic-action boundary for Knowledge Hook
+  evaluation (`authorize?: true`). It validates server-fixed options and delegates to
+  `AshPPlan.Hooks.Pipeline` without actuating.
+- `AshPPlan.Hooks.Pipeline`: unified register, evaluate, and dispatch pipeline. The caller
   passes the observed Ring 0 verdict, and Ring 1 can only add refusals, never upgrade it.
 - `AshPPlan.Hooks.Enforcement`: five deterministic modes (`:block`, `:annotate`, `:repair`,
-  `:saga_rollback`, `:quarantine`). It returns the delta a mode would apply and never actuates.
+  `:saga_rollback`, `:quarantine`). It returns the delta a mode applies and never actuates.
 - `AshPPlan.Hooks.Manifest`: fail-closed SHA-512 seal verification of
   `priv/manifests/hook_dispatch.toml`. Any drift refuses `0xE811`.
 - `AshPPlan.Hooks.PccfV2Gate`: 768-byte `PccfV2` envelope gate. The `0x0014`/`0x0015`
@@ -567,10 +570,10 @@ plan is `test/support/marketplace_sim/lifecycle_plan.ttl`. See `docs/gcp-lifecyc
 | Release version | `26.12.29` | `mix.exs` `@version` |
 | Standing target | `PARTIAL_ALIVE` (pending exact-head CI; `ga_eligible = false`) | Pending human push (`SAC_MANUAL_PUSH_ACK=1`, `0xE541`) and exact-head CI; local runs never grant `ALIVE` |
 | Branch | `main` | `git branch --show-current`; remote `https://github.com/seanchatmangpt/ash_pplan.git` |
-| Source files (`lib/` + `test/`) | `261` `.ex` + `160` `.exs` | `find lib test -name '*.ex'`, `find lib test -name '*.exs'` |
-| Test modules | `153` `*_test.exs` files | `find test -name '*_test.exs' \| wc -l` |
-| Turtle ontologies | `191` `.ttl` files (`0` blank nodes) | `./scripts/audit_blank_nodes.sh` (`0xE880`) |
-| Last updated | `2026-12-29` | `v26.12.29` local audit (exact-head CI required for `ALIVE`; do not cite historical counts as live head standing) |
+| Source files (`lib/` + `test/`) | `261` `.ex` + `160` `.exs` (`2026-12-29` committed `HEAD` baseline) | `find lib test -name '*.ex'`, `find lib test -name '*.exs'` (before the uncommitted Knowledge Hook wave) |
+| Test modules | `153` `*_test.exs` files (`2026-12-29` committed `HEAD` baseline) | `find test -name '*_test.exs' \| wc -l` (before the uncommitted Knowledge Hook wave) |
+| Turtle ontologies | `191` `.ttl` files (`0` blank nodes; `2026-12-29` committed `HEAD` baseline) | `./scripts/audit_blank_nodes.sh` (`0xE880`, before the uncommitted Knowledge Hook wave) |
+| Last updated | `2026-12-29` | `v26.12.29` local audit of committed `HEAD` (counts exclude the uncommitted Knowledge Hook wave; exact-head CI required for `ALIVE`) |
 
 ## Operational Limits (Phase 0)
 

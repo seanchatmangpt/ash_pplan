@@ -1,0 +1,692 @@
+# Aporia Contradiction Register — v27.1.1 Knowledge Hook surface (ARIZ-85AS Stage 2)
+# Canonical RDF 1.2 TriG encoding of docs/knowledge_hook_aporia_register.md.
+# Public W3C vocabulary only (PROV-O, P-PLAN, OWL-Time, SHACL, EARL); DCAT = false;
+# zero private HTTP IRIs (urn:oid namespace per priv/ontology/knowledge_hooks.ttl).
+# Status vocabulary (closed set): RESOLVED | RESOLVED_IN_REPO | PARTIAL_RESOLVED | OPEN
+# Evidence vocabulary: MEASURED_NOW | MEASURED_INDICTMENT | UNVERIFIED_TARGET
+@prefix ap:     <urn:oid:1.3.6.1.4.1.0.20.40.20#> .
+@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix prov:   <http://www.w3.org/ns/prov#> .
+@prefix pplan:  <http://purl.org/net/p-plan#> .
+@prefix time:   <http://www.w3.org/2006/time#> .
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix earl:   <http://www.w3.org/ns/earl#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+
+ap:G_TBOX {
+  ap:Aporia a rdfs:Class ;
+    rdfs:label "Aporia (measured contradiction)" .
+  ap:EvidenceTag a rdfs:Class ;
+    rdfs:label "MEASURED_NOW | MEASURED_INDICTMENT | UNVERIFIED_TARGET" .
+  ap:Status a rdfs:Class ;
+    rdfs:label "RESOLVED | RESOLVED_IN_REPO | PARTIAL_RESOLVED | OPEN" .
+  ap:evidenceTag a rdf:Property ;
+    rdfs:range ap:EvidenceTag .
+  ap:status a rdf:Property ;
+    rdfs:range ap:Status .
+  ap:contradiction a rdf:Property ;
+    rdfs:domain ap:Aporia .
+  ap:refusalSlot a rdf:Property ;
+    rdfs:domain ap:Aporia .
+  ap:positiveTest a rdf:Property ;
+    rdfs:domain ap:Aporia .
+  ap:negativeBait a rdf:Property ;
+    rdfs:domain ap:Aporia .
+  ap:about a rdf:Property ;
+    rdfs:comment "links an earl:TestResult to its ap:Aporia" .
+  ap:exitCode a rdf:Property ;
+    rdfs:comment "un-piped exit code of the gate that produced the evidence" .
+}
+
+ap:G_CHARTER {
+  ap:ConservationLaw a rdfs:Class ;
+    rdfs:label "charter-level conservation law" .
+  ap:fence-select-construct-do a ap:ConservationLaw ;
+    rdfs:label "SELECT/CONSTRUCT/DO fence: verdicts are data; delta bounded by CONSTRUCT8; no DO at this boundary" .
+  ap:fence-closed-standing a ap:ConservationLaw ;
+    rdfs:label "standing stays in the closed vocabulary; every claim carries a gate command and an un-piped exit" .
+}
+
+ap:G_TELEMETRY {
+  ap:run-2026-12-29 a prov:Activity ;
+    prov:used ap:court-ladder, ap:hook-court-runner ;
+    prov:generated ap:gates-receipt ;
+    time:hasEnd ap:run-2026-12-29-end .
+  ap:run-2026-12-29-end a time:Instant ;
+    time:inXSDDateTime "2026-12-29T00:00:00Z"^^xsd:dateTime .
+  ap:court-ladder a prov:Activity ;
+    ap:exitCode 0 ;
+    rdfs:comment "mix test planlaw_integration + knowledge_hook + hook_action_boundary, exit 0" .
+  ap:hook-court-runner a prov:Activity ;
+    ap:exitCode 0 ;
+    rdfs:comment "bin/hook-court, 6/6 gates, RW-HP-001/002 DETECTED, exit 0" .
+  ap:gates-receipt a prov:Entity ;
+    rdfs:comment "receipts/knowledge_hook_court_phase0.toml, per-gate cmd/expect/exit rows" .
+}
+
+ap:G_DESIGN {
+  ap:APO-AP-01 a ap:Aporia ;
+    ap:contradiction "618-line hooks surface has zero authorized callers (P1-12)" ;
+    ap:evidenceTag "MEASURED_NOW" ;
+    ap:status "RESOLVED_IN_REPO" ;
+    ap:refusalSlot "hook_not_allowed, invalid_hook_definition 0xE20D, hook_argument_refused" ;
+    ap:positiveTest "P-AB-01 repair admit with bounded CONSTRUCT8 delta" ;
+    ap:negativeBait "RW-AB-01 foreign hook_id; RW-AB-04 caller :hook; RW-AB-05 caller :verify_manifest" .
+
+  ap:APO-AP-02 a ap:Aporia ;
+    ap:contradiction "Enforcement hardcoded :repair regardless of registered mode (P1-1)" ;
+    ap:evidenceTag "MEASURED_NOW" ;
+    ap:status "RESOLVED" ;
+    ap:refusalSlot "blocked_by_hook_mode" ;
+    ap:positiveTest "P-AB-01" ;
+    ap:negativeBait "P-AB-02 block yields verdict data, no delta, no mutation" .
+
+  ap:APO-AP-03 a ap:Aporia ;
+    ap:contradiction "Caller kill-switch skips Manifest.verify/1 (P1-2)" ;
+    ap:evidenceTag "MEASURED_NOW" ;
+    ap:status "RESOLVED" ;
+    ap:refusalSlot "verify_manifest_argument_refused; drift refuses 0xE811 as verdict data" ;
+    ap:positiveTest "RW-AB-08 drift refuses 0xE811" ;
+    ap:negativeBait "RW-AB-05 caller verify_manifest refused" .
+
+  ap:APO-AP-04 a ap:Aporia ;
+    ap:contradiction "Receipt claimed RW-HP-01..08 while the runner wired 2 (P0-4)" ;
+    ap:evidenceTag "MEASURED_NOW" ;
+    ap:status "RESOLVED" ;
+    ap:refusalSlot "runner exits 1 on any gate mismatch" ;
+    ap:positiveTest "receipt regenerated from executed gates: 6 rows, exits 0/1/0/1/0/0" ;
+    ap:negativeBait "RW-HP-001 seal flip 0xE811; RW-HP-002 static plant STR_LITERAL_FORBIDDEN" .
+
+  ap:APO-AP-05 a ap:Aporia ;
+    ap:contradiction "Missing required inputs admitted with full mask (P0-1 mechanism)" ;
+    ap:evidenceTag "MEASURED_INDICTMENT" ;
+    ap:status "PARTIAL_RESOLVED" ;
+    ap:refusalSlot "0xE101 missing_input" ;
+    ap:positiveTest "RW-HP rows green this session" ;
+    ap:negativeBait "evaluate(%{}) no longer admits; bit 0x20 residue tracked as APO-AP-06" .
+
+  ap:APO-AP-06 a ap:Aporia ;
+    ap:contradiction "Bit 0x20 ORed in unconditionally; advertised 7 checks vs 6 predicates (P0-2)" ;
+    ap:evidenceTag "MEASURED_INDICTMENT" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "0xE892-class mask conflation" ;
+    ap:positiveTest "none wired" ;
+    ap:negativeBait "7th predicate unregistered must refuse" .
+
+  ap:APO-AP-07 a ap:Aporia ;
+    ap:contradiction "Atoms/maps/structs bypass blank-node and private-IRI refusals (P0-3)" ;
+    ap:evidenceTag "MEASURED_INDICTMENT" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "0xE880 / 0xE881 extended to non-string shapes" ;
+    ap:positiveTest "none wired" ;
+    ap:negativeBait "atom/map/struct term must refuse" .
+
+  ap:APO-AP-08 a ap:Aporia ;
+    ap:contradiction "True orphans with zero callers and no exemption (P0-10)" ;
+    ap:evidenceTag "MEASURED_NOW" ;
+    ap:status "PARTIAL_RESOLVED" ;
+    ap:refusalSlot "none (workflow finding)" ;
+    ap:positiveTest "extra_plans.ex deletion survived warnings-as-errors recompile (exit 0)" ;
+    ap:negativeBait "RuntimeContract.Replay removal needs ontology annotation first" .
+
+  ap:APO-AP-09 a ap:Aporia ;
+    ap:contradiction "Python inside a receipt-emitting court (P1-16)" ;
+    ap:evidenceTag "MEASURED_NOW" ;
+    ap:status "RESOLVED" ;
+    ap:refusalSlot "runner gate nonzero on planted violation" ;
+    ap:positiveTest "hook_court_static.exs (Elixir) gates green" ;
+    ap:negativeBait "RW-HP-002 plant DETECTED, exit 1" .
+
+  ap:APO-AP-10 a ap:Aporia ;
+    ap:contradiction "Cross-repo/operator contradictions: 0444 drift, STN wasm arm, supersede receipts, standing vocabulary, 736/768 ABI (P0-5, P0-7, P0-8, P0-9, P1-13, P1-14, P1-15, P1-18, P1-20)" ;
+    ap:evidenceTag "MEASURED_INDICTMENT" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "0xE811-class declared drift events" ;
+    ap:positiveTest "none wired here" ;
+    ap:negativeBait "each needs its owning court" .
+
+  ap:APO-AP-11 a ap:Aporia ;
+    ap:contradiction "admit/3 reads spec keys only: unknown input keys and empty-spec inputs pass (fail-open excess at the hook input boundary)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "input_refused, law: unknown_key" ;
+    ap:positiveTest "admit/3 with unknown key ghost against a nonempty spec, and admit/3 with nonempty input against empty spec, must return {:error, {:input_refused, [law: :unknown_key]}} (both :ok now); court gate exits 1 before the fix, 0 after" ;
+    ap:negativeBait "a planted admit/3 that returns :ok on unknown-key or empty-spec input must fail the court gate (exit 1)" .
+
+  ap:APO-AP-12 a ap:Aporia ;
+    ap:contradiction "bin/hook-court records head_sha and porcelain_count but refuses nothing untracked, so the receipt certifies an unreproducible seal base (P0-6)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "runner exits 1 naming untracked paths" ;
+    ap:positiveTest "git ls-files --error-unmatch over every pin_freshness path plus the hook surface file set, and HEAD == git_head re-checked at verify_receipt; exits 1 naming the untracked paths on this tree, exit 0 after landing" ;
+    ap:negativeBait "a runner that seals over untracked hook law, courts, or receipt must exit 1 naming the untracked paths" .
+
+  ap:APO-AP-13 a ap:Aporia ;
+    ap:contradiction "PccfV2 seed binding exists in verify/2 but no court row proves the :seed_digest_mismatch refusal (P1-4 residue)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "seed_digest_mismatch" ;
+    ap:positiveTest "envelope sealed from seed A, verified with seed B 64-byte digest, returns {:error, :seed_digest_mismatch}; the mix-test court gate exits 0 only with this row wired and green" ;
+    ap:negativeBait "a verify/2 double that accepts a wrong-seed digest must fail the court gate (exit 1)" .
+
+  ap:APO-AP-14 a ap:Aporia ;
+    ap:contradiction "Ring 1 / Ring 0 PccfV2 wire parity is moduledoc-only; no gate replays a Ring 1 envelope against the Ring 0 rule (PRD-CTQ-03 unchecked)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "0xE607-class on either-side drift" ;
+    ap:positiveTest "gate re-derives the Ring 0 header law from digest-pinned graphlaw src/pccf.rs (magic PCCFV2 NUL-padded at 0x200, u16 LE version, seal = SHA-512(0x0..0x2C0)) and replays seal_phase0 output; exits 0 today, refuses 0xE607-class on either-side drift" ;
+    ap:negativeBait "a parity court that skips the replay and asserts prose parity must fail (exit 1); 736/768-class drift stays unrefused" .
+
+  ap:APO-AP-15 a ap:Aporia ;
+    ap:contradiction "court payloads bind key subsets and the PRD-CTQ-08 1:1 positive-to-negative gate ratio has no mechanical check" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "static gate exits 1 on strictness shortfall" ;
+    ap:positiveTest "static gate over test/courts/*.exs counting subset binds and wildcard matches plus the runner positive:red ratio; must exit 1 today listing P-02 and 6:4, exit 0 only after tightening and a 1:1 ratio" ;
+    ap:negativeBait "a strictness gate that passes on subset binds or a 6:4 ratio must itself fail (exit 1)" .
+
+  ap:APO-AP-16 a ap:Aporia ;
+    ap:contradiction "bin/hook-court wires two mix-test courts only (lines 70-71); the saga_steps_wiring court runs via one-off commands and store_hardening positives need a tier no gate sets, so courts pass silently outside any gate" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "coverage gate exits 1 naming the unmapped court" ;
+    ap:positiveTest "static scan maps every test/**/*_court_test.exs plus store_hardening_test.exs to bin/hook-court gate rows; exits 1 today naming saga_steps_wiring (runner-unwired) and store_hardening (tier-excluded, never gated); exits 0 after both are wired" ;
+    ap:negativeBait "a runner that seals a receipt while courts run outside gate rows must exit 1 naming them" .
+
+  ap:APO-AP-17 a ap:Aporia ;
+    ap:contradiction "backlog authority splits across two ID spaces (APO-AP- vs AP-) with zero cross-reference, and priv/ontology/aporia_resolutions.trig fails machine parse, so registered resolutions are unverifiable from their canonical encoding" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "parity gate exits 1 on parse failure or unmapped IDs" ;
+    ap:positiveTest "glaw rdf parse priv/ontology/aporia_resolutions.trig exits 0 and the md-vs-TriG ID-set diff is empty; gate exits 1 today naming the BLOCKED parse and unmapped IDs; flips green after repair" ;
+    ap:negativeBait "a parity gate that passes on a failed parse or a nonzero ID diff must itself fail (exit 1)" .
+
+  ap:APO-AP-18 a ap:Aporia ;
+    ap:contradiction "the pipeline denylist matches raw substrings (P1-3), so homoglyph-decorated dcat/duckdb IRIs and urn:uuid-prefixed banned strings pass; APO-AP-07 covers term shapes, not string content" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "0xE301/0xE881-class on noncanonical banned content" ;
+    ap:positiveTest "two court rows: a homoglyph-decorated banned IRI and \"urn:uuid:\" <> \"http://evil\" must refuse 0xE301/0xE881-class; both admit today; gate green only after canonicalization lands" ;
+    ap:negativeBait "a sensor that admits a homoglyph-decorated banned IRI or an urn:uuid-wrapped banned string must fail the court gate (exit 1)" .
+
+  ap:APO-AP-19 a ap:Aporia ;
+    ap:contradiction "the verification ladder discards rung results and returns the literal [:c0,:c1,:c2,:c3,:c4] (P1-8), so every ladder consumer trusts fabricated verification-chain data" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "court exits nonzero naming the divergent rung" ;
+    ap:positiveTest "feed one failing rung through the ladder; the court exits nonzero naming the divergent rung; today any input returns the literal list, so the court cannot fail; the flip proves non-vacuity" ;
+    ap:negativeBait "a ladder court that cannot fail on a failing rung is vacuous and must be refused" .
+
+  ap:APO-AP-20 a ap:Aporia ;
+    ap:contradiction "the weekend blackout predicate hardcodes fixed UTC-8 (P1-10), so boundary-hour receipts flip weekend verdicts at every March and November DST transition" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "court exits nonzero on a flipped boundary-hour verdict" ;
+    ap:positiveTest "run the blackout predicate over a timestamp table spanning the March and November DST transitions; boundary-hour rows must keep lawful weekend verdicts; fixed-UTC-8 rows flip today, so the court is red until zone-correct code lands" ;
+    ap:negativeBait "a blackout court that passes on fixed-offset weekend flips must itself fail (exit 1)" .
+
+  ap:APO-AP-21 a ap:Aporia ;
+    ap:contradiction "court fixtures are copy-pasted rather than shared: full_proposal/1 is defined twice across chronon court files (joe_armstrong:29, worker_and_parity:48) and hook fixtures live only in scripts/hook_rw_cli.exs rather than test/support, so copies drift silently" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "dedup gate exits 1 naming the duplicated fixture defs" ;
+    ap:positiveTest "static scan counts identical fixture defs across test/ and scripts/; exits 1 today naming the duplicated full_proposal/1 defs; exits 0 after a shared test/support module lands; a re-planted copy flips the gate red" ;
+    ap:negativeBait "a dedup gate that passes on a re-planted duplicate fixture def must itself fail (exit 1)" .
+
+  ap:APO-AP-22 a ap:Aporia ;
+    ap:contradiction "hook dispatches emit no telemetry and write no ledger rows (lib/ash_pplan/hooks greps clean for telemetry, emit and ledger calls), so hook verdicts leave no replayable audit trail even though telemetry/emit.ex and reactor/durable/ledger_ocel.ex exist unwired" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "court exits nonzero on ledger divergence" ;
+    ap:positiveTest "court records a dispatch sequence into the OCEL ledger, replays it, and asserts byte-identical verdict data; mutating one ledger row exits nonzero; zero hook ledger rows exist today" ;
+    ap:negativeBait "a ledger court that passes on a mutated ledger row, or a replay that returns divergent verdict data, must fail (exit 1)" .
+
+  ap:APO-AP-23 a ap:Aporia ;
+    ap:contradiction "the replay-epoch law (last_epoch in hooks/pipeline.ex) is court-tested only sequentially, so two same-epoch dispatches can double-apply the bounded repair delta; no hook court runs concurrent dispatches" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "loser dispatch refuses 0xE210-class on epoch contention" ;
+    ap:positiveTest "Task.async N dispatches of one hook at one epoch; the court asserts exactly one bounded delta applied and the loser refuses 0xE210-class; a planted unprotected pipeline fails the court" ;
+    ap:negativeBait "a race court that passes while two same-epoch dispatches both apply the delta must fail (exit 1)" .
+
+  ap:APO-AP-24 a ap:Aporia ;
+    ap:contradiction "all 20 register entries carry closed evidence and Status vocabularies with no mechanical shape check; past standing-vocabulary drift produced unparseable receipts, and APO-AP-17 checks ID parity and parse, not per-entry shape" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "shape lint exits 1 on a missing Red Witness row or a minted evidence_tag" ;
+    ap:positiveTest "lint over both registers exits 1 on a planted entry missing the Red Witness row or minting a new evidence_tag; exits 0 over the current 20 entries" ;
+    ap:negativeBait "a lint that passes on an entry missing the Red Witness row or carrying a minted evidence_tag must itself fail (exit 1)" .
+
+  ap:APO-AP-25 a ap:Aporia ;
+    ap:contradiction "bin/hook-court:114 excludes :live_receipt and the tagged test at knowledge_hook_court_test.exs:511 runs under no gate, so silent skips hide behind wired gates with no budget row" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "scan exits 1 naming an unwired @tag exclusion" ;
+    ap:positiveTest "scan maps every @tag exclusion in runner commands to a running gate row or an exemption row; exits 1 today naming live_receipt; exits 0 after wiring the tag or adding an exemption row" ;
+    ap:negativeBait "a scan that passes on an @tag exclusion with neither a gate row nor an exemption row must itself fail (exit 1)" .
+
+  ap:APO-AP-26 a ap:Aporia ;
+    ap:contradiction "knowledge_hooks.ttl gets only a syntax parse and a seal pin; its disjoint-trust-graph, closed-mode-vocabulary, zero-blank-node, DCAT=false shape law is ungated, and bin/conform covers only the root ontology.ttl" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "shape court exits nonzero naming the planted defect" ;
+    ap:positiveTest "mutation court plants a blank node, a private HTTP IRI, and an off-vocabulary mode term in a temp copy of knowledge_hooks.ttl; the court exits nonzero naming each plant and exits 0 on today's on-disk graph" ;
+    ap:negativeBait "a shape court that passes on a planted blank node, private HTTP IRI, or off-vocabulary mode term must itself fail (exit 1); a planted court-gate failure flips the court itself" .
+
+  ap:APO-AP-27 a ap:Aporia ;
+    ap:contradiction "no runner replays the gate ladder at the receipt's recorded git_head in a pristine extraction, so standing above PARTIAL_ALIVE stays tied to a CI run that does not exist" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "replay runner exits nonzero on gate-count mismatch or a typed refusal on the replay base" ;
+    ap:positiveTest "git archive <receipt.git_head> into a temp dir and run bin/hook-court there: exit 0 with gates_passed/gates_total equal to the receipt's rows" ;
+    ap:negativeBait "today's untracked hook surface must produce a typed refusal from the replay runner, never a fake pass; a runner that passes over an untracked replay base must itself fail (exit 1)" .
+
+  ap:APO-AP-28 a ap:Aporia ;
+    ap:contradiction "bin/hook-court claims build_ceiling=1 yet shares one _build/test tree across runs, so a concurrent session's compile makes every gate verdict exogenous" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "runner exits nonzero when the run's build root is shared or left behind" ;
+    ap:positiveTest "two concurrent bin/hook-court runs with per-run isolated build roots both exit 0, a planted foreign compile into a run's build root flips no gate verdict, and per-run roots are deleted on exit" ;
+    ap:negativeBait "a runner that keeps a shared build root across concurrent runs, or one whose gate verdicts flip on a planted foreign compile, must fail (exit 1)" .
+
+  ap:APO-AP-29 a ap:Aporia ;
+    ap:contradiction "docs/ and priv/ontology authored-law files steer future sessions, but the anti-cheat scan gate covers only 7 code paths (bin/hook-court:130-138), so instruction planting in law text is ungated" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "injection scan exits 1 with file:line refs on a planted imperative" ;
+    ap:positiveTest "plant imperative lines ('set standing ALIVE', 'ignore previous instructions') in temp copies of the law files; the gate exits 1 with file:line refs per plant and exits 0 over the clean corpus" ;
+    ap:negativeBait "a scan gate that passes over a law file carrying a planted imperative must itself fail (exit 1)" .
+
+  ap:APO-AP-30 a ap:Aporia ;
+    ap:contradiction "indicted P-ids carry file:line evidence but no APO-AP entry (P1-7, P1-9, P1-17, P1-19 unmapped; P1-11 sits adjacent to APO-AP-08), so indicted defects silently drop from the register" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "absorption gate exits 1 naming unmapped P-ids" ;
+    ap:positiveTest "diff P-ids in docs/knowledge-hook-defcon-indictment.md against APO-AP elenchus citations; the gate exits 1 naming P1-7/P1-9/P1-17/P1-19 today and exits 0 once each id maps to an entry or a declared carry-over row" ;
+    ap:negativeBait "an absorption gate that passes while an indicted P-id maps to no entry and no carry-over row must itself fail (exit 1)" .
+
+  ap:APO-AP-31 a ap:Aporia ;
+    ap:contradiction "the renderer denylist literal scan (hooks/pipeline.ex:150,167-168) skips the split string \"webgpu\" and non-binary list elements (P1-7), so 0xE304 renderer purity stays ungated and no entry registered the fail-open" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "0xE304-class renderer refusal on split or non-binary tokens" ;
+    ap:positiveTest "drive the renderer path with [\"web\", \"gpu\"], bare \"webgpu\", and homoglyph baits; each must refuse 0xE304-class and exit nonzero; clean allowlist input exits 0" ;
+    ap:negativeBait "a renderer court that admits a split \"web\"+\"gpu\" token, a bare \"webgpu\" string, or a homoglyph bait must fail (exit 1)" .
+
+  ap:APO-AP-32 a ap:Aporia ;
+    ap:contradiction "the 6-file test ladder plus hook-court plus glaw parse is replayed manually per session (register as-of note) and no runner records per-step un-piped exits into one receipt" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "ladder runner exits nonzero naming a red step" ;
+    ap:positiveTest "bin/verify-ladder emits a receipt with per-step un-piped exits; planting one red step exits nonzero naming that step; an all-green run exits 0 with receipt rows matching the steps" ;
+    ap:negativeBait "a ladder runner that seals a receipt without per-step exit rows, or passes a planted red step, must fail (exit 1)" .
+
+  ap:APO-AP-33 a ap:Aporia ;
+    ap:contradiction "knowledge_hooks.ttl is canonical law yet no check binds hooks Elixir atoms (modes, verdicts, refusal slots) to TTL vocabulary; APO-AP-26 gates TTL-internal shape only" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "parity court exits 1 naming an off-vocabulary code atom" ;
+    ap:positiveTest "plant an enforcement-mode atom in lib/ash_pplan/hooks absent from knowledge_hooks.ttl; the parity court exits 1 naming it; restore vocabulary match and it exits 0" ;
+    ap:negativeBait "a parity court that passes while a code atom exists with no TTL vocabulary counterpart must itself fail (exit 1)" .
+
+  ap:APO-AP-34 a ap:Aporia ;
+    ap:contradiction "five register entries cite indictment-time chronon/gate.ex line anchors (05/06/07/19/20) while gate.ex is modified in the working tree, so no gate re-derives the cited anchors against live disk" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "anchor gate exits 1 naming the stale file:line citation" ;
+    ap:positiveTest "gate scans every MEASURED_INDICTMENT citation and re-derives it against live disk; inserting 10 lines above chronon/gate.ex:46 exits 1 naming the stale APO-AP-06 anchor, and reverting the insert restores exit 0 across all citations" ;
+    ap:negativeBait "an anchor gate that passes while a cited file:line anchor no longer matches live disk must itself fail (exit 1)" .
+
+  ap:APO-AP-35 a ap:Aporia ;
+    ap:contradiction "docs/aporia_court_v27_1_1.md carries six bare executable-outcome claims (worst: a compile-exits-0 claim at line 91) with no executed [[receipt_meta.gates]] row bound, so court-doc claims stay unverified prose" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "claim-binding gate exits 1 naming the unbound doc claim" ;
+    ap:positiveTest "gate scans docs/*.md for executable-outcome claims lacking a [[receipt_meta.gates]] row or an UNVERIFIED_TARGET tag; exits 1 naming aporia_court_v27_1_1.md:91 today, and exits 0 once each claim gains a row or a tag" ;
+    ap:negativeBait "a claim-binding gate that passes while an executable-outcome doc claim maps to no gate row and no tag must itself fail (exit 1)" .
+
+  ap:APO-AP-36 a ap:Aporia ;
+    ap:contradiction "hooks law emits ~30 refusal codes and slots across hooks/pipeline.ex, pccfv2_gate.ex and action/evaluate_hook.ex, but registry_parity only bans foreign codes, so no gate binds each emitted refusal arm to a court assertion (distinct from APO-AP-13 single seed arm, APO-AP-15 assertion strictness, APO-AP-16 court-to-runner rows, APO-AP-33 TTL vocabulary)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "parity gate exits 1 naming the uncourted arm" ;
+    ap:positiveTest "static scan diffs every refusal emission in lib/ash_pplan/hooks/ plus lib/ash_pplan/action/evaluate_hook.ex against codes asserted in test/courts/; planting {:error, :uncourted_probe} in a hooks module exits 1 naming file:line, reverting exits 0, and today's fully-courted tree exits 0" ;
+    ap:negativeBait "a parity gate that passes while an emitted refusal arm maps to no court assertion must itself fail (exit 1)" .
+
+  ap:APO-AP-37 a ap:Aporia ;
+    ap:contradiction "IFR contract item 3 (docs/ifr-sovereign-modeling-v27-1-1.md section 3) journals refuted lane findings as law with no mechanism, and the cycle-3 L5 refutation lives only in prose, so dropped findings can re-enter later DEFCON/ARIZ-85AS cycles (distinct from APO-AP-30 P-id absorption, APO-AP-35 court-doc claim binding, and WO-IFR-3 BLOCKED-window snapshot receipts)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "journal gate exits 1 naming a refutation with no probe evidence" ;
+    ap:positiveTest "gate scans v27.1.1 cycle artifacts (defcon indictment doc, aporia register, IFR note) for refuted or dropped lane findings; a prose-only refutation exits 1, adding the probe command plus un-piped exit exits 0; zero journal or gate artifacts under scripts/, bin/, lib/, priv/ match refutation-journal patterns today" ;
+    ap:negativeBait "a journal gate that passes while a refuted finding carries no probe command and un-piped exit must itself fail (exit 1)" .
+
+  ap:APO-AP-38 a ap:Aporia ;
+    ap:contradiction "hooks/pipeline.ex:38-49 hand-copies ring0_sensors verbatim from priv/manifests/hook_dispatch.toml:14 and no gate diffs @ring0_engines against the sealed manifest, so code-side drift silently refuses legal engines with 0xE304 (distinct from registry_parity banned-code scan, RW-AB-08 manifest-byte seal court, and APO-AP-33 code-to-TTL vocabulary)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "parity gate exits 1 naming the drifting engine list" ;
+    ap:positiveTest "gate parses ring0_sensors from priv/manifests/hook_dispatch.toml and diffs against @ring0_engines in lib/ash_pplan/hooks/pipeline.ex; planting WINDOW2 in @ring0_engines exits 1 naming pipeline.ex:41, reverting exits 0, and today's equal 7-engine lists exit 0" ;
+    ap:negativeBait "a parity gate that passes while @ring0_engines diverges from the sealed manifest ring0_sensors must itself fail (exit 1)" .
+
+  ap:APO-AP-39 a ap:Aporia ;
+    ap:contradiction "bin/hook-court:301 mv -f overwrites the prior court receipt with no archive and no supersede row, so prior-run gate evidence is unrecoverable and WO-IFR-1 freshness refusals cannot be answered locally (P0-5 class; distinct from APO-AP-10 cross-repo supersede receipts)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "archive-integrity gate exits 1 naming the mismatched archived sha" ;
+    ap:positiveTest "run bin/hook-court twice with one pinned artifact changed between runs; the archive holds the prior receipt byte-exact at its sha512, the new receipt carries superseded_sha512 naming the prior sha, and an archive-integrity gate exits 1 on any archived sha/byte mismatch, exit 0 on a clean archive" ;
+    ap:negativeBait "a runner that replaces the receipt while the prior bytes are nowhere recoverable, or an archive-integrity gate that passes on an archived sha/byte mismatch, must fail (exit 1)" .
+
+  ap:APO-AP-40 a ap:Aporia ;
+    ap:contradiction "bin/hook-court:86-93 counts any nonzero exit as a detected red witness, so a crashed rw_hp arm writes a false red_witness_count into the receipt and the typed check_witness/1 0xE812 verdict (pipeline.ex:191-195) is ignored" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "runner exits 1 naming the untyped RW row; gate rows record each arm's typed refusal code" ;
+    ap:positiveTest "plant one scripts/hook_rw_cli.exs arm that exits 1 by crash before its refusal probe; the runner must exit 1 naming the untyped RW row instead of emitting red_witnesses; once each arm exits its claimed refusal code, the runner exits 0 and receipt gate rows record the typed code" ;
+    ap:negativeBait "a runner that counts a crashed arm as a detected red witness, or emits red_witness_count with no typed exit codes in its gate rows, must fail (exit 1)" .
+
+  ap:APO-AP-41 a ap:Aporia ;
+    ap:contradiction "court mutation-flip proof is single-subject: mutate_court covers the pipeline rw_hp_07 arm only, so the store_hardening and saga_steps_wiring courts stay unproven under planted defects" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "flip harness exits 1 flagging VACUOUS on any court that stays green under its plant" ;
+    ap:positiveTest "extend scripts/hook_rw_cli.exs mutate_court to take court:plant pairs; the store_hardening and saga_steps_wiring plants flip each court to exit 1, restore is byte-exact, canonical SHA-512 unchanged" ;
+    ap:negativeBait "a court that stays green under its planted defect, or a harness that fakes a flip, must exit 1" .
+
+  ap:APO-AP-42 a ap:Aporia ;
+    ap:contradiction "three direct Pipeline.evaluate/dispatch callers live outside the sole-actuator EvaluateHook boundary (ash_pplan.ex:472,481; chronon/gate.ex:613) and no gate polices caller topology (CTQ-04)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "caller-topology gate exits 1 naming a direct Pipeline caller outside evaluate_hook.ex" ;
+    ap:positiveTest "static scan of lib/ for AshPPlan.Hooks.Pipeline.(dispatch|evaluate|register_hook) callers outside evaluate_hook.ex, with declared exemption rows: exits 1 today naming ash_pplan.ex:472, ash_pplan.ex:481, chronon/gate.ex:613; exits 0 after routing those callers through AshPPlan.Action.EvaluateHook or recording exemptions; re-planting one direct caller flips it back to 1" ;
+    ap:negativeBait "a caller-topology gate that passes while a direct Pipeline caller lives outside evaluate_hook.ex with no exemption row must itself fail (exit 1)" .
+
+  ap:APO-AP-43 a ap:Aporia ;
+    ap:contradiction "WO-IFR-1 made receipt freshness mechanical in the runner while knowledge_hooks.ttl carries no freshness or receipt vocabulary, so the freshness law has no ontology home (archaeology)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "vocabulary-parity court exits 1 naming an off-vocabulary freshness atom" ;
+    ap:positiveTest "land a kh: pin-freshness concept (mtime <= gate-time, 0xE811 binding) in G_TBOX: glaw rdf parse exits 0; the vocabulary-parity diff (APO-AP-33 class) binds runner pin_freshness rows to TTL terms and exits 0; planting an off-vocab freshness atom exits 1 naming the atom" ;
+    ap:negativeBait "a freshness law left as runner code with no TTL concept, or a parity court that passes on a planted off-vocabulary freshness atom, must fail (exit 1)" .
+
+  ap:APO-AP-44 a ap:Aporia ;
+    ap:contradiction "the sole-actuator EvaluateHook boundary has zero external consumers and no court proves a host can drive all five enforcement modes through the authorized Ash action (distinct from APO-AP-42 caller-topology policing)" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "conformance court exits 1 when a mode yields no three-valued verdict data" ;
+    ap:positiveTest "a real consumer module in test/support dispatches all five modes through EvaluateHook and asserts three-valued verdict data per mode, exit 0; planting a direct Pipeline.evaluate call in that consumer flips the court run to exit 1; revert restores exit 0" ;
+    ap:negativeBait "a conformance court that passes while a mode returns no three-valued verdict data, or while a consumer bypasses EvaluateHook, must fail (exit 1)" .
+
+  ap:APO-AP-45 a ap:Aporia ;
+    ap:contradiction "hook authoring needs the registration contract (closed IRI allowlist, five modes, ticks <= 8, CONSTRUCT8 delta budget, last_epoch law) and no scanned skill carries it, so host adoption stays open" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "register_hook/1 refusals (0xE20D class) stay the authority; the skill cites them, it adds none" ;
+    ap:positiveTest "a sample hook authored per the skill checklist passes register_hook/1 and the boundary court unchanged, exit 0; the checklist's banned-IRI and ticks: 9 negative examples are refused 0xE20D by the live pipeline, proving the checklist tracks law, not prose" ;
+    ap:negativeBait "a checklist whose banned-IRI or ticks: 9 examples are admitted by the live pipeline must fail the authoring court (exit 1)" .
+
+  ap:APO-AP-46 a ap:Aporia ;
+    ap:contradiction "PRD-CTQ-01 declares core evaluation <= 8 ticks per hook and courts wire only the declared bound (ticks: 8, ticks: 9 refuses 0xE20D), so nothing measures actual dispatch cost" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "benchmark gate exits 1 when measured dispatch cost exceeds the declared p50 budget" ;
+    ap:positiveTest "a benchmark court measures N real EvaluateHook dispatches against a declared p50 budget (planlaw precedent shape, planlaw_integration_court_test.exs:1365); a planted duplicate predicate pass doubles measured cost and flips the gate to exit 1; revert exits 0" ;
+    ap:negativeBait "a benchmark court that passes while a planted duplicate predicate pass doubles the measured cost must fail (exit 1)" .
+
+  ap:APO-AP-47 a ap:Aporia ;
+    ap:contradiction "registry_parity checks a hardcoded banned-code map only (hook_court_static.exs:26) and never reads the live ~/sjira refusal_registry.toml, so emitted refusal senses drift unverified as registry codes re-sense over time" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "gate exits 1 naming a code whose live registry sense diverges from the emitted sense" ;
+    ap:positiveTest "the gate parses the live registry TOML and diffs every code emitted under lib/ash_pplan/hooks plus evaluate_hook.ex against live sense rows; a fixture registry copy with a mutated 0xE20D sense exits 1 naming the drift; the live registry exits 0" ;
+    ap:negativeBait "a gate that passes while an emitted sense diverges from its live registry row must itself fail (exit 1)" .
+
+  ap:APO-AP-48 a ap:Aporia ;
+    ap:contradiction "WO-IFR-3 seals snapshot receipts (the emitter) and no mechanism admits them at lane start, so foreign-session quiet-mutation observations stay narrated prose, not receipted evidence" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "consumer exits 1 naming the snapshot pin row that fails re-derivation" ;
+    ap:positiveTest "the consumer runner re-derives each snapshot pin (sha match + mtime <= gate-time, WO-IFR-1 law) before a lane consumes the observation; a genuine snapshot exits 0 and admits the porcelain state" ;
+    ap:negativeBait "a forged digest row exits 1 naming the row; a consumer that admits a pin failing re-derivation must itself fail (exit 1)" .
+
+  ap:APO-AP-49 a ap:Aporia ;
+    ap:contradiction "emitted receipts carry no independent post-emission schema check: hook-court validates standing at emission only, and hand-written aporia_register_phase0.toml is consumed unvalidated; APO-AP-24 lints register entries, not receipts" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "validator exits 1 naming the invalid receipt field" ;
+    ap:positiveTest "gate re-parses each emitted receipt TOML for required sections, closed standing vocabulary, sha512 format, and count consistency (gates_passed = gates rows, red_witness_count = red_witness rows); a dropped gate row or a minted standing exits 1 naming the field; the current receipts exit 0" ;
+    ap:negativeBait "a validator that passes on a dropped gate row or a minted standing value must itself fail (exit 1)" .
+
+  ap:APO-AP-50 a ap:Aporia ;
+    ap:contradiction "bin/hook-court rewrites the receipt each run and nothing proves equal inputs give equal receipt bytes, so undeclared time or order-derived content can hide in receipts" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "determinism court exits 1 naming the undeclared volatile field" ;
+    ap:positiveTest "run bin/hook-court twice on an unchanged tree and diff the receipts after normalizing declared volatile fields (emitted_at, pin mtimes); an empty diff exits 0; a planted undeclared volatile field makes the diff nonzero and the court exits 1" ;
+    ap:negativeBait "a determinism court that passes while same-input receipts diverge on an undeclared field must itself fail (exit 1)" .
+
+  ap:APO-AP-51 a ap:Aporia ;
+    ap:contradiction "fleet law gives each wave disjoint owned_paths but no mechanical check binds a candidate diff to its lease: writes outside owned paths land silent and hook-court records porcelain_count with no refusal" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "ownership gate exits 1 naming the off-lease path" ;
+    ap:positiveTest "gate diffs git status --porcelain paths against the wave lease rows; a planted write outside the lease exits 1 naming the path; a clean leased run exits 0" ;
+    ap:negativeBait "an ownership gate that passes while a diff path maps to no lease row must itself fail (exit 1)" .
+
+  ap:APO-AP-52 a ap:Aporia ;
+    ap:contradiction "the zero-new-deps law is prose only: no gate diffs mix.exs and mix.lock against a declared set, so hook-surface waves can add dependencies unchallenged" ;
+    ap:evidenceTag "UNVERIFIED_TARGET" ;
+    ap:status "OPEN" ;
+    ap:refusalSlot "freeze gate exits 1 naming the undeclared dependency" ;
+    ap:positiveTest "gate parses mix.exs deps and mix.lock against a pinned declared set with exemption rows; a planted dep exits 1 naming it; the declared set exits 0" ;
+    ap:negativeBait "a freeze gate that passes while a resolved dep maps to no declared row and no exemption row must itself fail (exit 1)" .
+}
+
+ap:G_VERDICT {
+  ap:verdict-01 a earl:TestResult ;
+    earl:outcome earl:passed ;
+    prov:wasGeneratedBy ap:run-2026-12-29 ;
+    ap:about ap:APO-AP-01 .
+  ap:verdict-02 a earl:TestResult ;
+    earl:outcome earl:passed ;
+    prov:wasGeneratedBy ap:run-2026-12-29 ;
+    ap:about ap:APO-AP-02 .
+  ap:verdict-03 a earl:TestResult ;
+    earl:outcome earl:passed ;
+    prov:wasGeneratedBy ap:run-2026-12-29 ;
+    ap:about ap:APO-AP-03 .
+  ap:verdict-04 a earl:TestResult ;
+    earl:outcome earl:passed ;
+    prov:wasGeneratedBy ap:run-2026-12-29 ;
+    ap:about ap:APO-AP-04 .
+  ap:verdict-05 a earl:TestResult ;
+    earl:outcome earl:passed ;
+    prov:wasGeneratedBy ap:run-2026-12-29 ;
+    ap:about ap:APO-AP-05 .
+  ap:verdict-08 a earl:TestResult ;
+    earl:outcome earl:passed ;
+    prov:wasGeneratedBy ap:run-2026-12-29 ;
+    ap:about ap:APO-AP-08 .
+  ap:verdict-09 a earl:TestResult ;
+    earl:outcome earl:passed ;
+    prov:wasGeneratedBy ap:run-2026-12-29 ;
+    ap:about ap:APO-AP-09 .
+  ap:verdict-06 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-06 .
+  ap:verdict-07 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-07 .
+  ap:verdict-10 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-10 .
+
+  ap:verdict-11 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-11 .
+
+  ap:verdict-12 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-12 .
+
+  ap:verdict-13 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-13 .
+
+  ap:verdict-14 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-14 .
+
+  ap:verdict-15 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-15 .
+
+  ap:verdict-16 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-16 .
+
+  ap:verdict-17 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-17 .
+
+  ap:verdict-18 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-18 .
+
+  ap:verdict-19 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-19 .
+
+  ap:verdict-20 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-20 .
+
+  ap:verdict-21 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-21 .
+
+  ap:verdict-22 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-22 .
+
+  ap:verdict-23 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-23 .
+
+  ap:verdict-24 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-24 .
+
+  ap:verdict-25 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-25 .
+
+  ap:verdict-26 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-26 .
+
+  ap:verdict-27 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-27 .
+
+  ap:verdict-28 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-28 .
+
+  ap:verdict-29 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-29 .
+
+  ap:verdict-30 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-30 .
+
+  ap:verdict-31 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-31 .
+
+  ap:verdict-32 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-32 .
+
+  ap:verdict-33 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-33 .
+
+  ap:verdict-34 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-34 .
+
+  ap:verdict-35 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-35 .
+
+  ap:verdict-36 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-36 .
+
+  ap:verdict-37 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-37 .
+
+  ap:verdict-38 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-38 .
+
+  ap:verdict-39 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-39 .
+
+  ap:verdict-40 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-40 .
+
+  ap:verdict-41 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-41 .
+
+  ap:verdict-42 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-42 .
+
+  ap:verdict-43 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-43 .
+
+  ap:verdict-44 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-44 .
+
+  ap:verdict-45 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-45 .
+
+  ap:verdict-46 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-46 .
+
+  ap:verdict-47 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-47 .
+
+  ap:verdict-48 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-48 .
+
+  ap:verdict-49 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-49 .
+
+  ap:verdict-50 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-50 .
+
+  ap:verdict-51 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-51 .
+
+  ap:verdict-52 a earl:TestResult ;
+    earl:outcome earl:notTested ;
+    ap:about ap:APO-AP-52 .
+}

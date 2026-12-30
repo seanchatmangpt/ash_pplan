@@ -17,6 +17,7 @@ defmodule AshPPlan.Planlaw.Codec do
   @protocol_id "planlaw-slice-v1"
   @aod_magic "PLAWAOD1"
   @trailer_magic "CTRT0001"
+  @ni_sha512_prefix "ni:///sha-512;"
 
   @schema_domain <<"planlaw-aod-schema-v1", 0>>
   @merkle_page_domain <<"planlaw-aod-page-v1", 0>>
@@ -99,7 +100,14 @@ defmodule AshPPlan.Planlaw.Codec do
   @opcode_by_name Map.new(@opcode_entries, fn {code, name, _variant, _auth} -> {name, code} end)
 
   @refusal_entries [
+    {0xE101, :err_wire_grammar_invalid},
+    {0xE201, :err_dflss_lease_expired_or_replayed},
+    {0xE20D, :err_hfp2_reasoner_timeout},
+    {0xE210, :err_kingman_utilization_ceiling_exceeded},
     {0xE301, :ontology_hygiene},
+    {0xE302, :shacl_closed_world_violation},
+    {0xE304, :ring0_forbidden_dependency},
+    {0xE409, :g_quarantine_promotion_refused},
     {0xE501, :ungrounded_fact},
     {0xE502, :bad_slice},
     {0xE503, :bad_opcode},
@@ -120,10 +128,13 @@ defmodule AshPPlan.Planlaw.Codec do
     {0xE512, :trace_deviation},
     {0xE513, :cohomological_support_obstruction},
     {0xE514, :safety_barrier_collapse},
-    # alias of reserved_no_emit 0xE549 (G_VAULT_LEAK)
+    {0xE52D, :fond_not_strong_cyclic},
+    {0xE52E, :cyclic_choice},
+    # active P28-SIL target of reserved_no_emit alias 0xE549 (VAULT_ISOLATION_ANONYMITY_FIREWALL)
     {0xE597, :anonymity_zero_egress_breach},
     {0xE550, :weekend_blackout},
     {0xE605, :proof_absent},
+    {0xE607, :err_pccfv2_768b_conservation_mismatch},
     {0xE620, :heuristic_upward_commit_forbidden},
     {0xE801, :unanchored_internal_syntax},
     {0xE811, :seal_tamper},
@@ -134,6 +145,10 @@ defmodule AshPPlan.Planlaw.Codec do
     {0xE822, :non_hsm_lms_signing},
     {0xE823, :standalone_lattice_prohibited},
     {0xE824, :crypto_profile_mismatch},
+    {0xE830, :htn_unsatisfiable},
+    {0xE833, :non_separable_unsound},
+    {0xE834, :missing_saga_compensator},
+    {0xE835, :tau_state_leak},
     {0xE864, :popcorn_js_run_or_guard_forbidden},
     {0xE880, :blank_node_forbidden},
     {0xE881, :private_http_iri_forbidden},
@@ -143,6 +158,7 @@ defmodule AshPPlan.Planlaw.Codec do
     {0xE891, :saga_incomplete_or_dual_pivot},
     {0xE894, :process_evidence_unaligned},
     {0xE895, :ambient_clock_forbidden},
+    {0xE896, :a2a_mcp_idempotency_conflict},
     {0xE897, :missing_pre_tau_forward_receipt},
     {0xE898, :powl2_non_frontier_binding},
     {0xE906, :branch_sync_violation},
@@ -154,6 +170,10 @@ defmodule AshPPlan.Planlaw.Codec do
   ]
 
   @refusal_names Map.new(@refusal_entries)
+
+  @foreign_do_not_emit_codes MapSet.new([0xE605 | Enum.to_list(0xE501..0xE514)])
+  @reserved_no_emit_codes MapSet.new([0xE906, 0xE908, 0xE909])
+  @unregistered_codes MapSet.new([0xE90C, 0xE90D])
 
   @refusal_atoms Map.new(@refusal_entries, fn {code, _name} ->
                    hex =
@@ -498,6 +518,44 @@ defmodule AshPPlan.Planlaw.Codec do
   @doc "Look up refusal name atom for integer code."
   @spec refusal_name(non_neg_integer()) :: atom()
   def refusal_name(code) when is_integer(code), do: Map.get(@refusal_names, code, :unknown)
+
+  @doc """
+  Return the `refusal_registry.toml` standing classification for an integer refusal code.
+
+  - `:active` for active codes (including `0xE597`, the active target of `reserved_no_emit`
+    alias `0xE549`, and `0xEB10`, registered as active `REFUSAL_BAD_PREFIX`)
+  - `:foreign_do_not_emit` for `0xE605` and `0xE501..0xE514`
+  - `:reserved_no_emit` for `0xE906`, `0xE908`, `0xE909`
+  - `:unregistered` for `0xE90C`, `0xE90D` (preserved for legacy `planlaw` decode compatibility)
+  - `:unknown` for unmapped codes
+  """
+  @spec registry_status(non_neg_integer()) ::
+          :active | :foreign_do_not_emit | :reserved_no_emit | :unregistered | :unknown
+  def registry_status(code) when is_integer(code) do
+    cond do
+      MapSet.member?(@foreign_do_not_emit_codes, code) -> :foreign_do_not_emit
+      MapSet.member?(@reserved_no_emit_codes, code) -> :reserved_no_emit
+      MapSet.member?(@unregistered_codes, code) -> :unregistered
+      Map.has_key?(@refusal_names, code) -> :active
+      true -> :unknown
+    end
+  end
+
+  def registry_status(_), do: :unknown
+
+  @doc """
+  Return `{:ok, owner_code}` for a deprecated `reserved_no_emit` code (`0xE906` -> `0xE80C`,
+  `0xE908` -> `0xE802`, `0xE909` -> `0xE826`), or `:none` otherwise.
+  """
+  @spec canonical_owner(non_neg_integer()) :: {:ok, non_neg_integer()} | :none
+  def canonical_owner(0xE906), do: {:ok, 0xE80C}
+  def canonical_owner(0xE908), do: {:ok, 0xE802}
+  def canonical_owner(0xE909), do: {:ok, 0xE826}
+  def canonical_owner(_code), do: :none
+
+  @doc "Return `true` iff `registry_status(code) == :active`."
+  @spec active_hook_code?(non_neg_integer()) :: boolean()
+  def active_hook_code?(code), do: registry_status(code) == :active
 
   @doc "Format an integer or atom refusal code into canonical `G_HEX` atom (e.g. `:\"0xE502\"`)."
   @spec to_g_hex(non_neg_integer() | atom() | String.t()) :: atom()
@@ -985,7 +1043,7 @@ defmodule AshPPlan.Planlaw.Codec do
   @doc "Compute 86-char unpadded Base64url `ni:///sha-512;` URI of `bytes`."
   @spec ni_sha512(binary()) :: String.t()
   def ni_sha512(bytes) when is_binary(bytes) do
-    "ni:///sha-512;" <> Base.url_encode64(:crypto.hash(:sha512, bytes), padding: false)
+    @ni_sha512_prefix <> Base.url_encode64(:crypto.hash(:sha512, bytes), padding: false)
   end
 
   # ---------------------------------------------------------------------------

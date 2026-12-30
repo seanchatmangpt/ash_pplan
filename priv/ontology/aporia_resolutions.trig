@@ -1,0 +1,272 @@
+PREFIX rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs:   <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl:    <http://www.w3.org/2002/07/owl#>
+PREFIX xsd:    <http://www.w3.org/2001/XMLSchema#>
+PREFIX prov:   <http://www.w3.org/ns/prov#>
+PREFIX p-plan: <http://purl.org/net/p-plan#>
+PREFIX skos:   <http://www.w3.org/2004/02/skos/core#>
+PREFIX earl:   <http://www.w3.org/ns/earl#>
+PREFIX odrl:   <http://www.w3.org/ns/odrl/2/>
+PREFIX sh:     <http://www.w3.org/ns/shacl#>
+
+# ARIZ-85AS Aporia Contradiction Resolutions (AP-01..AP-05, ash_pplan v26.12.29)
+# RDF 1.2 TriG across five disjoint trust graphs (G_TBOX..G_VERDICT).
+# Strictly ground urn:oid:1.3.6.1.4.1.0.20.41.* IRIs, 0 blank nodes (0xE880),
+# 0 private HTTP IRIs (0xE301), DCAT = false (0xE301).
+
+GRAPH <urn:oid:1.3.6.1.4.1.0.20.41.10> {
+    <urn:oid:1.3.6.1.4.1.0.20.41.0>
+        a owl:Ontology ;
+        rdfs:label "Aporia Court v27.1.1 ARIZ-85AS Resolutions (AP-01..AP-05)" ;
+        prov:wasDerivedFrom <urn:oid:1.3.6.1.4.1.0.20.40.0> ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.100> false ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.101> 0 ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.102> "SHA-512-CHAIN-PHASE0" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.103> false .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.1>
+        a owl:Class ;
+        rdfs:label "AporiaContradiction" ;
+        rdfs:subClassOf p-plan:Entity .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.2>
+        a owl:Class ;
+        rdfs:label "IdealFinalResultResolution" ;
+        rdfs:subClassOf p-plan:Plan .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.100>
+        a owl:DatatypeProperty ;
+        rdfs:label "dcatEnabled" ;
+        rdfs:range xsd:boolean .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.101>
+        a owl:DatatypeProperty ;
+        rdfs:label "blankNodes" ;
+        rdfs:range xsd:integer .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.102>
+        a owl:DatatypeProperty ;
+        rdfs:label "cryptoMode" ;
+        rdfs:range xsd:string .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.103>
+        a owl:DatatypeProperty ;
+        rdfs:label "gaEligible" ;
+        rdfs:range xsd:boolean .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.104>
+        a owl:DatatypeProperty ;
+        rdfs:label "refusalCode" ;
+        rdfs:range xsd:string .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.105>
+        a owl:DatatypeProperty ;
+        rdfs:label "separationAxis" ;
+        rdfs:range xsd:string .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.106>
+        a owl:DatatypeProperty ;
+        rdfs:label "artifactPath" ;
+        rdfs:range xsd:string .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.107>
+        a owl:DatatypeProperty ;
+        rdfs:label "redWitnessId" ;
+        rdfs:range xsd:string .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.10>
+        a <urn:oid:1.3.6.1.4.1.0.20.40.10> ;
+        rdfs:label "G_TBOX" ;
+        owl:disjointWith <urn:oid:1.3.6.1.4.1.0.20.41.11>,
+            <urn:oid:1.3.6.1.4.1.0.20.41.12>,
+            <urn:oid:1.3.6.1.4.1.0.20.41.13>,
+            <urn:oid:1.3.6.1.4.1.0.20.41.14> .
+}
+
+GRAPH <urn:oid:1.3.6.1.4.1.0.20.41.11> {
+    <urn:oid:1.3.6.1.4.1.0.20.41.11>
+        a <urn:oid:1.3.6.1.4.1.0.20.40.11> ;
+        rdfs:label "G_CHARTER" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.1100>
+        a odrl:Policy, sh:NodeShape ;
+        rdfs:label "Aporia Charter Invariants" ;
+        odrl:prohibition <urn:oid:1.3.6.1.4.1.0.20.41.1101>,
+            <urn:oid:1.3.6.1.4.1.0.20.41.1102>,
+            <urn:oid:1.3.6.1.4.1.0.20.41.1103>,
+            <urn:oid:1.3.6.1.4.1.0.20.41.1104> .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.1101>
+        a odrl:Prohibition ;
+        rdfs:label "Forbid mutating 0444 sealed v26.12.18 manifests or historical 3-file seals" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE811" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.1102>
+        a odrl:Prohibition ;
+        rdfs:label "Forbid [projection_seal] in live v26.12.29+ receipts" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE811" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.1103>
+        a odrl:Prohibition ;
+        rdfs:label "Forbid DCAT=true, private HTTP IRIs, and blank nodes" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE301" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.1104>
+        a odrl:Prohibition ;
+        rdfs:label "Forbid autonomous git push and unverified GA eligibility claims" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE541" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.103> false .
+}
+
+GRAPH <urn:oid:1.3.6.1.4.1.0.20.41.12> {
+    <urn:oid:1.3.6.1.4.1.0.20.41.12>
+        a <urn:oid:1.3.6.1.4.1.0.20.40.12> ;
+        rdfs:label "G_TELEMETRY" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.201>
+        a <urn:oid:1.3.6.1.4.1.0.20.41.1>, prov:Entity ;
+        skos:notation "AP-01" ;
+        rdfs:label "Projection Drift: planlaw_integration.toml MISSING_LOCAL vs /Users/sac/.local/bin/glaw" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE811" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.106> "priv/manifests/planlaw_integration.toml" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.202>
+        a <urn:oid:1.3.6.1.4.1.0.20.41.1>, prov:Entity ;
+        skos:notation "AP-02" ;
+        rdfs:label "Receipt Seal Contamination: 3 frozen v26.12.18 receipts carry [projection_seal] plus TOML parser gaps" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE811" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.106> "scripts/hook_court_static.exs" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.203>
+        a <urn:oid:1.3.6.1.4.1.0.20.41.1>, prov:Entity ;
+        skos:notation "AP-03" ;
+        rdfs:label "Refusal Sense Drift: 0xE102/0xE103 and 0xE801 vs D-i 0xE301 ONTOLOGY_HYGIENE" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE301" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.106> "lib/ash_pplan/chronon/domain_packs.ex" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.204>
+        a <urn:oid:1.3.6.1.4.1.0.20.41.1>, prov:Entity ;
+        skos:notation "AP-04" ;
+        rdfs:label "Compile Gate Drift: shadowed validate_inverses([], _) clause in compiler.ex:307" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "BUILD_BROKEN" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.106> "lib/ash_pplan/compiler.ex" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.205>
+        a <urn:oid:1.3.6.1.4.1.0.20.41.1>, prov:Entity ;
+        skos:notation "AP-05" ;
+        rdfs:label "Durability Gap: darwin_fullfsync built in _build/<env>/lib/ash_pplan/ (never priv/), Writer uses datasync, Linux O_DIRECT+FUA unverified" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE308" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.106> "lib/ash_pplan/reactor/durable/store/wal.ex" .
+}
+
+GRAPH <urn:oid:1.3.6.1.4.1.0.20.41.13> {
+    <urn:oid:1.3.6.1.4.1.0.20.41.13>
+        a <urn:oid:1.3.6.1.4.1.0.20.40.13> ;
+        rdfs:label "G_DESIGN" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.301>
+        a <urn:oid:1.3.6.1.4.1.0.20.41.2>, p-plan:Step ;
+        skos:notation "IFR-AP-01" ;
+        prov:wasDerivedFrom <urn:oid:1.3.6.1.4.1.0.20.41.201> ;
+        rdfs:label "Freeze 0444 planlaw_integration.toml at v26.12.18 seal; emit dynamic glaw probe into [receipt_meta]" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.105> "Time+SystemLevel" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.106> "bin/hook-court" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.302>
+        a <urn:oid:1.3.6.1.4.1.0.20.41.2>, p-plan:Step ;
+        skos:notation "IFR-AP-02" ;
+        prov:wasDerivedFrom <urn:oid:1.3.6.1.4.1.0.20.41.202> ;
+        rdfs:label "Pin exact 3-file v26.12.18 [projection_seal] allowlist; upgrade TOML parser and validate live receipts post-emit via $tmp" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.105> "Time+Space+PostEmit" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.106> "scripts/hook_court_static.exs" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.303>
+        a <urn:oid:1.3.6.1.4.1.0.20.41.2>, p-plan:Step ;
+        skos:notation "IFR-AP-03" ;
+        prov:wasDerivedFrom <urn:oid:1.3.6.1.4.1.0.20.41.203> ;
+        rdfs:label "Align DomainPacks and Codec to D-i 0xE301 ONTOLOGY_HYGIENE and 0xE801 unanchored_internal_syntax; preserve gate.ex 0xE881" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.105> "SemanticDomain" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.106> "lib/ash_pplan/planlaw/codec.ex" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.304>
+        a <urn:oid:1.3.6.1.4.1.0.20.41.2>, p-plan:Step ;
+        skos:notation "IFR-AP-04" ;
+        prov:wasDerivedFrom <urn:oid:1.3.6.1.4.1.0.20.41.204> ;
+        rdfs:label "Trim shadowed validate_inverses([], _) dead clause in compiler.ex while preserving :empty_plan refusal in validate_steps/1" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.105> "Trimming" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.106> "lib/ash_pplan/compiler.ex" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.305>
+        a <urn:oid:1.3.6.1.4.1.0.20.41.2>, p-plan:Step ;
+        skos:notation "IFR-AP-05" ;
+        prov:wasDerivedFrom <urn:oid:1.3.6.1.4.1.0.20.41.205> ;
+        rdfs:label "Keep darwin_fullfsync strictly in _build/<env>/lib/ash_pplan/; align wal.ex docs and retain ga_eligible=false" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.105> "Space+Condition" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.106> "lib/ash_pplan/reactor/durable/store/wal.ex" .
+}
+
+GRAPH <urn:oid:1.3.6.1.4.1.0.20.41.14> {
+    <urn:oid:1.3.6.1.4.1.0.20.41.14>
+        a <urn:oid:1.3.6.1.4.1.0.20.40.14> ;
+        rdfs:label "G_VERDICT" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.401>
+        a earl:Assertion ;
+        earl:subject <urn:oid:1.3.6.1.4.1.0.20.41.301> ;
+        earl:result <urn:oid:1.3.6.1.4.1.0.20.41.411> ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.107> "RW-AP-01" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE811" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.411>
+        a earl:TestResult ;
+        earl:outcome earl:passed ;
+        rdfs:label "PARTIAL_ALIVE: 0444 planlaw_integration.toml preserved; glaw dynamically probed" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.402>
+        a earl:Assertion ;
+        earl:subject <urn:oid:1.3.6.1.4.1.0.20.41.302> ;
+        earl:result <urn:oid:1.3.6.1.4.1.0.20.41.412> ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.107> "RW-AP-02" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE811" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.412>
+        a earl:TestResult ;
+        earl:outcome earl:passed ;
+        rdfs:label "PARTIAL_ALIVE: 3-file allowlist enforced; live receipt validated post-emit" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.403>
+        a earl:Assertion ;
+        earl:subject <urn:oid:1.3.6.1.4.1.0.20.41.303> ;
+        earl:result <urn:oid:1.3.6.1.4.1.0.20.41.413> ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.107> "RW-AP-03" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE301" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.413>
+        a earl:TestResult ;
+        earl:outcome earl:passed ;
+        rdfs:label "PARTIAL_ALIVE: DomainPacks and Codec aligned to D-i 0xE301 and 0xE801" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.404>
+        a earl:Assertion ;
+        earl:subject <urn:oid:1.3.6.1.4.1.0.20.41.304> ;
+        earl:result <urn:oid:1.3.6.1.4.1.0.20.41.414> ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.107> "RW-AP-04" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE301" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.414>
+        a earl:TestResult ;
+        earl:outcome earl:passed ;
+        rdfs:label "PARTIAL_ALIVE: compiler.ex clean under --warnings-as-errors; empty_plan refused" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.405>
+        a earl:Assertion ;
+        earl:subject <urn:oid:1.3.6.1.4.1.0.20.41.305> ;
+        earl:result <urn:oid:1.3.6.1.4.1.0.20.41.415> ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.107> "RW-AP-05" ;
+        <urn:oid:1.3.6.1.4.1.0.20.41.104> "0xE308" .
+
+    <urn:oid:1.3.6.1.4.1.0.20.41.415>
+        a earl:TestResult ;
+        earl:outcome earl:passed ;
+        rdfs:label "PARTIAL_ALIVE: _build/<env>/lib/ash_pplan/darwin_fullfsync honored; ga_eligible=false" .
+}
