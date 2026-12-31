@@ -1,0 +1,343 @@
+#!/opt/homebrew/bin/python3.13 -I -B
+"""register-trig - Aporia register md -> TriG projection runner (APO-AP-111).
+
+Subcommands:
+  diff <md> <trig>        ID-parity gate: 0 equal / 1 differ (names each id) / 2 loud refusal
+  regenerate <md> <out>   project md entries into a TriG encoding: 0 ok / 1 data violation / 2 loud refusal
+
+Trig ids: subjects typed ap:Aporia only (``ap:APO-AP-nn a ap:Aporia`` lines), never
+ap:about references. Ids normalize by stripping leading zeros (APO-AP-01 == APO-AP-1).
+regenerate writes ONLY the caller-named out path and refuses the canonical register
+path (<repo>/docs/aporia_register.trig, anchored to the repo root derived from this
+script's location, regardless of the md input's directory) and the md input path,
+fail-closed. Unreadable inputs (missing, undecodable) are exit-2 named refusals.
+"""
+import os
+import re
+import sys
+
+PROG = "register-trig"
+
+EVIDENCE_TAGS = ("MEASURED_NOW", "MEASURED_INDICTMENT", "UNVERIFIED_TARGET")
+STATUSES = ("RESOLVED", "RESOLVED_IN_REPO", "PARTIAL_RESOLVED", "OPEN")
+
+ROW_KEYS = (
+    "Classification",
+    "Elenchus evidence",
+    "Su-Field",
+    "Chesterton's Fence",
+    "IFR + conservation",
+    "TRIZ separation",
+    "Knowledge-Hook binding",
+    "Red Witness court",
+    "Status",
+)
+
+H2_ID_RE = re.compile(r"^## (APO-AP-\d+)", re.M)
+TRIG_ID_RE = re.compile(r"^\s*ap:(APO-AP-\d+)\s+a\s+ap:Aporia\b", re.M)
+ROW_START_RE = re.compile(r"^\| ([^|]+) \|")
+TAG_BACKTICK_RE = re.compile(r"`evidence_tag`:\s*([A-Z_]+)")
+
+# Constants below mirror the canonical docs/aporia_register.trig conventions.
+PREFIXES = """@prefix ap:     <urn:oid:1.3.6.1.4.1.0.20.40.20#> .
+@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix prov:   <http://www.w3.org/ns/prov#> .
+@prefix pplan:  <http://purl.org/net/p-plan#> .
+@prefix time:   <http://www.w3.org/2006/time#> .
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix earl:   <http://www.w3.org/ns/earl#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> ."""
+
+G_TBOX = """ap:G_TBOX {
+  ap:Aporia a rdfs:Class ;
+    rdfs:label "Aporia (measured contradiction)" .
+  ap:EvidenceTag a rdfs:Class ;
+    rdfs:label "MEASURED_NOW | MEASURED_INDICTMENT | UNVERIFIED_TARGET" .
+  ap:Status a rdfs:Class ;
+    rdfs:label "RESOLVED | RESOLVED_IN_REPO | PARTIAL_RESOLVED | OPEN" .
+  ap:evidenceTag a rdf:Property ;
+    rdfs:range ap:EvidenceTag .
+  ap:status a rdf:Property ;
+    rdfs:range ap:Status .
+  ap:contradiction a rdf:Property ;
+    rdfs:domain ap:Aporia .
+  ap:refusalSlot a rdf:Property ;
+    rdfs:domain ap:Aporia .
+  ap:positiveTest a rdf:Property ;
+    rdfs:domain ap:Aporia .
+  ap:negativeBait a rdf:Property ;
+    rdfs:domain ap:Aporia .
+  ap:about a rdf:Property ;
+    rdfs:comment "links an earl:TestResult to its ap:Aporia" .
+  ap:exitCode a rdf:Property ;
+    rdfs:comment "un-piped exit code of the gate that produced the evidence" .
+}"""
+
+G_CHARTER = """ap:G_CHARTER {
+  ap:ConservationLaw a rdfs:Class ;
+    rdfs:label "charter-level conservation law" .
+  ap:fence-select-construct-do a ap:ConservationLaw ;
+    rdfs:label "SELECT/CONSTRUCT/DO fence: verdicts are data; delta bounded by CONSTRUCT8; no DO at this boundary" .
+  ap:fence-closed-standing a ap:ConservationLaw ;
+    rdfs:label "standing stays in the closed vocabularies; every claim carries a gate command and an un-piped exit" .
+}"""
+
+
+def die(msg):
+    sys.stderr.write("%s: %s\n" % (PROG, msg))
+    sys.exit(2)
+
+
+def fail(msg):
+    sys.stderr.write("%s: %s\n" % (PROG, msg))
+    sys.exit(1)
+
+
+def read_text(path, label):
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return fh.read()
+    except (OSError, UnicodeDecodeError) as exc:
+        die("unreadable %s path: %s (%s)" % (label, path, exc.__class__.__name__))
+
+
+def norm_id(spelling):
+    digits = spelling[len("APO-AP-"):]
+    return "APO-AP-" + (digits.lstrip("0") or "0")
+
+
+def md_ids(text):
+    return H2_ID_RE.findall(text)
+
+
+def trig_ids(text):
+    return TRIG_ID_RE.findall(text)
+
+
+def _side_map(ids):
+    out = {}
+    for spelling in ids:
+        out.setdefault(norm_id(spelling), set()).add(spelling)
+    return out
+
+
+def cmd_diff(md_path, trig_path):
+    md_text = read_text(md_path, "md")
+    trig_text = read_text(trig_path, "trig")
+    md_map = _side_map(md_ids(md_text))
+    trig_map = _side_map(trig_ids(trig_text))
+    if not md_map:
+        die("zero APO-AP-<n> H2 ids in md: %s" % md_path)
+    if not trig_map:
+        die("zero ap:Aporia-typed individuals in trig: %s" % trig_path)
+    md_only = sorted(set(md_map) - set(trig_map))
+    trig_only = sorted(set(trig_map) - set(md_map))
+    if not md_only and not trig_only:
+        sys.stdout.write("ID parity OK: %d normalized ids match\n" % len(md_map))
+        return 0
+    lines = ["ID parity FAILURE"]
+    if md_only:
+        lines.append(
+            "md-only (%d): %s" % (len(md_only), ", ".join(_names(n, md_map) for n in md_only))
+        )
+    else:
+        lines.append("md-only (0)")
+    if trig_only:
+        lines.append(
+            "trig-only (%d): %s" % (len(trig_only), ", ".join(_names(n, trig_map) for n in trig_only))
+        )
+    else:
+        lines.append("trig-only (0)")
+    sys.stderr.write("\n".join(lines) + "\n")
+    return 1
+
+
+def _names(norm, side_map):
+    spellings = sorted(side_map[norm])
+    if spellings == [norm]:
+        return norm
+    return "%s (spelled %s)" % (norm, ", ".join(spellings))
+
+
+def row_key(line):
+    m = ROW_START_RE.match(line)
+    if not m:
+        return None
+    key = m.group(1).strip()
+    return key if key in ROW_KEYS else None
+
+
+def parse_rows(body):
+    """Parse the entry's md table into {row_key: collapsed single-line cell}."""
+    rows = {}
+    lines = body.split("\n")
+    n = len(lines)
+    idx = 0
+    while idx < n:
+        key = row_key(lines[idx])
+        if key is None:
+            idx += 1
+            continue
+        if key in rows:
+            fail("entry table repeats row %r" % key)
+        cur = lines[idx]
+        parts = [cur.split("|", 2)[2] if cur.count("|") >= 2 else ""]
+        while idx + 1 < n and not parts[-1].rstrip().endswith("|"):
+            idx += 1
+            parts.append(lines[idx])
+        cell = " ".join("\n".join(parts).split())
+        if cell.endswith("|"):
+            cell = cell[:-1].rstrip()
+        rows[key] = cell
+        idx += 1
+    return rows
+
+
+def parse_entries(text):
+    marks = list(H2_ID_RE.finditer(text))
+    entries = []
+    for i, m in enumerate(marks):
+        spelling = m.group(1)
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        entries.append((spelling, norm_id(spelling), parse_rows(text[m.start():end])))
+    return entries
+
+
+def split_classification(cell):
+    """Return (contradiction_text, evidence_tag_or_None) from the Classification cell."""
+    m = TAG_BACKTICK_RE.search(cell)
+    if m and m.group(1) in EVIDENCE_TAGS:
+        return cell[: m.start()].rstrip(), m.group(1)
+    tail = cell.rsplit(" ", 1)
+    if len(tail) == 2 and tail[1] in EVIDENCE_TAGS:
+        return tail[0].rstrip(), tail[1]
+    return cell, None
+
+
+def split_status(cell):
+    """Return the closed-set status value, or None when the cell is out of set."""
+    value = cell.split("—", 1)[0].strip()
+    return value if value in STATUSES else None
+
+
+def split_red_witness(cell):
+    """Split the Red Witness court cell into (positive, negative); either may be None."""
+    pos = cell.find("Positive:")
+    neg = cell.find("Negative:")
+    if pos == -1 and neg == -1:
+        return None, None
+    if pos >= 0 and neg > pos:
+        return cell[pos + 9 : neg].strip(), cell[neg + 9 :].strip()
+    if pos >= 0:
+        return cell[pos + 9 :].strip(), None
+    return None, cell[neg + 9 :].strip()
+
+
+def trig_escape(s):
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def build_trig(entries):
+    out = []
+    out.append("# Aporia Contradiction Register - regenerated projection (bin/register-trig, APO-AP-111).")
+    out.append("# Canonical RDF 1.2 TriG encoding projected from the md register; the md is the ID")
+    out.append("# authority and this file is a projection artifact. Public W3C vocabulary only")
+    out.append("# (PROV-O, P-PLAN, OWL-Time, SHACL, EARL); DCAT = false; zero private HTTP IRIs")
+    out.append("# (urn:oid namespace); zero blank nodes; no wall-clock values (emission-deterministic).")
+    out.append("# Status vocabulary (closed set): RESOLVED | RESOLVED_IN_REPO | PARTIAL_RESOLVED | OPEN")
+    out.append("# Evidence vocabulary: MEASURED_NOW | MEASURED_INDICTMENT | UNVERIFIED_TARGET")
+    out.append("")
+    out.append(PREFIXES)
+    out.append("")
+    out.append(G_TBOX)
+    out.append("")
+    out.append(G_CHARTER)
+    out.append("")
+    out.append("ap:G_TELEMETRY {")
+    out.append("}")
+    out.append("")
+    out.append("ap:G_DESIGN {")
+    for spelling, _norm, rows in entries:
+        props = []
+        if rows.get("Classification"):
+            content, tag = split_classification(rows["Classification"])
+            if content:
+                props.append(("ap:contradiction", content))
+            if tag:
+                props.append(("ap:evidenceTag", tag))
+        status = split_status(rows["Status"]) if "Status" in rows else None
+        if status:
+            props.append(("ap:status", status))
+        if rows.get("Knowledge-Hook binding"):
+            props.append(("ap:refusalSlot", rows["Knowledge-Hook binding"]))
+        if rows.get("Red Witness court"):
+            positive, negative = split_red_witness(rows["Red Witness court"])
+            if positive:
+                props.append(("ap:positiveTest", positive))
+            if negative:
+                props.append(("ap:negativeBait", negative))
+        if not props:
+            out.append("  ap:%s a ap:Aporia ." % spelling)
+        else:
+            out.append("  ap:%s a ap:Aporia ;" % spelling)
+            for j, (pred, value) in enumerate(props):
+                sep = " ." if j == len(props) - 1 else " ;"
+                out.append('    %s "%s"%s' % (pred, trig_escape(value), sep))
+        out.append("")
+    out.append("}")
+    out.append("")
+    out.append("ap:G_VERDICT {")
+    for _spelling, norm, _rows in entries:
+        num = norm[len("APO-AP-"):]
+        out.append("  ap:verdict-%s a earl:TestResult ;" % num)
+        out.append("    earl:outcome earl:notTested ;")
+        out.append("    ap:about ap:%s ." % _spelling)
+        out.append("")
+    out.append("}")
+    return "\n".join(out) + "\n"
+
+
+def cmd_regenerate(md_path, out_path):
+    md_text = read_text(md_path, "md")
+    entries = parse_entries(md_text)
+    if not entries:
+        die("zero APO-AP-<n> H2 ids in md: %s" % md_path)
+    seen = {}
+    for spelling, norm, _rows in entries:
+        if norm in seen:
+            fail("duplicate normalized id %s (%s and %s)" % (norm, seen[norm], spelling))
+        seen[norm] = spelling
+    for spelling, _norm, rows in entries:
+        if "Status" in rows and split_status(rows["Status"]) is None:
+            fail("Status cell %r not in closed set for %s" % (rows["Status"][:60], spelling))
+    md_real = os.path.realpath(md_path)
+    out_real = os.path.realpath(out_path)
+    if out_real == md_real:
+        die("refusing: out path is the md input itself")
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    canonical_trig = os.path.join(repo_root, "docs", "aporia_register.trig")
+    if out_real == os.path.realpath(canonical_trig):
+        die("refusing: out path is the canonical register (docs/aporia_register.trig); write a projection artifact instead")
+    try:
+        with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(build_trig(entries))
+    except OSError as exc:
+        die("cannot write %s (%s)" % (out_path, exc.__class__.__name__))
+    sys.stdout.write("regenerated %d entries -> %s\n" % (len(entries), out_path))
+    return 0
+
+
+def main(argv):
+    if len(argv) != 4 or argv[1] not in ("diff", "regenerate"):
+        sys.stderr.write(
+            "usage: %s diff <md> <trig> | %s regenerate <md> <out.trig>\n" % (PROG, PROG)
+        )
+        return 2
+    if argv[1] == "diff":
+        return cmd_diff(argv[2], argv[3])
+    return cmd_regenerate(argv[2], argv[3])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
