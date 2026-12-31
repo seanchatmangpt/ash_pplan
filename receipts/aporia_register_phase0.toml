@@ -16,8 +16,8 @@ aporia_registered = 52
 aporia_resolved = 5
 aporia_partial = 2
 aporia_open = 45
-trig_digest_sha512 = "sha512:4e8c43e03b021d995711975b410ab39c4c03ed4b7ae25826f697891ac7dfdffbde94d509db4f84646656c93b04238f6ea04e25b27d0b73c74f431d37f435353d"
-trig_quad_count = 570
+trig_digest_sha512 = "sha512:cf78875f5ff94b465e9ec4bc56431c52f12f5e2dcd42e580f557b445c111324b9d4bc0f47d12d0215a7dd5104632f04970f1dd14caad0f03186ec7fcbf13a712"
+trig_quad_count = 1160
 
 [aporia_court_summary]
 pos_passed = 20
@@ -533,3 +533,377 @@ skills_inventoried = 79
 gaps_registered = ["APO-AP-49 receipt document validator gate", "APO-AP-50 runner emission-determinism court", "APO-AP-51 wave diff-ownership gate", "APO-AP-52 dependency-freeze gate"]
 admission_gate = "glaw exit 0, 570 quads, 0 parse errors; docs trig pin refreshed fec9cfd9(530q) -> 4e8c43e0(570q)"
 foreign_events = "ONE: court emission #7 emitted_at 2026-12-30T23:44:28Z, concurrent with my registrar's trig append (same minute, disjoint files); all 4 pin_freshness mtimes match disk (manifest 1798667755, knowledge_hooks.ttl 1798607203, aporia_resolutions.trig 1798665720); porcelain 23 MATCH; manifest 13:55:55; priv trig 13:22:00; HEAD stable 81526bd4"
+
+# Capability loop tick 13 (2026-12-30 15:47-16:00): workflow wf_6f4f27ee (same 5-agent
+# typed pipeline; liveness verified from journal at tick open, no duplicate dispatch).
+# Skills inventoried 77; 3 new capability gaps registered (skipped_existing 0). Convergence
+# series: ... -> 2 -> 5 -> 4 -> 3. Fresh vein: receipt-ledger / status-coupling /
+# PRD-conformance gaps; note AP-54 (register status-evidence coupling gate) is reflexive —
+# it targets this very register's status evidence. Admission gate re-run post-completion:
+# glaw exit 0, 600 quads (+30 exactly = 3x10), APO-AP-53..55 present in G_DESIGN + G_VERDICT
+# (6 grep refs), md register 3 H2 sections (:840/:863/:886). Foreign-session events this
+# window: TWO — (1) court emission #8, emitted_at 2026-12-30T23:53:13Z, honest (porcelain
+# 23 correct at emission; all 4 pin_freshness mtimes match disk); (2) COMMIT ABSORPTION:
+# the foreign writer committed the entire v27.1.1 surface as 2d3576e9 at 15:54:43 local
+# (27 files, +8685 lines), absorbing all 23 porcelain paths INCLUDING this receipt with the
+# tick-12 element intact and my AP-49..52 register state (committed at 692 lines / 570
+# quads); porcelain fell 23 -> 2 (my AP-53..55 appends are the only mutations). HEAD moved
+# 81526bd4 -> 2d3576e9. Receipt content committed byte-identical (no foreign edits to my
+# receipt text). Emission #8 predates the commit by ~90s and honestly pins pre-commit
+# porcelain 23. 0xE54B ownership question remains open; the commit is trunk-only, unpushed.
+# Pin refresh lawful: glaw gate re-ran on the post-append bytes (exit 0 above); old pin
+# 4e8c43e0/570-quads valid only for the pre-append state, journaled here. Workflow 14
+# relaunch follows this element via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 13
+workflow_run = "wf_6f4f27ee-9bb"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-53 PccfV2 epoch-chain receipt ledger court", "APO-AP-54 register status-evidence coupling gate", "APO-AP-55 PRD refusal-code conformance court"]
+admission_gate = "glaw exit 0, 600 quads, 0 parse errors; docs trig pin refreshed 4e8c43e0(570q) -> f2d1b282(600q)"
+foreign_events = "TWO: (1) court emission #8 emitted_at 2026-12-30T23:53:13Z, honest, pins match disk; (2) commit absorption 2d3576e9 at 15:54:43 local (27 files, +8685 lines) — entire v27.1.1 surface including this receipt (tick-12 intact) and AP-49..52 register state; HEAD moved 81526bd4 -> 2d3576e9; porcelain 23 -> 2 (my AP-53..55 appends); trunk-only, unpushed; 0xE54B open"
+
+# Capability loop tick 14 (2026-12-30 16:02-16:04): workflow wf_f8c995b6 (same 5-agent
+# typed pipeline; liveness verified from journal at tick open, no duplicate dispatch).
+# Skills inventoried 77; 1 new capability gap registered (skipped_existing 0). Convergence
+# series: ... -> 5 -> 4 -> 3 -> 1 — the loop-until-dry trajectory continues; AP-56 (aporia
+# register-to-order binding gate) bridges this backlog to the work-order layer. Admission
+# gate re-run post-completion: glaw exit 0, 610 quads (+10 exactly = 1x10), APO-AP-56
+# present in G_DESIGN + G_VERDICT (3 grep refs), md register 1 H2 section (:908). Foreign-
+# session events this window: NONE (court receipt unchanged at emission #8 since 15:53;
+# manifest 13:55:55; priv trig 13:22:00); HEAD stable at 2d3576e9; porcelain 3 (my AP-56
+# appends + my receipt tick-13 edits, the only post-commit mutations). Pin refresh lawful:
+# glaw gate re-ran on the post-append bytes (exit 0 above); old pin f2d1b282/600-quads
+# valid only for the pre-append state, journaled here. Workflow 15 relaunch follows this
+# element via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 14
+workflow_run = "wf_f8c995b6-390"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-56 aporia register-to-order binding gate"]
+admission_gate = "glaw exit 0, 610 quads, 0 parse errors; docs trig pin refreshed f2d1b282(600q) -> fbdffccf(610q)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; manifest 13:55:55; priv trig 13:22:00); HEAD stable 2d3576e9; porcelain 3 (register AP-56 appends + receipt tick-13 edits)"
+
+# Capability loop tick 15 (2026-12-30 16:17-16:20): workflow wf_905bfcf9 (same 5-agent
+# typed pipeline; liveness verified from journal at tick open, no duplicate dispatch).
+# Skills inventoried 77; 1 new capability gap registered (skipped_existing 0). Convergence
+# series: ... -> 4 -> 3 -> 1 -> 1 — drying hard; two consecutive single-proposal cycles.
+# AP-57 (PRD CTQ-to-court binding gate) extends the AP-56 bridge from backlog to the
+# CTQ/court layer. Admission gate re-run post-completion: glaw exit 0, 620 quads (+10
+# exactly = 1x10), APO-AP-57 present in G_DESIGN + G_VERDICT (2 grep refs), md register
+# 1 H2 section (:933). Foreign-session events this window: NONE (court receipt unchanged
+# at emission #8 since 15:53; manifest 13:55:55; priv trig 13:22:00); HEAD stable
+# 2d3576e9; porcelain 3 (my register + receipt edits only). Pin refresh lawful: glaw gate
+# re-ran on the post-append bytes (exit 0 above); old pin fbdffccf/610-quads valid only
+# for the pre-append state, journaled here. Workflow 16 relaunch follows this element via
+# scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 15
+workflow_run = "wf_905bfcf9-e18"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-57 PRD CTQ-to-court binding gate"]
+admission_gate = "glaw exit 0, 620 quads, 0 parse errors; docs trig pin refreshed fbdffccf(610q) -> 26e9b4f1(620q)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; manifest 13:55:55; priv trig 13:22:00); HEAD stable 2d3576e9; porcelain 3 (my register + receipt edits only)"
+
+# Capability loop tick 16 (2026-12-30 16:32-16:35): workflow wf_ac6b1648 (same 5-agent
+# typed pipeline; liveness verified from journal at tick open, no duplicate dispatch; 6
+# agent transcripts this run — one extra sub-call, all 5 top-level agents 0 errors).
+# Skills inventoried 79; 3 new capability gaps registered (skipped_existing 0). Convergence
+# series: ... -> 1 -> 1 -> 3 — oscillation continues; the dry point has NOT saturated yet.
+# Fresh vein: loop-metabolism gaps (saturation runner, epoch-state durability court,
+# sibling-register claim-binding court). Admission gate re-run post-completion: glaw exit 0,
+# 650 quads (+30 exactly = 3x10), APO-AP-58..60 present in G_DESIGN + G_VERDICT (6 grep
+# refs), md register 3 H2 sections (:955/:983/:1009). Foreign-session events this window:
+# NONE (court receipt unchanged at emission #8 since 15:53; manifest 13:55:55; priv trig
+# 13:22:00); HEAD stable 2d3576e9; porcelain 3 (my register + receipt edits only). Pin
+# refresh lawful: glaw gate re-ran on the post-append bytes (exit 0 above); old pin
+# 26e9b4f1/620-quads valid only for the pre-append state, journaled here. Workflow 17
+# relaunch follows this element via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 16
+workflow_run = "wf_ac6b1648-f2e"
+skills_inventoried = 79
+gaps_registered = ["APO-AP-58 aporia-loop saturation runner", "APO-AP-59 hook epoch-state durability court", "APO-AP-60 sibling-register receipt claim-binding court"]
+admission_gate = "glaw exit 0, 650 quads, 0 parse errors; docs trig pin refreshed 26e9b4f1(620q) -> 39dfc9f3(650q)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; manifest 13:55:55; priv trig 13:22:00); HEAD stable 2d3576e9; porcelain 3 (my register + receipt edits only)"
+
+# Capability loop tick 17 (2026-12-30 16:40-16:43): workflow wf_945c48ba (same 5-agent
+# typed pipeline; liveness verified from journal at tick open, no duplicate dispatch).
+# Skills inventoried 77; 3 new capability gaps registered (skipped_existing 0). Convergence
+# series: ... -> 1 -> 1 -> 3 -> 3 — two consecutive 3-proposal cycles; the assessor found
+# an allowlist/authority vein (IRI allowlist parity, compensator declared-authority, court
+# runner shell-lint). Admission gate re-run post-completion: glaw exit 0, 680 quads (+30
+# exactly = 3x10), APO-AP-61..63 present in G_DESIGN + G_VERDICT (6 grep refs), md register
+# 3 H2 sections (:1037/:1057/:1080). Foreign-session events this window: NONE (court
+# receipt unchanged at emission #8 since 15:53; manifest 13:55:55; priv trig 13:22:00);
+# HEAD stable 2d3576e9; porcelain 3 (my register + receipt edits only). Pin refresh lawful:
+# glaw gate re-ran on the post-append bytes (exit 0 above); old pin 39dfc9f3/650-quads
+# valid only for the pre-append state, journaled here. Workflow 18 relaunch follows this
+# element via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 17
+workflow_run = "wf_945c48ba-734"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-61 hook IRI allowlist parity gate", "APO-AP-62 compensator allowlist declared-authority gate", "APO-AP-63 court runner shell-lint gate"]
+admission_gate = "glaw exit 0, 680 quads, 0 parse errors; docs trig pin refreshed 39dfc9f3(650q) -> 74b943d3(680q)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; manifest 13:55:55; priv trig 13:22:00); HEAD stable 2d3576e9; porcelain 3 (my register + receipt edits only)"
+
+# Capability loop tick 18 (2026-12-30 16:47-16:55): workflow wf_d3ced477 (same 5-agent
+# typed pipeline; liveness verified from journal at tick open, no duplicate dispatch).
+# Skills inventoried 79; 5 new capability gaps registered (skipped_existing 0). Convergence
+# series: ... -> 3 -> 3 -> 5 — a surge after the 1-1-3-3 run; fresh vein spans replay/
+# ABI/vocabulary/pin/skew gates. Admission gate re-run post-completion: glaw exit 0, 730
+# quads (+50 exactly = 5x10), APO-AP-64..68 present in G_DESIGN + G_VERDICT (10 grep refs),
+# md register 5 H2 sections (:1102/:1126/:1150/:1174/:1199). Foreign-session events this
+# window: NEW UNTRACKED FILES — the foreign writer authored lib/ash_pplan/chronon/
+# pty_runner.ex, lib/ash_pplan/chronon/remote_compute.ex, test/ash_pplan/chronon/
+# pty_runner_test.exs (a new chronon work vein; files untouched by me). Court receipt
+# UNCHANGED at emission #8 since 15:53 (no new emission); manifest 13:55:55; priv trig
+# 13:22:00; HEAD stable 2d3576e9; porcelain 3 -> 6 (my register + receipt edits plus the
+# 3 foreign chronon files). My receipt mtime 1798677911 matches only my own tick-17 edit
+# (no foreign receipt touch). Pin refresh lawful: glaw gate re-ran on the post-append bytes
+# (exit 0 above); old pin 74b943d3/680-quads valid only for the pre-append state, journaled
+# here. Workflow 19 relaunch follows this element via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 18
+workflow_run = "wf_d3ced477-a78"
+skills_inventoried = 79
+gaps_registered = ["APO-AP-64 order-wave gate replay runner", "APO-AP-65 cross-repo PccfV2 consumer ABI probe", "APO-AP-66 overlay vocabulary authority gate", "APO-AP-67 receipt pin-existence gate", "APO-AP-68 version-skew gate"]
+admission_gate = "glaw exit 0, 730 quads, 0 parse errors; docs trig pin refreshed 74b943d3(680q) -> 6124080a(730q)"
+foreign_events = "ONE class: new untracked foreign files (lib/ash_pplan/chronon/pty_runner.ex, lib/ash_pplan/chronon/remote_compute.ex, test/ash_pplan/chronon/pty_runner_test.exs — new chronon vein, untouched by me); court receipt unchanged at emission #8; manifest 13:55:55; priv trig 13:22:00; HEAD stable 2d3576e9; porcelain 3 -> 6"
+
+# Capability loop tick 19 (2026-12-30 17:02-17:06): workflow wf_98d100c8 (same 5-agent
+# typed pipeline; liveness verified from journal at tick open, no duplicate dispatch).
+# Skills inventoried 79; 2 new capability gaps registered (skipped_existing 0). Convergence
+# series: ... -> 3 -> 3 -> 5 -> 2. Both registrations target the foreign session's new
+# chronon vein (AP-69 remote-compute wire-receipt grounding court, AP-70 envelope
+# target-repo boundary gate) — session telemetry feeding proposals, the loop metabolizing
+# concurrent work. Admission gate re-run post-completion: glaw exit 0, 750 quads (+20
+# exactly = 2x10), APO-AP-69..70 present in G_DESIGN + G_VERDICT (4 grep refs), md register
+# 2 H2 sections (:1222/:1254). Foreign-session events this window: VEIN REFACTOR —
+# lib/ash_pplan/chronon/pty_runner.ex and test/ash_pplan/chronon/pty_runner_test.exs
+# DELETED; test replaced by remote_compute_test.exs; remote_compute.ex actively edited
+# (55382 bytes at 17:03). Court receipt UNCHANGED at emission #8 since 15:53; manifest
+# 13:55:55; priv trig 13:22:00; HEAD stable 2d3576e9; porcelain 6 -> 5 (my 3 + foreign
+# remote_compute.ex + remote_compute_test.exs). Pin refresh lawful: glaw gate re-ran on
+# the post-append bytes (exit 0 above); old pin 6124080a/730-quads valid only for the
+# pre-append state, journaled here. Workflow 20 relaunch follows this element via
+# scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 19
+workflow_run = "wf_98d100c8-293"
+skills_inventoried = 79
+gaps_registered = ["APO-AP-69 remote-compute wire-receipt grounding court", "APO-AP-70 envelope target-repo boundary gate"]
+admission_gate = "glaw exit 0, 750 quads, 0 parse errors; docs trig pin refreshed 6124080a(730q) -> 04ac8db9(750q)"
+foreign_events = "ONE class: chronon vein refactor — pty_runner.ex + pty_runner_test.exs deleted, remote_compute_test.exs created, remote_compute.ex actively edited (55382 bytes at 17:03); court receipt unchanged at emission #8; manifest 13:55:55; priv trig 13:22:00; HEAD stable 2d3576e9; porcelain 6 -> 5"
+
+# Capability loop tick 20 (2026-12-30 17:17-17:21): workflow wf_c13118ea (same 5-agent
+# typed pipeline; liveness verified from journal at tick open, no duplicate dispatch).
+# Skills inventoried 77; 2 new capability gaps registered (skipped_existing 0). Convergence
+# series: ... -> 5 -> 2 -> 2. AP-71 (fixed-sleep court gate) aligns with the station
+# no-sleep doctrine; AP-72 (dual-witness leg-failure court) extends the witness law.
+# Admission gate re-run post-completion: glaw exit 0, 770 quads (+20 exactly = 2x10),
+# APO-AP-71..72 present in G_DESIGN + G_VERDICT (4 grep refs), md register 2 H2 sections
+# (:1283/:1309). Foreign-session events this window: NEW HEAD-KEYED RECEIPT — receipts/
+# mirror-sim-2d3576e9...md (Standing PARTIAL, generated 2026-12-31T01:12:05Z, 20 steps
+# 19 exit 0, mutants 0/0), the foreign writer producing mirror-sim receipts against the
+# new HEAD. Court receipt UNCHANGED at emission #8 since 15:53 (no new emission in over
+# an hour); manifest 13:55:55; priv trig 13:22:00; HEAD stable 2d3576e9; porcelain 5 -> 6
+# (my 3 + foreign remote_compute.ex + remote_compute_test.exs + the new mirror-sim
+# receipt). Pin refresh lawful: glaw gate re-ran on the post-append bytes (exit 0 above);
+# old pin 04ac8db9/750-quads valid only for the pre-append state, journaled here.
+# Workflow 21 relaunch follows this element via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 20
+workflow_run = "wf_c13118ea-78c"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-71 fixed-sleep court gate", "APO-AP-72 dual-witness leg-failure court"]
+admission_gate = "glaw exit 0, 770 quads, 0 parse errors; docs trig pin refreshed 04ac8db9(750q) -> 2a3e68df(770q)"
+foreign_events = "ONE class: new foreign receipt receipts/mirror-sim-2d3576e9...md (Standing PARTIAL, generated 01:12:05Z, 20 steps 19 exit 0, mutants 0/0); court receipt unchanged at emission #8; manifest 13:55:55; priv trig 13:22:00; HEAD stable 2d3576e9; porcelain 5 -> 6"
+
+# Capability loop tick 21 (2026-12-30 17:31-17:41): workflow wf_9d840031 (same 5-agent
+# typed pipeline; liveness verified from journal at tick open, no duplicate dispatch).
+# Skills inventoried 77; 2 new capability gaps registered (skipped_existing 0). Convergence
+# series: ... -> 5 -> 2 -> 2 -> 2. AP-73 (envelope script exec-token scan gate) targets the
+# foreign session's remote_compute envelope seam (build_prompt/1 embeds the caller script
+# verbatim while check_no_adhoc_exec guards only the pipeline path — remote_compute.ex:289,341);
+# AP-74 (hook repair-delta compensation court) extends the CONSTRUCT8 compensation law.
+# Admission gate re-run post-completion: glaw exit 0, 790 quads (+20 exactly = 2x10),
+# APO-AP-73..74 present in G_DESIGN + G_VERDICT (4 grep refs), md register 2 H2 sections
+# (:1334/:1363). Foreign-session events this window: NONE — HEAD stable 2d3576e9, porcelain
+# 6 unchanged, court receipt unchanged at emission #8 since 15:53; priv trig pack sample
+# 09:45:39 (no pack copy touched this window). Pin refresh lawful: glaw gate re-ran on the
+# post-append bytes (exit 0 above); old pin 2a3e68df/770-quads valid only for the pre-append
+# state, journaled here. Workflow 22 relaunch follows this element via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 21
+workflow_run = "wf_9d840031-22e"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-73 envelope script exec-token scan gate", "APO-AP-74 hook repair-delta compensation court"]
+admission_gate = "glaw exit 0, 790 quads, 0 parse errors; docs trig pin refreshed 2a3e68df(770q) -> 9c10dd89(790q)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; priv trig pack sample 09:45:39; HEAD stable 2d3576e9; porcelain 6 unchanged)"
+
+# Capability loop tick 22 (2026-12-30 17:48-17:51): workflow wf_bd10d0f6 (same 5-agent
+# typed pipeline; completion notified, journal verified before processing, no duplicate
+# dispatch). Skills inventoried 79; 4 new capability gaps registered (skipped_existing 0).
+# Convergence series: ... -> 5 -> 2 -> 2 -> 4 (surge). The loop is metabolizing its own
+# telemetry: AP-78 (capability-gap dedupe intake gate) models the loop's own intake, and
+# AP-77 (court-runner per-gate deadline watchdog) aligns with the defcon Stage 1 finding
+# that the workbench court family lacks deadline enforcement. Admission gate re-run
+# post-completion: glaw exit 0, 830 quads (+40 exactly = 4x10), APO-AP-75..78 present in
+# G_DESIGN + G_VERDICT (8 grep refs), md register 4 H2 sections (:1390/:1414/:1438/:1462).
+# Foreign-session events this window: NONE — HEAD stable 2d3576e9, porcelain 6 unchanged,
+# court receipt unchanged at emission #8 since 15:53. Pin refresh lawful: glaw gate re-ran
+# on the post-append bytes (exit 0 above); old pin 9c10dd89/790-quads valid only for the
+# pre-append state, journaled here. Workflow 23 relaunch follows this element via
+# scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 22
+workflow_run = "wf_bd10d0f6-371"
+skills_inventoried = 79
+gaps_registered = ["APO-AP-75 remote-loop bounded-runtime court", "APO-AP-76 envelope secret-egress scan gate", "APO-AP-77 court-runner per-gate deadline watchdog", "APO-AP-78 capability-gap dedupe intake gate"]
+admission_gate = "glaw exit 0, 830 quads, 0 parse errors; docs trig pin refreshed 9c10dd89(790q) -> 46d386f8(830q)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; HEAD stable 2d3576e9; porcelain 6 unchanged)"
+
+# Capability loop tick 23 (2026-12-30 17:52-18:03): workflow wf_15100816 (same 5-agent
+# typed pipeline; liveness verified from journal at tick open AND mid-run, no duplicate
+# dispatch). Skills inventoried 77; 4 new capability gaps registered (skipped_existing 0).
+# Convergence series: ... -> 2 -> 4 -> 4 (holding at the new plateau). AP-79/80 extend the
+# hook surface (formatter drift, composed multi-hook delta budget); AP-81 (receipt
+# toolchain-pin parity) and AP-82 (sealed-file permission-mode) are receipt-law gates that
+# pair with the Stage 2 lane-C AGENTS.md count refresh landing this window. Admission gate
+# re-run post-completion: glaw exit 0, 870 quads (+40 exactly = 4x10), APO-AP-79..82
+# present in G_DESIGN + G_VERDICT (8 grep refs), md register 4 H2 sections
+# (:1485/:1510/:1536/:1559). Foreign-session events this window: NONE — HEAD stable
+# 2d3576e9, porcelain 6 unchanged, court receipt unchanged at emission #8 since 15:53.
+# Concurrent session work this window (my own lanes, not foreign): defcon Stage 2 lane B
+# landed court_runner.mjs (21793 bytes) in the trusted workbench audit dir; lane A still
+# editing fixed.html. Pin refresh lawful: glaw gate re-ran on the post-append bytes
+# (exit 0 above); old pin 46d386f8/830-quads valid only for the pre-append state,
+# journaled here. CORRECTION (same tick, pre-relaunch): the first pin refresh wrote the
+# glaw JSON digest_sha512 (ec22c2a4..., canonical-graph digest) instead of the raw-file
+# sha512; tomllib pin-assert caught the mismatch (file mtime 18:01:26 proves the trig
+# never moved). Pin re-set to raw shasum -a 512 output 0bae6f74...; glaw gate re-ran
+# exit 0 / 870 quads on the identical bytes. Workflow 24 relaunch follows this element
+# via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 23
+workflow_run = "wf_15100816-4a1"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-79 hook-surface formatter drift gate", "APO-AP-80 composed multi-hook delta-budget court", "APO-AP-81 receipt toolchain-pin parity gate", "APO-AP-82 sealed-file permission-mode gate"]
+admission_gate = "glaw exit 0, 870 quads, 0 parse errors; docs trig pin refreshed 46d386f8(830q) -> 0bae6f74(870q, raw shasum; first refresh mistakenly wrote glaw canonical digest ec22c2a4, caught by tomllib pin-assert, journaled)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; HEAD stable 2d3576e9; porcelain 6 unchanged)"
+
+# Capability loop tick 24 (2026-12-30 18:03-18:18): workflow wf_f9697985 (same 5-agent
+# typed pipeline; liveness verified from journal at tick open -- 4 result lines + registrar
+# writing -- so the next cron tick correctly skipped dispatch). Skills inventoried 79;
+# 5 new capability gaps registered (skipped_existing 0, errors none). Convergence series:
+# ... -> 2 -> 4 -> 4 -> 5. AP-83..87 extend the envelope/remote-compute surface (hook-ladder
+# compile gate, env-i discipline, agent entrypoint seam, envelope-receipt subject binding,
+# RemoteCompute ontology projection) -- the loop is metabolizing this session's own defcon
+# and daemon work surfaces. Admission gate re-run post-completion: glaw exit 0, 920 quads
+# (+50 exactly = 5x10), APO-AP-83..87 present in G_DESIGN + G_VERDICT (10 grep refs), md
+# register 5 H2 sections (:1582/:1607/:1635/:1662/:1690). Pin discipline: raw shasum -a 512
+# used directly (tick-23 lesson applied). Foreign-session events this window: NONE -- HEAD
+# stable 2d3576e9, porcelain 6 unchanged, court receipt unchanged at emission #8 since 15:53.
+# Workflow 25 relaunch follows this element via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 24
+workflow_run = "wf_f9697985-afc"
+skills_inventoried = 79
+gaps_registered = ["APO-AP-83 hook-ladder compile gate", "APO-AP-84 envelope env-i discipline gate", "APO-AP-85 remote agent entrypoint seam probe", "APO-AP-86 envelope-receipt subject binding court", "APO-AP-87 RemoteCompute ontology projection"]
+admission_gate = "glaw exit 0, 920 quads, 0 parse errors; docs trig pin refreshed 0bae6f74(870q) -> ac281e02(920q, raw shasum)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; HEAD stable 2d3576e9; porcelain 6 unchanged; wf24 window 18:03-18:18)"
+
+# Capability loop tick 25 (2026-12-30 18:19-18:28): workflow wf_a43f2067 (5-agent typed
+# pipeline, 508s). Skills inventoried 77; 4 new capability gaps registered
+# (skipped_existing 0, errors none). Convergence series: ... -> 4 -> 5 -> 4. AP-88..91
+# harden the inbound/remote legs (injection-scan gate, typed backoff court, async
+# shared-state isolation, quota ledger court). Admission gate re-run post-completion:
+# glaw exit 0, 960 quads (+40 exactly = 4x10), APO-AP-88..91 present in G_DESIGN +
+# G_VERDICT (8 grep refs), md register 4 H2 sections (:1717/:1743/:1768/:1794). Pin
+# discipline: raw shasum -a 512. Foreign-session events this window: NONE -- HEAD stable
+# 2d3576e9, porcelain 6 unchanged, court receipt unchanged at emission #8 since 15:53.
+# Workflow 26 relaunch follows this element via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 25
+workflow_run = "wf_a43f2067-150"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-88 inbound observation injection-scan gate", "APO-AP-89 remote-leg typed backoff court", "APO-AP-90 async shared-state isolation gate", "APO-AP-91 remote-leg quota ledger court"]
+admission_gate = "glaw exit 0, 960 quads, 0 parse errors; docs trig pin refreshed ac281e02(920q) -> 7899b3e8(960q, raw shasum)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; HEAD stable 2d3576e9; porcelain 6 unchanged; wf25 window 18:19-18:28)"
+
+# Capability loop tick 26 (2026-12-30 18:28-18:39): workflow wf_765b1d39 (5-agent typed
+# pipeline, 623s). Skills inventoried 77; 4 new capability gaps registered
+# (skipped_existing 0, errors none). Convergence series: ... -> 5 -> 4 -> 4. AP-92..95
+# close meta-loops on the loop's own surfaces (chronon flake-stability runner, register
+# falsifier-path existence, hook-surface coverage floor, mirror-sim receipt vacuity) --
+# the registrar is now generating audit-class gates for the register itself and this
+# session's concurrent lanes. Admission gate re-run post-completion: glaw exit 0,
+# 1000 quads (+40 exactly = 4x10), APO-AP-92..95 present in G_DESIGN + G_VERDICT (8 grep
+# refs), md register 4 H2 sections (:1819/:1845/:1871/:1896). Pin discipline: raw
+# shasum -a 512. Foreign-session events this window: NONE -- HEAD stable 2d3576e9,
+# porcelain 6 unchanged, court receipt unchanged at emission #8 since 15:53.
+# Workflow 27 relaunch follows this element via scriptPath.
+[[receipt_meta.capability_loop]]
+tick = 26
+workflow_run = "wf_765b1d39-e65"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-92 chronon flake-stability runner", "APO-AP-93 register falsifier-path existence gate", "APO-AP-94 hook-surface coverage floor gate", "APO-AP-95 mirror-sim receipt vacuity gate"]
+admission_gate = "glaw exit 0, 1000 quads, 0 parse errors; docs trig pin refreshed 7899b3e8(960q) -> b6077659(1000q, raw shasum)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; HEAD stable 2d3576e9; porcelain 6 unchanged; wf26 window 18:28-18:39)"
+
+[[receipt_meta.capability_loop]]
+tick = 27
+workflow_run = "wf_d98a85ba-1cc"
+skills_inventoried = 79
+gaps_registered = ["APO-AP-96 hook tenant-scope isolation court", "APO-AP-97 hook registration lifecycle court", "APO-AP-98 court-runner single-flight lock gate", "APO-AP-99 PccfV2 envelope seal-age refusal", "APO-AP-100 hook-dispatch resource-bound court"]
+admission_gate = "glaw exit 0, 1050 quads, 0 parse errors; docs trig pin refreshed b6077659(1000q) -> 43550350(1050q, raw shasum)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; HEAD stable 2d3576e9; porcelain 6 unchanged; wf27 window 18:39-18:52)"
+
+[[receipt_meta.capability_loop]]
+tick = 28
+workflow_run = "wf_e2d33aff-e50"
+skills_inventoried = 79
+gaps_registered = ["APO-AP-101 sole-actuator key-set law gate", "APO-AP-102 verdict envelope-digest audit court", "APO-AP-103 verdict-detail payload TTL projection", "APO-AP-104 dirty-tree seal refusal gate"]
+admission_gate = "glaw exit 0, 1090 quads, 0 parse errors; docs trig pin refreshed 43550350(1050q) -> 3a00c4b1(1090q, raw shasum)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; HEAD stable 2d3576e9; porcelain 6 unchanged; wf28 window 18:53-19:06)"
+
+[[receipt_meta.capability_loop]]
+tick = 29
+workflow_run = "wf_3a7f4641-09a"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-105 markdown receipt standing-line lint gate", "APO-AP-106 skills-inventory snapshot runner"]
+admission_gate = "glaw exit 0, 1110 quads, 0 parse errors; docs trig pin refreshed 3a00c4b1(1090q) -> ac203cfa(1110q, raw shasum)"
+foreign_events = "NONE this window (court receipt unchanged at emission #8 since 15:53; HEAD stable 2d3576e9; porcelain 6 unchanged; wf29 window 19:06-19:16)"
+
+[[receipt_meta.capability_loop]]
+tick = 30
+workflow_run = "wf_fecce0b3-214"
+skills_inventoried = 77
+gaps_registered = ["APO-AP-107 repair-delta shape-validation gate", "APO-AP-108 aporia entry authoring contract skill"]
+admission_gate = "glaw exit 0, 1130 quads, 0 parse errors; docs trig pin refreshed ac203cfa(1110q) -> 4586dacc(1130q, raw shasum)"
+foreign_events = "NONE this window (defcon Stage 3/4 sealed 19:2x: workbench court PASS fixed exit 0 / original exit 1; HEAD stable 2d3576e9; wf30 window 19:16-19:31)"
+
+[[receipt_meta.capability_loop]]
+tick = 31
+workflow_run = "wf_86469318-6d6"
+skills_inventoried = 79
+gaps_registered = ["APO-AP-109 hook-surface dialyzer conformance gate", "APO-AP-110 EvaluateHook host-adoption installer skill", "APO-AP-111 aporia register TriG projection runner"]
+admission_gate = "glaw exit 0, 1160 quads, 0 parse errors; docs trig pin refreshed 4586dacc(1130q) -> cf78875f(1160q, raw shasum)"
+foreign_events = "lithographer BUILT v26.12.30 19:43 PST (Quench refresh pass pinned lake v4.37.1; thesis+paper regenerated after foreign source change 26f4348; CYCLE_LOG pinned; chatman-lean-core porcelain grew); HEAD stable 2d3576e9 in ash_pplan; wf31 window 19:31-19:44"
+
+[[receipt_meta.capability_loop]]
+tick = 32
+workflow_run = "wf_c2f8be67-a95"
+skills_inventoried = 77
+gaps_registered = []
+admission_gate = "DRY TICK: glaw exit 0, 1160 quads unchanged, pin stable cf78875f(1160q); 3/3 scanner inventories full, skeptic honestly returned gaps=[] (static surfaces saturated after 111 registrations over ticks 1-31); registrar leg legitimately idle"
+foreign_events = "SATURATION PIVOT: with static skill surfaces dry, tick 33 pivots the loop from registering gaps to IMPLEMENTING registered backlog entries (AP-105 standing-line lint gate first; implement+skeptic-verify pipeline) -- registering without implementing is receipt-shuffling per the zero-churn doctrine; HEAD stable 2d3576e9; wf32 window 19:31-19:49"
+
+[[receipt_meta.capability_loop]]
+tick = 33
+workflow_run = "wf_a746853e-099"
+gaps_registered = []
+capabilities_implemented = ["APO-AP-105 markdown receipt standing-line lint gate (scripts/standings/receipt-standing-lint.py + fixtures lawful/red-minted/red-missing)"]
+admission_gate = "REGISTER UNCHANGED: raw sha512 byte-exact cf78875f(1160q pin stable, glaw exit 0 verified tick-31 at these exact bytes); builder EXECUTED all gates un-piped in env -i pinned python3.13 -I -B: gate over receipts/ exit 0 (11 receipts), red-minted exit 1, red-missing exit 1, empty-dir exit 2 (loud zero-file refusal), planted-violation flip on real receipt copy 0->1 with named refusal; skeptic verdict not-refuted but disclosed no-shell limitation (trace-derived exits) -> builder execution above is the closing evidence; Pyright optional-member finding at lint line 91 fixed (narrowing loop, duplicate match call dropped), full suite re-run green post-fix; docstring/impl mismatch fixed (unreadable file = exit-1 UNREADABLE_FILE violation, doc now matches code); standing PARTIAL_ALIVE (committed-to-main pending)"
+foreign_events = "AP-105 IMPLEMENTED with executed evidence; two residual notes recorded: bare VERIFIED in closed vocabulary is receipt-standing-law rule 4-mandated (not a mint), and exit-1/exit-2 split adjudicated (unreadable file refuses exit 1); HEAD stable 2d3576e9; wf33 window 19:49-19:58"
