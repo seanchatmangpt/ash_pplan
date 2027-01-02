@@ -16,8 +16,8 @@ aporia_registered = 52
 aporia_resolved = 5
 aporia_partial = 2
 aporia_open = 45
-trig_digest_sha512 = "sha512:cf78875f5ff94b465e9ec4bc56431c52f12f5e2dcd42e580f557b445c111324b9d4bc0f47d12d0215a7dd5104632f04970f1dd14caad0f03186ec7fcbf13a712"
-trig_quad_count = 1160
+trig_digest_sha512 = "sha512:27033f376ffea37e950ca297e0ebe34f3a782431dff91412ffecbb23675cab90473920ddafaae90426deb656c5febe8a096a77dd8cfa3b2f70af58ed7dc575b4"
+trig_quad_count = 1095
 
 [aporia_court_summary]
 pos_passed = 20
@@ -923,3 +923,11 @@ gaps_registered = []
 capabilities_implemented = ["APO-AP-109 hook-surface dialyzer gate (bin/hook-dialyzer-gate: call-time beam enumeration, artifact-class filter, exit law 0/1/2, --build-plt with -o default-path trap documented, 7-leg plant court; bin/hook-court +dialyzer row +anti-cheat path)"]
 admission_gate = "COURT_OK 7/7 legs (baseline 0; plant PlantViolation @spec integer()->integer() body :ok -> gate exit 1 naming plant_violation.ex:3; restore clean; absent-dialyzer 2; compile-first 2); full bin/hook-court 25/25 pos=11 rw=14, anti-cheat 8/8 paths, verify_receipt OK, receipt bound to head a33b3c2 standing PARTIAL_ALIVE; three court-execution defects found+fixed in-gate: stale beam enumeration (leg-3 VACUOUS), startup-shadowed params (leg-7 exit 0), subshell echo capture vs die-path exit (empty leg6)"
 foreign_events = "AP-109 LANDED on main as commit a3fd26f (3 files, 221 insertions; OCEL CAPABILITY_LANDED + lyapunov work_journal row); register write repair: first seal attempt appended a foreign [[tick]] table (wrong array name, vacuous monotonic check over own row) -- removed verbatim, re-sealed in capability_loop idiom, monotonic re-validated on the lawful array"
+
+[[receipt_meta.capability_loop]]
+tick = 36
+workflow_run = "capability-scan wf_0dc3a80e-2b9 (read-only scan lanes; one empty result disclosed, one rich result; 2548s wall)"
+gaps_registered = ["APO-AP-113 skills-inventory snapshot runner (executes open APO-AP-106 intake law)", "APO-AP-114 dirty-tree seal refusal gate (executes open APO-AP-104 seal-base law)", "APO-AP-115 register Status-line drift sensor (new; OPEN-row-vs-landing-commit contradiction had no gate)", "APO-AP-116 seal untracked-closure gate (executes open APO-AP-12 ls-files law)"]
+capabilities_implemented = ["register maintenance: APO-AP-105/109/111 Status rows OPEN -> RESOLVED_IN_REPO with commit pins 9fe1765/a3fd26f/a33b3c2 (projector refused non-vocabulary 'LANDED' prose -> lawful closed-set form)", "docs/aporia_register.trig regenerated via bin/register-trig (canonical guard refusal honored: projection artifact then explicit coordinator install; parity 115==115, glaw exit 0, 1095q)", "trig pin refreshed cf78875f(1160q) -> 27033f37(1095q) with gate re-run at these exact bytes"]
+admission_gate = "register-trig diff exit 0 (115==115), glaw rdf parse exit 0 (1095 quads, digest 27033f37), projector Status closed-set refusal executed live (non-vocabulary cell refused); AP-112 fixture-id reservation honored (new entries from AP-113)"
+foreign_events = "AP-112 id reserved by AP-111's md-only fixture (register line 2342) -- scan lane caught the collision risk before registration"

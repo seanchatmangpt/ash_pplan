@@ -2284,7 +2284,7 @@ re-measured), `UNVERIFIED_TARGET` (prescribed target, never executed).
   clean tree exits 0. Negative: a planted @spec-violating callback in lib/ash_pplan/hooks
   flips exit 1 naming module:line; an absent dialyzer exits 2 refuse-loud; a green run
   under the plant is VACUOUS and exits 1. |
-| Status | OPEN |
+| Status | RESOLVED_IN_REPO — 9fe1765 landed scripts/standings/receipt-standing-lint.py + red-witness fixtures, executed in bin/hook-court. |
 
 ## APO-AP-110 — EvaluateHook host-adoption installer skill
 
@@ -2313,7 +2313,7 @@ re-measured), `UNVERIFIED_TARGET` (prescribed target, never executed).
   consumer then passes the APO-AP-44 five-mode court through EvaluateHook only, exit 0.
   Negative: plant one direct Pipeline.evaluate call in the installed host: exit 1;
   revert restores exit 0. |
-| Status | OPEN |
+| Status | RESOLVED_IN_REPO — a3fd26f landed bin/hook-dialyzer-gate with 7-leg plant court, the bin/hook-court dialyzer row, and receipt knowledge_hook_court_phase0.toml 25/25. |
 
 ## APO-AP-111 — Aporia register TriG projection runner
 
@@ -2341,6 +2341,115 @@ re-measured), `UNVERIFIED_TARGET` (prescribed target, never executed).
   the APO-AP-17 ID diff is empty. Negative: plant a fresh md-only id (fixture
   APO-AP-112) in the md without regen: the diff gate exits 1 naming it; regen restores
   exit 0. |
+| Status | RESOLVED_IN_REPO — a33b3c2 landed bin/register-trig with diff/regenerate, parity 111==111 executed, skeptic-refuted + repaired same tick. |
+
+## APO-AP-113 — Skills-inventory snapshot runner
+
+| step | content |
+|---|---|
+| Classification | Capability-loop intake gap: APO-AP-106 (line 2177) names `bin/skills-inventory`
+  emitting one TOML row per SKILL.md across the three skill roots and APO-AP-78's intake gate
+  refuses a missing inventory input, but no runner exists — each capability-wave re-scans the
+  skill surfaces by hand. UNVERIFIED_TARGET |
+| Elenchus evidence | `bin/` holds 40 tools, none named skills-inventory (ls, this session);
+  measured roots: ~/.claude/skills (27 dirs), ~/.agents/skills (16), ~/ash_pplan/.claude/skills
+  (2) — the workflow scan lane's census, cited here as scanned evidence. |
+| Su-Field | S1 = skill surface, F = none (no inventory runner), S2 = capability-wave intake.
+  Every wave re-derives the inventory from scratch. |
+| Chesterton's Fence | APO-AP-106's row schema and APO-AP-78's refusal law stay whole; the
+  runner executes the named surface, it changes no law. |
+| IFR + conservation | IFR: one deterministic command regenerates the inventory.
+  Conservation: one row per SKILL.md; none invented, none dropped. |
+| TRIZ separation | Time axis: the inventory becomes a snapshot re-derived at intake time,
+  not tribal memory re-scanned per wave. |
+| Knowledge-Hook binding | kgc_sensor_predicate: `bin/skills-inventory` emits a TOML inventory
+  (name, purpose, surface root, sha512) over the three skill roots; refuse law: a missing root
+  exits 2 refuse-loud; two runs on an unchanged tree are byte-identical. |
+| Red Witness court | Positive: two runs byte-identical, exit 0. Negative: plant a temp skill
+  dir under a root — the next run names the new row and the diff exits 1 until re-emitted;
+  remove/rename a root: exit 2; a green run under the plant is VACUOUS and exits 1. |
+| Status | OPEN |
+
+## APO-AP-114 — Dirty-tree seal refusal gate
+
+| step | content |
+|---|---|
+| Classification | Seal-base contradiction: APO-AP-104's law (git status --porcelain
+  --untracked-files=no before receipt emission, exit 1 naming each modified tracked path
+  unless a declared-dirty row covers it) has no executable gate; bin/hook-court seals receipts
+  on the live tree. UNVERIFIED_TARGET |
+| Elenchus evidence | APO-AP-104's Red Witness court cites the exact command and exit law
+  (read this session); no bin/ tool executes it; the register file itself sat modified at
+  HEAD a3fd26f before its seal commit aa9c997 — the class is live. |
+| Su-Field | S1 = modified tracked path, F = none (no dirty-tree gate), S2 = receipt seal
+  base. The seal floats off HEAD. |
+| Chesterton's Fence | The landed bin/hook-court stays untouched (Chesterton's fence held);
+  the gate is a standalone NEW executable. |
+| IFR + conservation | IFR: a receipt seals only on a clean tracked tree or against declared
+  dirty rows. Conservation: seal base = HEAD plus zero undeclared deltas. |
+| TRIZ separation | Time axis: tree state checked at seal time, not frozen at citation time. |
+| Knowledge-Hook binding | kgc_sensor_predicate: `bin/seal-clean-gate` runs git status
+  --porcelain --untracked-files=no; refuse law: exit 1 naming each modified tracked path;
+  empty output exits 0. |
+| Red Witness court | Positive: clean tree exits 0. Negative: plant one tracked-file
+  modification — exit 1 naming it; restore — exit 0; a green run under the plant is VACUOUS
+  and exits 1. |
+| Status | OPEN |
+
+## APO-AP-115 — Register Status-line drift sensor
+
+| step | content |
+|---|---|
+| Classification | Register-hygiene gap: entry Status rows are hand-maintained prose and no
+  gate reads git history, so a LANDED commit under an OPEN Status row passes every existing
+  gate. Witnessed live: APO-AP-105/109/111 sat OPEN while 9fe1765/a3fd26f/a33b3c2 carried the
+  landing artifacts (fixed this session, unfixed on any fresh clone of prior heads). |
+  UNVERIFIED_TARGET |
+| Elenchus evidence | APO-AP-24/54 lint entry shape and APO-AP-17 diffs md-vs-TriG ids —
+  neither reads git log (read this session); the drift was witnessed on HEAD a3fd26f before
+  the fix. |
+| Su-Field | S1 = Status row, F = none (no git-history reader), S2 = register truth. The
+  row drifts behind git. |
+| Chesterton's Fence | Status rows keep free-prose capability (LANDED/BLOCKED + evidence);
+  the sensor checks only the OPEN-vs-landing-commit contradiction, it does not constrain
+  wording. |
+| IFR + conservation | IFR: no entry says OPEN while its named landing commit exists.
+  Conservation: sensor adds a check, changes no entry text. |
+| TRIZ separation | System axis: git history becomes the Status oracle, replacing hand
+  maintenance. |
+| Knowledge-Hook binding | kgc_sensor_predicate: `scripts/register_status_drift.sh` scans
+  each `## APO-AP-NNN` entry's Status row; refuse law: an OPEN row whose entry names or whose
+  git log carries a landing artifact for that id exits 1 naming the id. |
+| Red Witness court | Positive: on the current tree (three rows fixed this session) exit 0.
+  Negative: plant one OPEN row under APO-AP-109 — exit 1 naming it; restore — exit 0; a green
+  run while a stale OPEN row exists is VACUOUS and exits 1. |
+| Status | OPEN |
+
+## APO-AP-116 — Seal untracked-closure gate
+
+| step | content |
+|---|---|
+| Classification | Seal-closure gap: APO-AP-12's law refuses a pinned-but-untracked seal
+  path (git ls-files --error-unmatch per pinned path) and no bin/ tool executes it — a
+  receipt's seal base floats when a pinned hook law/court/receipt path is untracked (the
+  untracked chronon files under lib/ and test/ at HEAD a3fd26f show the class).
+  UNVERIFIED_TARGET |
+| Elenchus evidence | bin/hook-court records shas and head but has no untracked refusal
+  (read this session); APO-AP-12's entry (lines 178-185 per the scan lane) owns the law. |
+| Su-Field | S1 = pinned untracked path, F = none (no ls-files check), S2 = seal integrity.
+  The seal cites bytes git does not carry. |
+| Chesterton's Fence | APO-AP-12's law stays whole; the gate executes it against the paths
+  a receipt actually pins. |
+| IFR + conservation | IFR: every pinned seal path is git-tracked at seal time.
+  Conservation: the gate adds a closure check; pins nothing new. |
+| TRIZ separation | Space axis: the seal's authority surface closes over the git-tracked
+  set, not the working-tree set. |
+| Knowledge-Hook binding | kgc_sensor_predicate: `bin/seal-untracked-gate <receipt>` checks
+  each path the receipt pins via git ls-files --error-unmatch; refuse law: exit 1 naming the
+  untracked path; all tracked exits 0. |
+| Red Witness court | Positive: receipt over tracked pins exits 0. Negative: plant one
+  untracked pin — exit 1 naming it; track it — exit 0; a gate that passes with an untracked
+  pin present is VACUOUS and exits 1. |
 | Status | OPEN |
 
 ## Canonical RDF encoding
