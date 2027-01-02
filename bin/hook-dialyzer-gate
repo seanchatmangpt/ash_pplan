@@ -1,0 +1,206 @@
+#!/bin/bash
+# APO-AP-109 hook-surface dialyzer conformance gate (env -i compatible, hook-court idiom).
+#
+# Law (docs/knowledge_hook_aporia_register.md lines 2262-2287):
+#   dialyzer under env -i over the hook surface plus remote_compute.ex;
+#   exit 0 clean / exit 1 naming each warning's file:line / exit 2 refuse-loud.
+#   Absent dialyzer exits 2. Missing/empty build dir (compile-first refusal) exits 2.
+#   Missing PLT exits 2 (one-time manufacture: bin/hook-dialyzer-gate --build-plt).
+#
+# Analysis scope: the hook-surface beams (Elixir.AshPPlan.Hooks.*, Action.EvaluateHook*)
+# plus the Chronon.RemoteCompute beam, enumerated from the build dir AT RUN TIME so a
+# planted hook-surface module is always included. "Callback info about the ... behaviour
+# is not available" lines are PLT-completeness artifacts (dialyxir filters the same
+# class by default); the gate counts them separately and never fails on them.
+#
+# Modes:
+#   (default)        analyze the hook-surface beams against the PLT
+#   --build-plt      one-time PLT manufacture (writes the default PLT, then copies it:
+#                    dialyzer's -o flag collects the warnings report, not the PLT --
+#                    witnessed 3x on 2027-01-01 with 603B/51K/2.2M text dumps in -o)
+#   --plant-court    full red-witness court, 7 legs, exit 0 iff ALL hold
+#
+# set -u; no set -e: every leg exit is data, checked explicitly.
+set -u
+cd "$(dirname "$0")/.." || exit 2
+
+DIALYZER_BIN="${DIALYZER_BIN:-/opt/homebrew/opt/erlang/lib/erlang/bin/dialyzer}"
+BUILD_DIR="${ASH_PPLAN_BUILD_DIR:-_build/test/lib/ash_pplan/ebin}"
+PLT="${ASH_PPLAN_PLT:-_build/test/dialyzer_plt}"
+MIX_BIN=/opt/homebrew/opt/elixir/bin/mix
+ERLANG_ROOT=/opt/homebrew/opt/erlang
+ELIXIR_ROOT=/opt/homebrew/opt/elixir
+# Pinned-tree Elixir ebin for the -pa path (dialyzer needs elixir_erl to read Elixir beams).
+ELIXIR_EBIN=/opt/homebrew/Cellar/elixir/1.20.5/lib/elixir/lib/elixir/ebin
+DEFAULT_PLT="${HOME:-/Users/sac}/Library/Caches/erlang/.dialyzer_plt"
+
+usage() {
+  sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+die() { echo "hook-dialyzer-gate: $*" >&2; exit 2; }
+
+# --- refusals (exit 2, named) ----------------------------------------------
+[ -x "$DIALYZER_BIN" ] || die "refuse: DIALYZER_BIN missing or not executable: $DIALYZER_BIN"
+[ -d "$BUILD_DIR" ] || die "refuse: build dir missing (compile first): $BUILD_DIR"
+[ -n "$(ls -A "$BUILD_DIR" 2>/dev/null)" ] || die "refuse: build dir empty (compile first): $BUILD_DIR"
+
+case "${1:-}" in
+  --build-plt)
+    APPS=()
+    for d in "$ERLANG_ROOT/lib/erlang/lib/"*/; do
+      app="${d%/}"; app="${app##*/}"; app="${app%-*}"
+      [ -n "$app" ] && APPS+=("$app")
+    done
+    DEPS=()
+    for d in _build/test/lib/*/ebin; do
+      # The app under analysis is excluded from its own PLT (vacuity otherwise).
+      [ -d "$d" ] && [ "$d" != "_build/test/lib/ash_pplan/ebin" ] && DEPS+=(-r "$d")
+    done
+    env -i PATH="$ERLANG_ROOT/lib/erlang/bin:/usr/bin:/bin" HOME="${HOME:-/nonexistent}" \
+      "$DIALYZER_BIN" --build_plt -pa "$ELIXIR_EBIN" --apps "${APPS[@]}" "${DEPS[@]}"
+    rc=$?
+    if [ $rc -eq 0 ] || [ -s "$DEFAULT_PLT" ]; then
+      cp "$DEFAULT_PLT" "$PLT" || die "cannot copy default PLT to $PLT"
+      echo "PLT manufactured: $PLT ($(ls -la "$PLT" | awk '{print $5}') bytes)"
+      exit 0
+    fi
+    die "PLT build failed (exit $rc) and no default PLT exists at $DEFAULT_PLT"
+    ;;
+  --plant-court) ;;
+  "") ;;
+  *) usage ;;
+esac
+
+[ -f "$PLT" ] || die "refuse: PLT missing (manufacture with: bin/hook-dialyzer-gate --build-plt): $PLT"
+
+# --- hook-surface beam enumeration (per-call; includes any planted hook module) -
+# Enumerated INSIDE run_gate so each analysis sees the build dir as it stands at
+# call time (witnessed: script-level enumeration made leg 3 analyze the stale,
+# pre-plant beam set -> VACUOUS green under the plant).
+enumerate_beams() {
+  BEAMS=()
+  local f
+  for f in "$BUILD_DIR"/Elixir.AshPPlan.Hooks.*.beam \
+           "$BUILD_DIR"/Elixir.AshPPlan.Action.EvaluateHook*.beam \
+           "$BUILD_DIR"/Elixir.AshPPlan.Chronon.RemoteCompute*.beam; do
+    [ -f "$f" ] && BEAMS+=("$f")
+  done
+  [ ${#BEAMS[@]} -gt 0 ] || die "refuse: zero hook-surface beams under $BUILD_DIR"
+}
+
+# --- analysis ----------------------------------------------------------------
+run_gate() {
+  # Re-derive the override-able parameters AT CALL TIME: subshell overrides
+  # (plant-court legs 6/7) must hit fresh refusal checks, not the startup
+  # assignments (witnessed: leg 7 exited 0 because BUILD_DIR kept its startup
+  # value, so the /nonexistent override was never consulted).
+  DIALYZER_BIN="${DIALYZER_BIN:-/opt/homebrew/opt/erlang/lib/erlang/bin/dialyzer}"
+  BUILD_DIR="${ASH_PPLAN_BUILD_DIR:-_build/test/lib/ash_pplan/ebin}"
+  [ -x "$DIALYZER_BIN" ] || die "refuse: DIALYZER_BIN missing or not executable: $DIALYZER_BIN"
+  [ -d "$BUILD_DIR" ] || die "refuse: build dir missing (compile first): $BUILD_DIR"
+  [ -n "$(ls -A "$BUILD_DIR" 2>/dev/null)" ] || die "refuse: build dir empty (compile first): $BUILD_DIR"
+  enumerate_beams
+  local out rc
+  out=$(env -i PATH="$ERLANG_ROOT/lib/erlang/bin:/usr/bin:/bin" HOME="${HOME:-/nonexistent}" \
+    "$DIALYZER_BIN" --plt "$PLT" -pa "$ELIXIR_EBIN" -q "${BEAMS[@]}" 2>&1)
+  rc=$?
+  # Real code warnings carry an Elixir source reference: <path>.ex:<line>: <text>.
+  # Filter the PLT-completeness artifact class; count it for honesty.
+  local artifacts real
+  artifacts=$(printf '%s\n' "$out" | grep -c "Callback info about the .* behaviour is not available")
+  real=$(printf '%s\n' "$out" | grep -E '^[^ ]+\.ex:[0-9]+:' | grep -v "Callback info about the .* behaviour is not available")
+  if [ -n "$real" ]; then
+    [ "$artifacts" -gt 0 ] 2>/dev/null && echo "note: $artifacts PLT-completeness artifact lines filtered" >&2
+    printf '%s\n' "$real" | sed -E 's/^([^ ]+\.ex:[0-9]+):.*$/\1/' | sort -u
+    return 1
+  fi
+  # dialyzer exits 2 whenever it emits ANY warnings -- including the artifact class
+  # above (witnessed: evaluate_hook.ex:45 Exception-behaviour artifact drove rc=2 with
+  # zero real warnings). rc=2 with zero real warnings = artifact-only = clean.
+  # Any other nonzero rc is a real failure: refuse-loud.
+  if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 2 ] && [ "$artifacts" -gt 0 ]; then
+      echo "note: rc=2 driven by $artifacts artifact-class lines only (filtered, clean)" >&2
+      return 0
+    fi
+    echo "hook-dialyzer-gate: dialyzer exited $rc with no parseable warnings (refuse-loud):" >&2
+    printf '%s\n' "$out" | head -5 >&2
+    return 2
+  fi
+  return 0
+}
+
+if [ "${1:-}" = "--plant-court" ]; then
+  # --- APO-AP-109 red-witness court (7 legs) --------------------------------
+  echo "== leg 1: baseline gate exit 0"
+  run_gate; rc=$?
+  [ $rc -eq 0 ] || { echo "COURT_FAIL baseline exit $rc (expected 0)"; exit 1; }
+  echo "PASS baseline"
+
+  echo "== leg 2: plant new-file @spec violation + pinned mix compile"
+  cat > lib/ash_pplan/hooks/plant_violation.ex <<'PLANT'
+defmodule AshPPlan.Hooks.PlantViolation do
+  @moduledoc "APO-AP-109 red-witness plant: success typing violates the @spec."
+  @spec f(integer()) :: integer()
+  def f(0), do: :ok
+  def f(_n), do: :ok
+end
+PLANT
+  [ -f lib/ash_pplan/hooks/plant_violation.ex ] || { echo "COURT_FAIL plant write failed"; exit 1; }
+  env -i PATH="$ERLANG_ROOT/lib/erlang/bin:${ELIXIR_ROOT}/bin:/Users/sac/.cargo/bin:/usr/bin:/bin" \
+    HOME="${HOME:-/nonexistent}" MIX_ENV=test "$MIX_BIN" compile >/dev/null 2>&1
+  [ $? -eq 0 ] || { echo "COURT_FAIL plant compile failed"; exit 1; }
+  echo "PASS plant compile"
+
+  echo "== leg 3: gate under plant MUST exit 1 naming plant_violation"
+  plant_out=$(mktemp /tmp/.hdg_plant.XXXXXX)
+  run_gate > "$plant_out" 2>/dev/null; rc=$?
+  if [ $rc -eq 0 ]; then
+    echo "COURT_FAIL VACUOUS gate stayed green under the plant"
+    rm -f "$plant_out"
+    exit 1
+  fi
+  grep -q "plant_violation" "$plant_out" || {
+    echo "COURT_FAIL gate flipped but did not name plant_violation:"; cat "$plant_out"; rm -f "$plant_out"; exit 1; }
+  echo "PASS gate flipped naming plant_violation"
+  echo "planted warnings:"; cat "$plant_out"
+  rm -f "$plant_out"
+
+  echo "== leg 4: restore (rm plant + pinned recompile)"
+  rm -f lib/ash_pplan/hooks/plant_violation.ex
+  env -i PATH="$ERLANG_ROOT/lib/erlang/bin:${ELIXIR_ROOT}/bin:/Users/sac/.cargo/bin:/usr/bin:/bin" \
+    HOME="${HOME:-/nonexistent}" MIX_ENV=test "$MIX_BIN" compile >/dev/null 2>&1
+  [ $? -eq 0 ] || { echo "COURT_FAIL restore compile failed"; exit 1; }
+  echo "PASS restore"
+
+  echo "== leg 5: git porcelain clean of the plant + re-gate exit 0"
+  if git status --porcelain | grep -q "plant_violation"; then
+    echo "COURT_FAIL plant residue in git status"; exit 1
+  fi
+  run_gate; rc=$?
+  [ $rc -eq 0 ] || { echo "COURT_FAIL post-restore gate exit $rc (expected 0)"; exit 1; }
+  echo "PASS post-restore clean"
+
+  echo "== leg 6: absent dialyzer refuses"
+  # die() exits the subshell directly, so capture the SUBSHELL exit status,
+  # not a trailing echo (witnessed: $( ... echo $? ) came back empty).
+  ( DIALYZER_BIN=/nonexistent/hook-dialyzer-probe; run_gate >/dev/null 2>&1 )
+  leg6=$?
+  [ "$leg6" = "2" ] || { echo "COURT_FAIL absent-dialyzer exit $leg6 (expected 2)"; exit 1; }
+  echo "PASS absent dialyzer exit 2"
+
+  echo "== leg 7: compile-first refusal"
+  ( ASH_PPLAN_BUILD_DIR=/nonexistent/hdg-probe; run_gate >/dev/null 2>&1 )
+  leg7=$?
+  [ "$leg7" = "2" ] || { echo "COURT_FAIL compile-first exit $leg7 (expected 2)"; exit 1; }
+  echo "PASS compile-first exit 2"
+
+  echo "COURT_OK 7/7 legs"
+  exit 0
+fi
+
+# --- default: single analysis verdict ---------------------------------------
+run_gate
+exit $?

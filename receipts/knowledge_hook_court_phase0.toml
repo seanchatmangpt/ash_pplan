@@ -1,27 +1,27 @@
 [receipt_meta]
 court = "knowledge_hook_court"
 verifier_script = "bin/hook-court"
-git_head = "81526bd4e73f3330d21b96a859011b15caaccd47"
+git_head = "a33b3c22b4fb228d8d6e0f8057bed2d91e209017"
 crypto_mode = "SHA-512-CHAIN-PHASE0"
 extraction_mode = "PHASE1_SPEC_ONLY_NO_AUTO_EXTRACT"
 ga_eligible = false
 pushed = false
 standing = "PARTIAL_ALIVE"
-gates_passed = 24
-gates_total = 24
-pos_passed = 10
+gates_passed = 25
+gates_total = 25
+pos_passed = 11
 rw_passed = 14
 red_witness_count = 14
 red_witnesses = "RW-HP-001..RW-HP-014"
-anti_cheat_scan = "PASS (7/7 paths clean; 0 findings, 0 blocking via anti-cheat scan)"
+anti_cheat_scan = "PASS (8/8 paths clean; 0 findings, 0 blocking via anti-cheat scan)"
 manifest_sha512 = "sha512:ef57586891215a5e47877ce09e476970f99f269d20550ce1295d4c4b963cd726303ca5a3e05d128a592fd36f36eb9622f9cd5cbe9515bbb52aafd05b18113ef9"
 source_graph_sha512 = "sha512:779419a93447b2c13c8257e53fc839c5d155d80d522a7a5102a1fff48eae8422229c2544d71be7d659a98a942c4c221848f44287d6d5efa4e78a9f8fd7649e56"
 trig_sha512 = "sha512:b00671e959cb42b42c431338c12b0080d49735c68aa8e3c5ca10330af3fba773b5c00a96b8f8c591717bbb055af4e1b95f50de4cfd35b893094e306001b00b84"
 glaw_present = true
 glaw_path = "/Users/sac/.local/bin/glaw"
 glaw_sha512 = "sha512:092a8d1e6ad456e47cf85c4d4dd90f53fed0e9d6f0ab358ac7c60f5cbfb1f2475e647db91acd7e8c6f28007894f441b641ff63fd174ce6b0cb1210bebf94321d"
-emitted_at = "2026-12-30T23:53:13Z"
-porcelain_count = 23
+emitted_at = "2027-01-02T00:03:51Z"
+porcelain_count = 5
 
 [execution_discipline]
 verdict = "DRY_RUN_INTENT_ONLY"
@@ -126,6 +126,12 @@ cmd = "env -i HOME=/Users/sac LANG=en_US.UTF-8 PATH=/opt/homebrew/opt/erlang/bin
 expect = "nonzero"
 exit = 1
 red_witness = "RW-HP-006"
+
+[[receipt_meta.gates]]
+name = "dialyzer hook surface"
+cmd = "env -i HOME=/Users/sac LANG=en_US.UTF-8 PATH=/opt/homebrew/opt/erlang/bin:/opt/homebrew/opt/elixir/bin:/Users/sac/.cargo/bin:/usr/bin:/bin MIX_ENV=test bin/hook-dialyzer-gate"
+expect = "zero"
+exit = 0
 
 [[receipt_meta.gates]]
 name = "mix test knowledge_hook_court"

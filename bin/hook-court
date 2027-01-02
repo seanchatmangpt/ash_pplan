@@ -107,6 +107,7 @@ gate "registry_parity red witness (plant)"           nonzero "${STATIC[@]}" regi
 gate "glaw parse knowledge_hooks.ttl"                zero    "${ENVI[@]}" "$GLAW_BIN" rdf parse --input priv/ontology/knowledge_hooks.ttl --dialect turtle
 gate "glaw parse aporia_resolutions.trig"            zero    "${ENVI[@]}" "$GLAW_BIN" rdf parse --input priv/ontology/aporia_resolutions.trig --dialect trig
 gate "glaw parse red witness (malformed turtle)"     nonzero "${ENVI[@]}" "$GLAW_BIN" rdf parse --input test/courts/fixtures/malformed_turtle.ttl --dialect turtle
+gate "dialyzer hook surface"                          zero    "${ENVI[@]}" bin/hook-dialyzer-gate
 gate "mix test knowledge_hook_court"                 zero    "${ENVI[@]}" mix test test/courts/knowledge_hook_court_test.exs --exclude live_receipt
 gate "mix test hook_action_boundary_court"           zero    "${ENVI[@]}" mix test test/courts/hook_action_boundary_court_test.exs
 gate "cli red witness RW-HP-01"                      nonzero "${RW_CLI[@]}" rw_hp_01
@@ -131,6 +132,7 @@ ac_paths=(
   "scripts/hook_court_static.exs"
   "scripts/hook_rw_cli.exs"
   "bin/hook-court"
+  "bin/hook-dialyzer-gate"
 )
 ac_count=${#ac_paths[@]}
 for ac_path in "${ac_paths[@]}"; do
